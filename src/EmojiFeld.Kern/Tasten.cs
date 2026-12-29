@@ -43,7 +43,7 @@ public readonly record struct Haltung(bool Umschalt, bool Strg, bool Alt, bool M
 /// <summary>Was Buchstaben bei offenem Feld tun.</summary>
 public enum Tippmodus
 {
-    /// <summary>Buchstaben und Ziffern suchen; Leertaste schließt.</summary>
+    /// <summary>Buchstaben und Ziffern suchen.</summary>
     Suchen,
 
     /// <summary>Jedes Zeichen schließt das Feld und geht ins Programm.</summary>
@@ -75,7 +75,11 @@ public enum Tastenbefehl
 public readonly record struct Deutung(Tastenbefehl Befehl, Bewegung Bewegung = default, string? Zeichen = null);
 
 /// <summary>Der Zustand, von dem die Bedeutung einer Taste abhängt.</summary>
-public readonly record struct Tastenlage(Haltung Haltung, Tippmodus Modus, bool SucheLeer, int Schliesstaste);
+public readonly record struct Tastenlage(Haltung Haltung, Tippmodus Modus, bool SucheLeer, int Schliesstaste)
+{
+    /// <summary>Die Leertaste schließt nur, statt auch ins Programm zu gehen.</summary>
+    public bool LeertasteVerschlucken { get; init; }
+}
 
 /// <summary>Was eine gedrückte Taste bei offenem Feld bedeutet.</summary>
 public static class Tastendeutung
@@ -140,7 +144,8 @@ public static class Tastendeutung
             return new(Tastenbefehl.Durchreichen);
         }
 
-        if (code == Tastencodes.Leertaste)
+        // Sonst ist das Leerzeichen ein Zeichen wie jedes andere: Feld zu, ab ins Programm.
+        if (code == Tastencodes.Leertaste && lage.LeertasteVerschlucken)
         {
             return new(Tastenbefehl.Schliessen);
         }

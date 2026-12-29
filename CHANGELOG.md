@@ -2,6 +2,12 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach SemVer.
 
+## [0.3.2] – 2026-12-29
+
+### Geändert
+- Die Leertaste schließt das Feld und kommt im Programm an, auch aus der Suche. Das bisherige Verschlucken
+  gibt es mit `leertasteVerschlucken`. Esc bleibt verschluckt.
+
 ## [0.3.1] – 2026-12-29
 
 ### Geändert

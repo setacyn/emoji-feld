@@ -123,7 +123,10 @@ internal sealed class TasteVerarbeiten(
         }
 
         var lage = new Tastenlage(
-            sitzung.Spur.Haltung, einstellungen.Tippen, auswahl.Suche.Length == 0, einstellungen.Schliesstaste);
+            sitzung.Spur.Haltung, einstellungen.Tippen, auswahl.Suche.Length == 0, einstellungen.Schliesstaste)
+        {
+            LeertasteVerschlucken = einstellungen.LeertasteVerschlucken,
+        };
         var zeichen = einstellungen.Tippen == Tippmodus.Suchen ? belegung.Zeichen(code) : null;
 
         return Tastendeutung.Deute(code, lage, zeichen);

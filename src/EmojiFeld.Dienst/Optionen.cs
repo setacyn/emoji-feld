@@ -40,6 +40,9 @@ internal sealed class Optionen
     /// </summary>
     public string Reihenfolge { get; set; } = "beimOeffnen";
 
+    /// <summary>Bei „suchen“: die Leertaste schließt nur, das Leerzeichen erreicht das Programm nicht.</summary>
+    public bool LeertasteVerschlucken { get; set; }
+
     public int TrefferAnzahl { get; set; } = 100;
 
     /// <summary>Zeilen je Raste des Mausrads.</summary>
@@ -186,6 +189,7 @@ internal sealed class Optionen
         Tippmodus())
     {
         Reihenfolge = ReihenfolgeWert(),
+        LeertasteVerschlucken = LeertasteVerschlucken,
         TrefferAnzahl = TrefferAnzahl,
         RadZeilen = RadZeilen,
     };
