@@ -1,0 +1,419 @@
+using System.Diagnostics;
+using EmojiFeld.Kern;
+using Xunit.Abstractions;
+
+namespace EmojiFeld.Tests;
+
+/// <summary>Der echte Dienst im verschachtelten KWin, Tasten und Maus über KWins Test-Eingabe.</summary>
+[Trait("Ebene", "Integration")]
+public sealed class IntegrationTests(ITestOutputHelper ausgabe)
+{
+    private const int TasteA = 30;
+    private const int TasteD = 32;
+    private const int Komma = 51;
+    private const string Familie = "👨‍👩‍👧";
+    private static readonly string[] DreiEmojis = ["🚀", "🎯", Familie];
+    private static readonly Feldmass Mass = new(44, new Rastermass(10, 6));
+
+    [DesktopFact]
+    public void Qt_Textfeld_bekommt_genau_die_gewaehlten_Emojis_und_das_Zeichen()
+    {
+        using var desktop = new Testdesktop(DreiEmojis);
+        var dialog = desktop.MitTextfeld("kdialog", "--inputbox", "Probe");
+
+        Assert.Equal("geoeffnet", desktop.Feld("umschalten"));
+        Assert.Equal("Senke", desktop.Stand().GetProperty("ansicht").GetString());
+        desktop.Tippe(Tastencodes.Enter, Tastencodes.Rechts, Tastencodes.Enter);
+        Assert.True(desktop.Ist("offen"));
+        desktop.Tippe(Komma);
+        Assert.False(desktop.Ist("offen"));
+        desktop.Tippe(Tastencodes.Enter);
+
+        Assert.Equal("🚀🎯,", Testdesktop.Inhalt(dialog));
+    }
+
+    [DesktopFact]
+    public void Suche_mit_deutscher_Belegung_und_eigenem_Namen()
+    {
+        using var desktop = new Testdesktop(DreiEmojis, belegung: "de");
+        var dialog = desktop.MitTextfeld("kdialog", "--inputbox", "Probe");
+        Oeffne(desktop);
+
+        desktop.Tippe(37, 40, 31, 18); // k ä s e
+        Assert.Equal("Suche", desktop.Stand().GetProperty("ansicht").GetString());
+        Schirmfoto(desktop, "EMOJI_FELD_SCHIRMFOTO_SUCHE");
+        desktop.Tippe(Tastencodes.Enter);
+        desktop.Tippe(Tastencodes.Ruecktaste, Tastencodes.Ruecktaste, Tastencodes.Ruecktaste, Tastencodes.Ruecktaste);
+        Assert.Equal("Senke", desktop.Stand().GetProperty("ansicht").GetString());
+        desktop.Tippe(47, 24, 38, 38, 20, 19, 18, 33, 33, 18, 19, Tastencodes.Enter); // volltreffer
+        desktop.Tippe(Tastencodes.Leertaste);
+        Assert.False(desktop.Ist("offen"));
+        desktop.Tippe(Tastencodes.Enter);
+
+        Assert.Equal("🧀🎯", Testdesktop.Inhalt(dialog));
+    }
+
+    [DesktopFact]
+    public void Hautton_waehlen_und_merken()
+    {
+        using var desktop = new Testdesktop(["👍"]);
+        var dialog = desktop.MitTextfeld("kdialog", "--inputbox", "Probe");
+        Oeffne(desktop);
+
+        desktop.Druecke(Tastencodes.UmschaltLinks, true);
+        desktop.Tippe(Tastencodes.Enter);
+        desktop.Druecke(Tastencodes.UmschaltLinks, false);
+        Assert.Equal("Toene", desktop.Stand().GetProperty("ansicht").GetString());
+        desktop.Tippe(Tastencodes.Rechts, Tastencodes.Rechts, Tastencodes.Rechts, Tastencodes.Enter);
+        Assert.Equal("Senke", desktop.Stand().GetProperty("ansicht").GetString());
+        desktop.Tippe(Tastencodes.Enter, Tastencodes.Esc, Tastencodes.Enter);
+
+        Assert.Equal("👍🏽👍🏽", Testdesktop.Inhalt(dialog));
+    }
+
+    [DesktopFact]
+    public void Im_Durchreich_Modus_geht_ein_Buchstabe_ins_Programm()
+    {
+        using var desktop = new Testdesktop(DreiEmojis, konfiguration: "\"tippen\": \"durchreichen\"");
+        var dialog = desktop.MitTextfeld("kdialog", "--inputbox", "Probe");
+        Oeffne(desktop);
+
+        desktop.Tippe(Tastencodes.Enter, TasteA);
+        Assert.False(desktop.Ist("offen"));
+        desktop.Tippe(Tastencodes.Enter);
+
+        Assert.Equal("🚀a", Testdesktop.Inhalt(dialog));
+    }
+
+    [DesktopFact]
+    public void Gtk_Feld_bekommt_drei_Emojis_in_Reihenfolge()
+    {
+        using var desktop = new Testdesktop(DreiEmojis);
+        var dialog = desktop.MitTextfeld("zenity", "--entry", "--text=Probe");
+
+        Assert.Equal("geoeffnet", desktop.Feld("umschalten"));
+        desktop.Tippe(Tastencodes.Enter, Tastencodes.Rechts, Tastencodes.Enter, Tastencodes.Rechts, Tastencodes.Enter);
+        Assert.True(desktop.Ist("offen"));
+        desktop.Tippe(Tastencodes.Esc, Tastencodes.Enter);
+
+        Assert.Equal("🚀🎯" + Familie, Testdesktop.Inhalt(dialog));
+    }
+
+    [DesktopFact]
+    public void Im_Editor_Kate_kommt_das_Emoji_in_die_Datei()
+    {
+        using var desktop = new Testdesktop(DreiEmojis);
+        var ziel = Path.Combine(desktop.Ordner, "notiz.txt");
+        File.WriteAllText(ziel, string.Empty);
+        var kate = desktop.MitTextfeld("kate", "--new", "--block", ziel);
+
+        Assert.Equal("geoeffnet", desktop.Feld("umschalten"));
+        desktop.Tippe(Tastencodes.Enter, Tastencodes.Esc);
+        desktop.Druecke(Tastencodes.StrgLinks, true);
+        desktop.Tippe(31); // S: speichern
+        desktop.Tippe(16); // Q: beenden
+        desktop.Druecke(Tastencodes.StrgLinks, false);
+
+        Assert.True(kate.WaitForExit(15_000), "Kate hat Strg+Q nicht bekommen");
+        Assert.Equal("🚀", File.ReadAllText(ziel).Trim());
+    }
+
+    [DesktopFact]
+    public void Feld_ist_schnell_da_Umschalt_haelt_es_offen_und_Esc_bleibt_im_Feld()
+    {
+        using var desktop = new Testdesktop(DreiEmojis);
+        var dialog = desktop.MitTextfeld("kdialog", "--inputbox", "Probe");
+
+        var erstes = Oeffne(desktop);
+        Assert.Equal("geschlossen", desktop.Feld("umschalten"));
+        var erneut = Oeffne(desktop);
+        ausgabe.WriteLine($"umschalten bis Bild: erstes Mal {erstes} ms, erneut {erneut} ms");
+        Assert.InRange(erstes, 0, 100);
+        Assert.InRange(erneut, 0, 100);
+        Schirmfoto(desktop, "EMOJI_FELD_SCHIRMFOTO");
+        var speicher = File.ReadLines($"/proc/{desktop.Stand().GetProperty("pid").GetInt32()}/status")
+            .First(z => z.StartsWith("VmRSS:", StringComparison.Ordinal));
+        ausgabe.WriteLine($"Dienst bei offenem Feld: {speicher}");
+
+        desktop.Tippe(Tastencodes.UmschaltLinks);
+        Assert.True(desktop.Ist("offen"));
+        desktop.Tippe(Tastencodes.Rechts, Tastencodes.Rechts, Tastencodes.Enter, Tastencodes.Esc);
+        Assert.False(desktop.Ist("offen"));
+        desktop.Tippe(TasteA, Tastencodes.Enter);
+
+        // Esc hat den Dialog nicht abgebrochen, „a“ kommt klein an: keine Umschalttaste hängt.
+        Assert.Equal(Familie + "a", Testdesktop.Inhalt(dialog));
+    }
+
+    [DesktopFact]
+    public void Pfeile_wiederholen_und_die_Maus_setzt_ein_und_heftet_an()
+    {
+        using var desktop = new Testdesktop(DreiEmojis);
+        var dialog = desktop.MitTextfeld("kdialog", "--inputbox", "Probe");
+        Oeffne(desktop);
+
+        desktop.Druecke(Tastencodes.StrgLinks, true);
+        desktop.Tippe(Tastencodes.Tab); // Emojis
+        desktop.Druecke(Tastencodes.StrgLinks, false);
+        desktop.Druecke(Tastencodes.Rechts, true);
+        Thread.Sleep(900);
+        desktop.Druecke(Tastencodes.Rechts, false);
+        var nach = desktop.Stand().GetProperty("index").GetInt32();
+        ausgabe.WriteLine($"gehaltene Pfeiltaste 0,9 s: Index {nach}");
+        Assert.InRange(nach, 5, 40);
+
+        var panel = desktop.Panel();
+        Assert.Equal((Mass.Breite, Mass.Hoehe), ((int)panel.Breite, (int)panel.Hoehe));
+        desktop.Klicke(panel.X + Mass.Rand + 20, panel.Y + Mass.Rand + 10); // Reiter „Start“
+        Assert.Equal("Senke", desktop.Stand().GetProperty("ansicht").GetString());
+
+        // Erste Zeile unter der Überschrift „Zuletzt“. Nach dem Einsetzen setzt KWin das Feld neu an den
+        // Textcursor, darum wird die Lage vor jedem Klick erfragt.
+        KlickeEintrag(desktop, 1); // 🎯 einsetzen: es bleibt, wo es ist
+        KlickeEintrag(desktop, 0, rechts: true);
+        Assert.True(desktop.Ist("offen"), "Klick im Feld darf es nicht schließen");
+        Assert.Equal("🚀", desktop.Verlauf().GetProperty("favoriten")[0].GetString());
+        desktop.Tippe(Tastencodes.Esc, Tastencodes.Enter);
+
+        Assert.Equal("🎯", Testdesktop.Inhalt(dialog));
+    }
+
+    [DesktopFact]
+    public void In_der_Konsole_kommt_ein_zusammengesetztes_Emoji_an()
+    {
+        using var desktop = new Testdesktop([Familie]);
+        var ziel = Path.Combine(desktop.Ordner, "konsole.txt");
+        var konsole = desktop.MitTextfeld("konsole", "--separate", "--nofork", "-e", "sh", "-c", $"cat > '{ziel}'");
+
+        Assert.Equal("geoeffnet", desktop.Feld("umschalten"));
+        desktop.Tippe(Tastencodes.Enter, Tastencodes.Esc, Tastencodes.Enter);
+        desktop.Druecke(Tastencodes.StrgLinks, true);
+        desktop.Tippe(TasteD);
+        desktop.Druecke(Tastencodes.StrgLinks, false);
+
+        Assert.True(konsole.WaitForExit(10_000), "Konsole hat Strg+D nicht bekommen");
+        Assert.Equal(Familie, File.ReadAllText(ziel).Trim());
+    }
+
+    [DesktopFact]
+    public void Im_Passwortfeld_oeffnet_nichts_und_nichts_wird_gegriffen()
+    {
+        using var desktop = new Testdesktop(DreiEmojis);
+        var dialog = desktop.MitTextfeld("kdialog", "--password", "Probe");
+
+        Assert.Equal("passwortfeld", desktop.Feld("umschalten"));
+        var stand = desktop.Stand();
+        Assert.False(stand.GetProperty("offen").GetBoolean());
+        Assert.False(stand.GetProperty("griff").GetBoolean());
+        desktop.Tippe(TasteA, Tastencodes.Enter);
+
+        Assert.Equal("a", Testdesktop.Inhalt(dialog));
+        Assert.False(File.Exists(desktop.Marke), "Im Passwortfeld startet auch kein Ersatz");
+    }
+
+    [DesktopFact]
+    public void Ohne_Textfeld_startet_die_Ersatzauswahl()
+    {
+        using var desktop = new Testdesktop();
+        desktop.Starte("kdialog", "xcb", "--inputbox", "X11");
+        Thread.Sleep(2000);
+
+        Assert.False(desktop.Ist("textfeld"));
+        Assert.Equal("ersatz", desktop.Feld("umschalten"));
+        desktop.Warte(() => File.Exists(desktop.Marke), "Ersatzbefehl lief nicht", 5000);
+    }
+
+    [DesktopFact]
+    public void Nach_Abschuss_des_Dienstes_geht_das_Tippen_weiter()
+    {
+        using var desktop = new Testdesktop(DreiEmojis);
+        var dialog = desktop.MitTextfeld("kdialog", "--inputbox", "Probe");
+        Oeffne(desktop);
+
+        // Die Nummer nennt der Dienst dieses Test-Desktops selbst.
+        using (var dienst = Process.GetProcessById(desktop.Stand().GetProperty("pid").GetInt32()))
+        {
+            dienst.Kill();
+        }
+
+        Thread.Sleep(2000);
+        desktop.Tippe(TasteA, Tastencodes.Enter);
+
+        Assert.Equal("a", Testdesktop.Inhalt(dialog));
+    }
+
+    [DesktopFact]
+    public void Bei_doppelter_Skalierung_bleibt_das_Feld_logisch_gleich_gross()
+    {
+        using var desktop = new Testdesktop(DreiEmojis, skalierung: 2);
+        var dialog = desktop.MitTextfeld("kdialog", "--inputbox", "Probe");
+        var erstes = Oeffne(desktop);
+        ausgabe.WriteLine($"Skalierung 2: umschalten bis Bild {erstes} ms");
+
+        var panel = desktop.Panel();
+        Assert.Equal((Mass.Breite, Mass.Hoehe), ((int)panel.Breite, (int)panel.Hoehe));
+        desktop.Tippe(Tastencodes.Enter, Tastencodes.Esc, Tastencodes.Enter);
+
+        Assert.Equal("🚀", Testdesktop.Inhalt(dialog));
+    }
+
+    [DesktopFact]
+    public void Nach_dem_Schliessen_liegt_nichts_mehr_auf_dem_Bildschirm()
+    {
+        using var desktop = new Testdesktop(DreiEmojis);
+        var dialog = desktop.MitTextfeld("kdialog", "--inputbox", "Probe");
+
+        foreach (var art in new[] { "bildschirm", "puffer", "aus" })
+        {
+            Assert.Equal("nachbild " + art, desktop.Feld("nachbild " + art));
+            Oeffne(desktop);
+            Assert.True(desktop.Ist("flaeche"));
+            Assert.Equal("geschlossen", desktop.Feld("umschalten"));
+            desktop.Warte(() => !desktop.Ist("flaeche"), $"Fläche bleibt ({art})", 3000);
+        }
+
+        // Zu und sofort wieder auf: das verspätete Verbergen darf das neue Feld nicht entfernen.
+        Assert.Equal("nachbild bildschirm", desktop.Feld("nachbild bildschirm"));
+        Oeffne(desktop);
+        desktop.Feld("umschalten");
+        Oeffne(desktop);
+        Thread.Sleep(500);
+        Assert.True(desktop.Ist("flaeche") && desktop.Ist("offen"));
+
+        // Die Putzfläche nimmt weder Fokus noch Tasten: danach kommt alles im Feld an.
+        desktop.Tippe(Tastencodes.Enter, Tastencodes.Esc, TasteA, Tastencodes.Enter);
+        Assert.Equal("🚀a", Testdesktop.Inhalt(dialog));
+    }
+
+    [DesktopFact]
+    public void Ziehen_an_der_Kopfleiste_verschiebt_das_Feld_und_es_bleibt_bedienbar()
+    {
+        using var desktop = new Testdesktop(DreiEmojis, konfiguration: "\"verschieben\": true");
+        var dialog = desktop.MitTextfeld("kdialog", "--inputbox", "Probe");
+        Oeffne(desktop);
+        var vorher = desktop.Panel();
+
+        // Gegriffen wird auf dem Reiter „Start“: ziehen darf dabei nicht als Klick gelten.
+        desktop.Ziehe(vorher.X + 100, vorher.Y + 20, -250, -150);
+        desktop.Warte(() => desktop.Ist("frei"), "Das Feld wurde nicht frei", 3000);
+        var frei = FreiesFeld(desktop);
+        ausgabe.WriteLine($"Panel {vorher.X}/{vorher.Y} → frei {frei.X}/{frei.Y}");
+        Assert.InRange(frei.X - vorher.X, -252, -248);
+        Assert.InRange(frei.Y - vorher.Y, -152, -148);
+
+        desktop.Ziehe(frei.X + 100, frei.Y + 20, 60, 40);
+        var weiter = FreiesFeld(desktop);
+        ausgabe.WriteLine($"weitergezogen {weiter.X}/{weiter.Y}");
+        Assert.InRange(weiter.X - frei.X, 45, 62);
+        Assert.InRange(weiter.Y - frei.Y, 30, 42);
+
+        // Im verschobenen Feld: Eintrag anklicken, dann den Reiter „Emojis“.
+        desktop.Klicke(weiter.X + Mass.Rand + 22 + 44, weiter.Y + Mass.Rasterfeld.Y + 44);
+        Assert.True(desktop.Ist("offen"), "Klick ins verschobene Feld darf es nicht schließen");
+        desktop.Klicke(weiter.X + Mass.Rand + 110 + 40, weiter.Y + Mass.Rand + 12);
+        Assert.Equal("Emojis", desktop.Stand().GetProperty("ansicht").GetString());
+
+        desktop.Tippe(Tastencodes.Esc);
+        desktop.Warte(() => !desktop.Ist("flaeche"), "Fläche bleibt", 3000);
+        Oeffne(desktop);
+        Assert.False(desktop.Ist("frei")); // wieder am Textcursor
+        desktop.Tippe(Tastencodes.Esc, Tastencodes.Enter);
+
+        Assert.Equal("🎯", Testdesktop.Inhalt(dialog));
+    }
+
+    [DesktopFact]
+    public void Ab_Werk_haengt_das_Feld_am_Textcursor_laeuft_mit_und_laesst_sich_nicht_ziehen()
+    {
+        using var desktop = new Testdesktop(DreiEmojis);
+        var dialog = desktop.MitTextfeld("kdialog", "--inputbox", "Probe");
+        Oeffne(desktop);
+        var vorher = desktop.Panel();
+
+        desktop.Ziehe(vorher.X + 100, vorher.Y + 20, -250, -150);
+        Assert.False(desktop.Ist("frei"));
+        Assert.Equal(vorher, desktop.Panel());
+
+        desktop.Tippe(Tastencodes.Enter, Tastencodes.Enter);
+        var danach = desktop.Panel();
+        ausgabe.WriteLine($"mitgelaufen: {vorher.X}/{vorher.Y} → {danach.X}/{danach.Y}");
+        Assert.NotEqual((vorher.X, vorher.Y), (danach.X, danach.Y));
+        desktop.Tippe(Tastencodes.Esc, Tastencodes.Enter);
+
+        Assert.Equal("🚀🚀", Testdesktop.Inhalt(dialog));
+    }
+
+    [EinbauFact]
+    public void Einbau_uebernimmt_Win_Punkt_und_der_Rueckweg_gibt_ihn_zurueck()
+    {
+        using var desktop = new Testdesktop(DreiEmojis, einbau: true);
+        var skript = Path.Combine(Quelle(), "einbau.sh");
+        var dateien = Path.GetDirectoryName(Testdesktop.Dienstdatei)!;
+        const int Meta = 125;
+
+        void WinPunkt()
+        {
+            desktop.Druecke(Meta, true);
+            desktop.Tippe(Tastencodes.Punkt);
+            desktop.Druecke(Meta, false);
+            Thread.Sleep(800);
+        }
+
+        ausgabe.WriteLine(desktop.Skript(skript, "einbauen", dateien));
+        Assert.StartsWith("org.kde.plasma.emojier.desktop", File.ReadAllLines(desktop.Merker)[1]);
+        var dialog = desktop.MitTextfeld("kdialog", "--inputbox", "Probe");
+
+        // Win+. öffnet über den Kurzbefehl, und schließt auch bei aktivem Tastengriff wieder.
+        WinPunkt();
+        Assert.True(desktop.Ist("offen"), "Win+. öffnet nicht");
+        WinPunkt();
+        Assert.False(desktop.Ist("offen"), "Win+. schließt nicht");
+        WinPunkt();
+        desktop.Tippe(Tastencodes.Enter, Tastencodes.Esc, Tastencodes.Enter);
+        Assert.Equal("🚀", Testdesktop.Inhalt(dialog));
+
+        // Erneut einbauen (Update) behält den ursprünglich gemerkten Stand.
+        desktop.Skript(skript, "einbauen", dateien);
+        Assert.StartsWith("org.kde.plasma.emojier.desktop", File.ReadAllLines(desktop.Merker)[1]);
+        Assert.StartsWith("{", desktop.Feld("stand"));
+
+        ausgabe.WriteLine(desktop.Skript(skript, "zurueck"));
+        Assert.Contains("org.kde.plasma.emojier.desktop", desktop.Ausgabe(
+            "qdbus6", "org.kde.kglobalaccel", "/kglobalaccel", "org.kde.KGlobalAccel.action", "268435502"));
+        Assert.DoesNotContain("emoji-feld", desktop.Ausgabe("kreadconfig6", "--file", "kwinrc", "--group", "Wayland", "--key", "InputMethod"));
+        desktop.Warte(() => !desktop.Feld("stand").StartsWith('{'), "Der Dienst läuft noch", 5000);
+    }
+
+    private static string Quelle([System.Runtime.CompilerServices.CallerFilePath] string hier = "") =>
+        Path.GetFullPath(Path.Combine(Path.GetDirectoryName(hier)!, "..", ".."));
+
+    private static (double X, double Y, double Breite, double Hoehe) FreiesFeld(Testdesktop desktop) =>
+        desktop.Fenster($"!w.inputMethod && w.frameGeometry.width == {Mass.Breite} && w.frameGeometry.height == {Mass.Hoehe}");
+
+    private static void KlickeEintrag(Testdesktop desktop, int spalte, bool rechts = false)
+    {
+        var panel = desktop.Panel();
+        desktop.Klicke(panel.X + Mass.Rand + 22 + (spalte * 44), panel.Y + Mass.Rasterfeld.Y + 44, rechts);
+    }
+
+    private static double Oeffne(Testdesktop desktop)
+    {
+        Assert.Equal("geoeffnet", desktop.Feld("umschalten"));
+        double? zeit = null;
+        desktop.Warte(() =>
+        {
+            var wert = desktop.Stand().GetProperty("oeffnungMs");
+            zeit = wert.ValueKind == System.Text.Json.JsonValueKind.Number ? wert.GetDouble() : null;
+            return zeit is not null;
+        }, "Kein Bild dargestellt", 5000);
+        return zeit!.Value;
+    }
+
+    private static void Schirmfoto(Testdesktop desktop, string variable)
+    {
+        if (Environment.GetEnvironmentVariable(variable) is { Length: > 0 } ziel && File.Exists("/usr/bin/spectacle"))
+        {
+            desktop.Ausgabe("spectacle", "--background", "--nonotify", "--fullscreen", "--output", ziel);
+        }
+    }
+}

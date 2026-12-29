@@ -1,0 +1,95 @@
+using System.Diagnostics;
+using EmojiFeld.Anwendung;
+using EmojiFeld.Daten;
+using EmojiFeld.Kern;
+using EmojiFeld.Wayland;
+using EmojiFeld.Zeichnen;
+
+namespace EmojiFeld.Dienst;
+
+/// <summary>Der Ort, an dem Ports und Adapter zusammenfinden.</summary>
+internal static class Zusammenbau
+{
+    private static readonly TimeSpan Haengefrist = TimeSpan.FromSeconds(2);
+
+    public static IErsatzauswahl Ersatz(Optionen optionen, Action<string> warne) =>
+        new Ersatzbefehl(optionen.Ersatzbefehl.Select(Pfade.Aufgeloest).ToList(), warne);
+
+    /// <summary>Läuft als Eingabemethode, bis „ende“ kommt oder der Compositor geht.</summary>
+    public static int Dienst(int waylandDeskriptor, Action<string> melde)
+    {
+        var optionen = Optionen.Lade(Pfade.Konfiguration, melde);
+        var mass = optionen.Mass();
+        var zeichner = Feldzeichner.Aus(
+            mass,
+            Pfade.Aufgeloest(optionen.EmojiSchriftPfad),
+            optionen.Aussehen(KdeFarben.Lade(Pfade.KdeFarben, melde), melde),
+            optionen.Tippmodus() == Tippmodus.Suchen);
+
+        if (!zeichner.Ok)
+        {
+            melde(zeichner.Fehler);
+            return 1;
+        }
+
+        var socket = Steuersocket.Oeffne(Pfade.Steuersocket);
+
+        if (!socket.Ok)
+        {
+            melde(socket.Fehler);
+            return 1;
+        }
+
+        using var steuersocket = socket.Wert;
+        using var schrift = zeichner.Wert;
+        using var verbindung = Verbindung.AusDeskriptor(waylandDeskriptor);
+        using var methode = new Eingabemethode(verbindung);
+        var flaeche = new Feldflaeche(verbindung);
+        var verlauf = new VerlaufDatei(
+            Pfade.Aufgeloest(optionen.VerlaufPfad ?? Pfade.Verlauf),
+            Pfade.Aufgeloest(optionen.StartbestandPfad ?? Pfade.Startbestand),
+            melde)
+        {
+            FruehereListe = Pfade.Aufgeloest(optionen.ZuletztPfad ?? Pfade.FruehereListe),
+        };
+        var ausgaenge = new Feldausgaenge(
+            methode,
+            methode,
+            methode,
+            methode,
+            flaeche,
+            schrift,
+            new Emojikatalog(Pfade.Aufgeloest(optionen.EmojiTestPfad)),
+            new EigeneNamenDatei(Pfade.Aufgeloest(optionen.EigeneNamenPfad ?? Pfade.EigeneNamen), melde),
+            verlauf,
+            Ersatz(optionen, melde));
+        var steuerung = new Feldsteuerung(ausgaenge, optionen.Einstellungen(), mass, TimeProvider.System);
+        var katalog = steuerung.Starte();
+
+        if (!katalog.Ok)
+        {
+            melde(katalog.Fehler);
+            return 1;
+        }
+
+        // Zuerst die Schleife samt Fläche, die Eingabemethode zuletzt: ab dann kommen Textfelder.
+        var schleife = new Dienstschleife(verbindung, flaeche, steuerung, steuersocket);
+        flaeche.Nachputzen = Optionen.NachputzenVon(optionen.Nachbild) ?? Nachputzen.Bildschirm;
+        flaeche.Kopfhoehe = optionen.Verschieben ? mass.Kopfhoehe : 0; // 0: kein Griff zum Ziehen
+        flaeche.Binde(steuerung);
+        methode.Binde(steuerung);
+
+        if (flaeche.Nachputzen == Nachputzen.Bildschirm && !flaeche.KannBildschirmPutzen)
+        {
+            melde("Der Compositor bietet keine Ebenen an: gegen ein Nachbild bleibt nur der durchsichtige Puffer.");
+        }
+        melde("Dienst bereit.");
+
+        schleife.Laufe(new Wachhund(Haengefrist, () => steuerung.Stand.Griff, () =>
+        {
+            melde("Ereignisschleife hängt bei aktivem Tastengriff: Abbruch.");
+            Process.GetCurrentProcess().Kill();
+        }));
+        return 0;
+    }
+}

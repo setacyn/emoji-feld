@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>emoji-feld</AssemblyName>
+    <RootNamespace>EmojiFeld.Dienst</RootNamespace>
+    <PublishAot>true</PublishAot>
+    <StripSymbols>true</StripSymbols>
+    <PublishDocumentationFiles>false</PublishDocumentationFiles>
+    <PublishReferencesDocumentationFiles>false</PublishReferencesDocumentationFiles>
+    <!-- Auf diesem Rechner gibt es gcc, kein clang. -->
+    <CppCompilerAndLinker>gcc</CppCompilerAndLinker>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../EmojiFeld.Anwendung/EmojiFeld.Anwendung.csproj" />
+    <ProjectReference Include="../EmojiFeld.Daten/EmojiFeld.Daten.csproj" />
+    <ProjectReference Include="../EmojiFeld.Kern/EmojiFeld.Kern.csproj" />
+    <ProjectReference Include="../EmojiFeld.Wayland/EmojiFeld.Wayland.csproj" />
+    <ProjectReference Include="../EmojiFeld.Zeichnen/EmojiFeld.Zeichnen.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="EmojiFeld.Tests" />
+  </ItemGroup>
+</Project>

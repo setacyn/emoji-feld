@@ -1,0 +1,51 @@
+namespace EmojiFeld.Anwendung;
+
+public enum Umschaltergebnis
+{
+    Geoeffnet,
+    Geschlossen,
+
+    /// <summary>Kein Textfeld: die Ersatz-Auswahl wurde gestartet.</summary>
+    Ersatz,
+    ErsatzFehlt,
+
+    /// <summary>Passwortfeld: kein Feld, kein Tastengriff.</summary>
+    Passwortfeld,
+}
+
+/// <summary>Win+.: öffnet das Feld am Cursor oder schließt es wieder.</summary>
+internal sealed class Umschalten(
+    Feldsitzung sitzung,
+    Feldbuehne buehne,
+    Schliessen schliessen,
+    ITastengriff griff,
+    IErsatzauswahl ersatz)
+{
+    public Umschaltergebnis Ausfuehren()
+    {
+        if (sitzung.Offen)
+        {
+            schliessen.Ausfuehren();
+            return Umschaltergebnis.Geschlossen;
+        }
+
+        if (!sitzung.Textfeld)
+        {
+            return ersatz.Oeffne() ? Umschaltergebnis.Ersatz : Umschaltergebnis.ErsatzFehlt;
+        }
+
+        if (sitzung.Passwort)
+        {
+            return Umschaltergebnis.Passwortfeld;
+        }
+
+        if (!sitzung.Griff)
+        {
+            griff.Greife();
+            sitzung.Griff = true;
+        }
+
+        buehne.Oeffne();
+        return Umschaltergebnis.Geoeffnet;
+    }
+}

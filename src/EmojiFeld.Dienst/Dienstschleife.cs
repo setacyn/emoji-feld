@@ -1,0 +1,156 @@
+using System.Diagnostics;
+using System.Net.Sockets;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using EmojiFeld.Anwendung;
+using EmojiFeld.Wayland;
+
+namespace EmojiFeld.Dienst;
+
+/// <summary>Antwort auf „stand“: Zustand und Zeitmessung, nie Tasten oder Text.</summary>
+internal sealed record Standantwort(
+    bool Textfeld,
+    bool Passwort,
+    bool Offen,
+    bool Griff,
+    bool Flaeche,
+    bool Frei,
+    string Nachbild,
+    string Ansicht,
+    int Abschnitt,
+    int Index,
+    int Oeffnungen,
+    double? OeffnungMs,
+    int Pid);
+
+[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
+[JsonSerializable(typeof(Standantwort))]
+internal sealed partial class StandJson : JsonSerializerContext;
+
+/// <summary>Ein Faden für alles: Compositor, Befehlszeile, Tastenwiederholung.</summary>
+internal sealed class Dienstschleife
+{
+    private static readonly TimeSpan LaengsteRuhe = TimeSpan.FromMilliseconds(500);
+
+    private readonly Verbindung _wayland;
+    private readonly Feldflaeche _flaeche;
+    private readonly Feldsteuerung _steuerung;
+    private readonly Steuersocket _socket;
+    private long _oeffnetSeit;
+    private double? _oeffnungMs;
+    private int _oeffnungen;
+    private bool _ende;
+
+    public Dienstschleife(Verbindung wayland, Feldflaeche flaeche, Feldsteuerung steuerung, Steuersocket socket)
+    {
+        _wayland = wayland;
+        _flaeche = flaeche;
+        _steuerung = steuerung;
+        _socket = socket;
+        flaeche.Dargestellt += AufDargestellt;
+    }
+
+    public void Laufe(Wachhund wachhund)
+    {
+        wachhund.Starte();
+
+        while (!_ende)
+        {
+            var bereit = new List<Socket> { _wayland.Socket, _socket.Lauscher };
+            var ruhe = Kuerzeste(_steuerung.Wartezeit, _flaeche.Wartezeit);
+
+            wachhund.Ruht();
+            Socket.Select(bereit, null, null, (int)ruhe.TotalMicroseconds);
+            wachhund.Arbeitet();
+
+            if (bereit.Contains(_wayland.Socket))
+            {
+                _wayland.Lies();
+            }
+
+            if (bereit.Contains(_socket.Lauscher))
+            {
+                _socket.Bediene(Antworte);
+            }
+
+            _steuerung.Takt();
+            _flaeche.Takt();
+        }
+    }
+
+    private static TimeSpan Kuerzeste(params ReadOnlySpan<TimeSpan?> fristen)
+    {
+        var ruhe = LaengsteRuhe;
+
+        foreach (var frist in fristen)
+        {
+            if (frist < ruhe)
+            {
+                ruhe = frist.Value;
+            }
+        }
+
+        return ruhe;
+    }
+
+    private string Antworte(string befehl)
+    {
+        switch (befehl)
+        {
+            case "umschalten":
+                return Schalte();
+            case "stand":
+                return Stand();
+            case "ende":
+                _ende = true;
+                return "ende";
+            case "nachbild aus" or "nachbild puffer" or "nachbild bildschirm":
+                _flaeche.Nachputzen = Optionen.NachputzenVon(befehl["nachbild ".Length..])!.Value;
+                return befehl;
+            default:
+                return "unbekannt";
+        }
+    }
+
+    private string Schalte()
+    {
+        var beginn = Stopwatch.GetTimestamp();
+        var ergebnis = _steuerung.Umschalten();
+
+        if (ergebnis == Umschaltergebnis.Geoeffnet)
+        {
+            _oeffnetSeit = beginn;
+            _oeffnungen++;
+            _oeffnungMs = null;
+        }
+
+        return ergebnis switch
+        {
+            Umschaltergebnis.Geoeffnet => "geoeffnet",
+            Umschaltergebnis.Geschlossen => "geschlossen",
+            Umschaltergebnis.Ersatz => "ersatz",
+            Umschaltergebnis.Passwortfeld => "passwortfeld",
+            _ => "ersatz-fehlt",
+        };
+    }
+
+    private string Stand()
+    {
+        var feld = _steuerung.Stand;
+        var antwort = new Standantwort(
+            feld.Textfeld, feld.Passwort, feld.Offen, feld.Griff, _flaeche.Abgebildet, _flaeche.Frei,
+            _flaeche.Nachputzen.ToString().ToLowerInvariant(), feld.Ansicht, feld.Abschnitt, feld.Index,
+            _oeffnungen, _oeffnungMs, Environment.ProcessId);
+
+        return JsonSerializer.Serialize(antwort, StandJson.Default.Standantwort);
+    }
+
+    private void AufDargestellt()
+    {
+        if (_oeffnetSeit != 0)
+        {
+            _oeffnungMs = Math.Round(Stopwatch.GetElapsedTime(_oeffnetSeit).TotalMilliseconds, 1);
+            _oeffnetSeit = 0;
+        }
+    }
+}

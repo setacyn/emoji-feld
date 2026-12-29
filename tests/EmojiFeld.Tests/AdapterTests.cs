@@ -1,0 +1,297 @@
+using System.Text;
+using EmojiFeld.Anwendung;
+using EmojiFeld.Daten;
+using EmojiFeld.Dienst;
+using EmojiFeld.Kern;
+using EmojiFeld.Wayland;
+using EmojiFeld.Zeichnen;
+using SkiaSharp;
+
+namespace EmojiFeld.Tests;
+
+/// <summary>Daten, Konfiguration und Drahtformat ohne Compositor.</summary>
+public sealed class AdapterTests : IDisposable
+{
+    private readonly string _ordner = Directory.CreateTempSubdirectory("emoji-feld-test-").FullName;
+
+    public void Dispose() => Directory.Delete(_ordner, recursive: true);
+
+    [Fact]
+    public void Aus_der_Unicode_Liste_kommen_die_vollstaendigen_samt_einheitlicher_Hauttoene()
+    {
+        const string liste = """
+            # group: Smileys & Emotion
+            1F600                                                  ; fully-qualified     # 😀 E1.0 grinning face
+            2639                                                   ; unqualified         # ☹ E0.7 frowning face
+            # group: People & Body
+            261D FE0F                                              ; fully-qualified     # ☝️ E0.6 index pointing up
+            261D 1F3FD                                             ; fully-qualified     # ☝🏽 E1.0 index pointing up: medium
+            1F9D1 1F3FB 200D 1F91D 200D 1F9D1 1F3FF                ; fully-qualified     # x E12.0 gemischte Töne
+            # group: Component
+            1F9B0                                                  ; fully-qualified     # 🦰 E11.0 red hair
+            """;
+
+        var zeilen = EmojiTest.Lies(new StringReader(liste)).ToList();
+
+        Assert.Equal(["😀", "☝️", "☝🏽"], zeilen.Select(z => z.Zeichen));
+        Assert.Equal([null, null, "☝"], zeilen.Select(z => z.Basis));
+    }
+
+    [Fact]
+    public void Der_Katalog_traegt_Namen_Stichwoerter_Toene_Symbole_und_Kaomoji()
+    {
+        var pfad = Path.Combine(_ordner, "emoji-test.txt");
+        File.WriteAllText(pfad, """
+            # group: Smileys & Emotion
+            1F600 ; fully-qualified # 😀 E1.0 grinning face
+            263A FE0F ; fully-qualified # ☺️ E0.6 smiling face
+            1F44B ; fully-qualified # 👋 E0.6 waving hand
+            1F44B 1F3FB ; fully-qualified # 👋🏻 E1.0 waving hand: light skin tone
+            """);
+
+        var katalog = new Emojikatalog(pfad).Lade().Wert!;
+
+        var smileys = Assert.Single(katalog.Emojis);
+        Assert.Equal(["grinsendes Gesicht", "lächelndes Gesicht", "winkende Hand"], smileys.Emojis.Select(e => e.Name));
+        Assert.Contains("lachen", smileys.Emojis[0].Woerter);
+        Assert.Contains("grinning face", smileys.Emojis[0].Woerter);
+        Assert.Equal(["👋", "👋🏻"], smileys.Emojis[2].Toene);
+        Assert.Contains(katalog.Symbole, k => k.Emojis.Any(e => e.Zeichen == "€" && e.Schrift));
+        Assert.Contains(katalog.Kaomoji, k => k.Emojis.Any(e => e.Name == "Schulterzucken"));
+        Assert.True(smileys.Emojis[0].Rang < int.MaxValue);
+    }
+
+    [Fact]
+    public void Eine_fehlende_Liste_ist_ein_Fehler_keine_Ausnahme()
+    {
+        Assert.False(new Emojikatalog(Path.Combine(_ordner, "fehlt")).Lade().Ok);
+    }
+
+    [Fact]
+    public void Der_Verlauf_ueberlebt_die_Datei_und_behaelt_die_Vorgaengerfassung()
+    {
+        var pfad = Path.Combine(_ordner, "neu", "verlauf.json");
+        var datei = new VerlaufDatei(pfad, null, Assert.Fail);
+        Assert.Empty(datei.Lade().Zuletzt);
+
+        var erster = Verlauf.Leer.Benutzt("👨‍👩‍👧").Hefte("🇩🇪").MitTon("👋", "👋🏻");
+        datei.Speichere(erster);
+        datei.Speichere(erster.Benutzt("€"));
+
+        var gelesen = datei.Lade();
+        Assert.Equal(["€", "👨‍👩‍👧"], gelesen.Zuletzt);
+        Assert.Equal(["🇩🇪"], gelesen.Favoriten);
+        Assert.Equal((1, "👋🏻"), (gelesen.Zaehler["€"], gelesen.Toene["👋"]));
+        Assert.Equal(["👨‍👩‍👧"], new VerlaufDatei(pfad + ".vorher", null, Assert.Fail).Lade().Zuletzt);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("{ abgebrochen")]
+    [InlineData("null")]
+    public void Eine_kaputte_Datei_wird_beiseitegelegt_und_die_Vorgaengerfassung_gilt(string inhalt)
+    {
+        var pfad = Path.Combine(_ordner, "verlauf.json");
+        var warnungen = new List<string>();
+        var datei = new VerlaufDatei(pfad, null, warnungen.Add);
+        datei.Speichere(Verlauf.Leer.Benutzt("a"));
+        datei.Speichere(Verlauf.Leer.Benutzt("b"));
+        File.WriteAllText(pfad, inhalt);
+
+        var gelesen = datei.Lade();
+
+        Assert.Equal(["a"], gelesen.Zuletzt);
+        var beiseite = Assert.Single(Directory.GetFiles(_ordner, "verlauf.json.kaputt-*"));
+        Assert.Equal(inhalt, File.ReadAllText(beiseite));
+        Assert.NotEmpty(warnungen);
+    }
+
+    [Fact]
+    public void Eine_Datei_aus_neuerer_Version_wird_nicht_ueberschrieben()
+    {
+        var pfad = Path.Combine(_ordner, "verlauf.json");
+        File.WriteAllText(pfad, """{ "fassung": 2, "neues": true }""");
+        var datei = new VerlaufDatei(pfad, null, _ => { });
+
+        Assert.Empty(datei.Lade().Zuletzt);
+        datei.Speichere(Verlauf.Leer.Benutzt("a"));
+
+        Assert.Contains("neues", File.ReadAllText(pfad));
+    }
+
+    [Fact]
+    public void Beim_ersten_Start_kommt_der_Bestand_der_KDE_Auswahl()
+    {
+        var bestand = Path.Combine(_ordner, "staterc");
+        File.WriteAllText(bestand, "[Anderes]\nrecent=x\n[Emojier]\nrecent=😘,👍\nrecentDescriptions=a,b\n");
+
+        var verlauf = new VerlaufDatei(Path.Combine(_ordner, "verlauf.json"), bestand, Assert.Fail).Lade();
+
+        Assert.Equal(["😘", "👍"], verlauf.Zuletzt);
+        Assert.Empty(verlauf.Zaehler); // gezählt wird nur, was über das Feld kam
+    }
+
+    [Fact]
+    public void Die_Liste_der_frueheren_Fassung_wird_uebernommen_und_bleibt_liegen()
+    {
+        var alt = Path.Combine(_ordner, "zuletzt.txt");
+        var bestand = Path.Combine(_ordner, "staterc");
+        var pfad = Path.Combine(_ordner, "verlauf.json");
+        File.WriteAllLines(alt, ["🎯", "👨‍👩‍👧", "", "🚀"]);
+        File.WriteAllText(bestand, "[Emojier]\nrecent=🚀,😘\n");
+        var datei = new VerlaufDatei(pfad, bestand, Assert.Fail) { FruehereListe = alt };
+
+        var verlauf = datei.Lade();
+        Assert.Equal(["🎯", "👨‍👩‍👧", "🚀", "😘"], verlauf.Zuletzt); // Eigenes zuerst, ohne Doppel
+
+        datei.Speichere(verlauf.Benutzt("✅"));
+        File.WriteAllLines(alt, ["später"]);
+        Assert.Equal(["✅", "🎯", "👨‍👩‍👧", "🚀", "😘"], datei.Lade().Zuletzt); // nur einmal übernommen
+        Assert.True(File.Exists(alt));
+    }
+
+    [Fact]
+    public void Ohne_Bestand_der_KDE_Auswahl_reicht_die_fruehere_Liste()
+    {
+        var alt = Path.Combine(_ordner, "zuletzt.txt");
+        File.WriteAllText(alt, "🎯\n🚀\n");
+
+        var datei = new VerlaufDatei(Path.Combine(_ordner, "verlauf.json"), null, Assert.Fail) { FruehereListe = alt };
+
+        Assert.Equal(["🎯", "🚀"], datei.Lade().Zuletzt);
+    }
+
+    [Fact]
+    public void Eigene_Namen_entstehen_als_Vorlage_und_werden_nach_Aenderung_neu_gelesen()
+    {
+        var pfad = Path.Combine(_ordner, "k", "namen.txt");
+        var warnungen = new List<string>();
+        var datei = new EigeneNamenDatei(pfad, warnungen.Add);
+
+        var leer = datei.Lade();
+        Assert.Empty(leer);
+        Assert.True(File.Exists(pfad));
+        Assert.Same(leer, datei.Lade());
+
+        File.AppendAllText(pfad, "🚀 = Abflug, deploy, los\n👍 = , passt\nunsinn\n#️⃣ = Raute\n");
+        var namen = datei.Lade();
+
+        Assert.Equal(("Abflug", "deploy los"), (namen["🚀"].Name, string.Join(' ', namen["🚀"].Stichwoerter)));
+        Assert.Null(namen["👍"].Name);
+        Assert.Equal("Raute", namen["#⃣"].Name);
+        Assert.Single(warnungen);
+    }
+
+    [Fact]
+    public void Die_Farben_kommen_aus_dem_KDE_Schema_sonst_aus_der_Vorgabe()
+    {
+        var pfad = Path.Combine(_ordner, "kdeglobals");
+        File.WriteAllText(pfad, "[Colors:View]\nBackgroundNormal=1,2,3\n[Colors:Selection]\nBackgroundNormal=kaputt\n");
+
+        var farben = KdeFarben.Lade(pfad, Assert.Fail);
+
+        Assert.Equal(new SKColor(1, 2, 3), farben.Grund);
+        Assert.Equal(Farbschema.Dunkel.Markierung, farben.Markierung);
+    }
+
+    [Fact]
+    public void Jeder_Konfigurationsschluessel_steht_im_README()
+    {
+        var readme = File.ReadAllText(Path.Combine(Wurzel(), "README.md"));
+
+        Assert.All(typeof(Optionen).GetProperties(), eigenschaft => Assert.Contains(
+            $"\"{char.ToLowerInvariant(eigenschaft.Name[0])}{eigenschaft.Name[1..]}\":", readme));
+    }
+
+    [Fact]
+    public void Aussehen_und_Masse_folgen_der_Konfiguration()
+    {
+        var warnungen = new List<string>();
+        var optionen = new Optionen { FarbeGrund = "1,2,3", FarbeSchrift = "bunt", Rand = 4, ZellePx = 40 };
+
+        var aussehen = optionen.Aussehen(Farbschema.Dunkel, warnungen.Add);
+
+        Assert.Equal((100, new SKColor(1, 2, 3), Farbschema.Dunkel.Schrift),
+            (aussehen.Deckkraft, aussehen.Farben.Grund, aussehen.Farben.Schrift));
+        Assert.Single(warnungen);
+        Assert.Equal(2 * 4 + 10 * 40, optionen.Mass().Breite);
+    }
+
+    private static string Wurzel([System.Runtime.CompilerServices.CallerFilePath] string hier = "") =>
+        Path.GetFullPath(Path.Combine(Path.GetDirectoryName(hier)!, "..", ".."));
+
+    [Fact]
+    public void Unbrauchbare_Konfiguration_warnt_und_nimmt_die_Vorgaben()
+    {
+        var pfad = Path.Combine(_ordner, "k.json");
+        var warnungen = new List<string>();
+        File.WriteAllText(pfad, """{ "spalten": 8, "zeilen": 999, /* Kommentar */ "tippen": "durchreichen" }""");
+
+        var optionen = Optionen.Lade(pfad, warnungen.Add);
+        Assert.Equal((8, 6, Tippmodus.Durchreichen), (optionen.Spalten, optionen.Zeilen, optionen.Tippmodus()));
+        Assert.Single(warnungen);
+        Assert.Equal(Reihenfolge.BeimOeffnen, optionen.Einstellungen().Reihenfolge);
+        Assert.Equal(Reihenfolge.Sofort, new Optionen { Reihenfolge = "Sofort" }.ReihenfolgeWert());
+
+        File.WriteAllText(pfad, """{ "tippen": "raten" }""");
+        Assert.Equal(Tippmodus.Suchen, Optionen.Lade(pfad, warnungen.Add).Tippmodus());
+        Assert.Equal((Nachputzen.Puffer, (Nachputzen?)null), (Optionen.NachputzenVon("Puffer"), Optionen.NachputzenVon("x")));
+        File.WriteAllText(pfad, "{ kaputt");
+        Assert.Equal(10, Optionen.Lade(pfad, warnungen.Add).Spalten);
+        Assert.Equal(3, warnungen.Count);
+    }
+
+    [Theory]
+    [InlineData(0u, 8u, true)] // Zweck Passwort
+    [InlineData(0xC0u, 0u, true)] // verdeckt und vertraulich
+    [InlineData(0x40u, 0u, true)]
+    [InlineData(0x80u, 0u, true)]
+    [InlineData(0x7u, 0u, false)]
+    [InlineData(0u, 12u, false)] // Terminal
+    public void Passwortfelder_werden_erkannt(uint hinweise, uint zweck, bool passwort)
+    {
+        Assert.Equal(passwort, Eingabemethode.IstPasswort(hinweise, zweck));
+    }
+
+    [Fact]
+    public void Nachricht_und_Leser_sprechen_dasselbe_Drahtformat()
+    {
+        var nachricht = new Schreiber().U(7).S("abcd").I(-2).Fix(1.5).Nachricht(3, 9);
+
+        Assert.Equal(8 + 4 + 4 + 8 + 4 + 4, nachricht.Length);
+        Assert.Equal([3, 0, 0, 0, 9, 0, 32, 0], nachricht[..8]);
+        Assert.Equal("abcd", Encoding.ASCII.GetString(nachricht, 16, 4));
+        var leser = new Leser(nachricht[8..]);
+        Assert.Equal((7u, "abcd", -2, 1.5), (leser.U(), leser.S(), leser.I(), leser.Fix()));
+    }
+
+    [Fact]
+    public void Der_Wachhund_bellt_nur_bei_Arbeit_mit_Griff()
+    {
+        var griff = false;
+        var hund = new Wachhund(TimeSpan.FromMilliseconds(1), () => griff, () => { });
+
+        hund.Arbeitet();
+        Thread.Sleep(20);
+        Assert.False(hund.Haengt());
+        griff = true;
+        Assert.True(hund.Haengt());
+        hund.Ruht();
+        Assert.False(hund.Haengt());
+    }
+
+    [Fact]
+    public async Task Der_Steuersocket_antwortet_und_weist_den_zweiten_Dienst_ab()
+    {
+        var pfad = Path.Combine(_ordner, "s");
+        using var socket = Steuersocket.Oeffne(pfad).Wert!;
+        var bedient = Task.Run(() => socket.Bediene(befehl => "war " + befehl));
+
+        Assert.Equal("war stand", Steuersocket.Sende(pfad, "stand").Wert);
+        await bedient.WaitAsync(TimeSpan.FromSeconds(5));
+        var zweiter = Task.Run(() => Steuersocket.Oeffne(pfad));
+        socket.Bediene(_ => "belegt");
+        Assert.False((await zweiter).Ok);
+        Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(pfad));
+    }
+}

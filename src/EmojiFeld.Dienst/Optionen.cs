@@ -1,0 +1,255 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using EmojiFeld.Anwendung;
+using EmojiFeld.Kern;
+using EmojiFeld.Wayland;
+using EmojiFeld.Zeichnen;
+using SkiaSharp;
+
+namespace EmojiFeld.Dienst;
+
+/// <summary>
+/// Die eine Konfigurationsdatei. Fehlt sie, gelten die Vorgaben; ein unbrauchbarer Wert wird gemeldet
+/// und durch die Vorgabe ersetzt.
+/// </summary>
+internal sealed class Optionen
+{
+    public int Spalten { get; set; } = 10;
+
+    public int Zeilen { get; set; } = 6;
+
+    public int ZellePx { get; set; } = 44;
+
+    /// <summary>So viele Einträge zeigt „Zuletzt“; gespeichert bleibt alles.</summary>
+    public int ZuletztAnzahl { get; set; } = 500;
+
+    public int HaeufigAnzahl { get; set; } = 20;
+
+    /// <summary>„suchen“: Buchstaben suchen. „durchreichen“: jedes Zeichen schließt und geht ins Programm.</summary>
+    public string Tippen { get; set; } = "suchen";
+
+    /// <summary>
+    /// Feld an der Kopfleiste mit der Maus verschieben. Aus (Vorgabe): es hängt immer am Textcursor und läuft
+    /// mit; verschoben bleibt es bis zum Schließen stehen.
+    /// </summary>
+    public bool Verschieben { get; set; }
+
+    /// <summary>
+    /// „beimOeffnen“: solange das Feld offen ist, wird nichts umsortiert. „sofort“: Zuletzt, Häufig und
+    /// Favoriten ordnen sich nach jedem Einsetzen neu.
+    /// </summary>
+    public string Reihenfolge { get; set; } = "beimOeffnen";
+
+    public int TrefferAnzahl { get; set; } = 100;
+
+    /// <summary>Zeilen je Raste des Mausrads.</summary>
+    public int RadZeilen { get; set; } = 2;
+
+    /// <summary>Deckkraft des Feldes in Prozent.</summary>
+    public int Deckkraft { get; set; } = 100;
+
+    public int Schriftgroesse { get; set; } = 13;
+
+    /// <summary>Größe eines Emojis in Prozent der Zelle.</summary>
+    public int EmojiProzent { get; set; } = 66;
+
+    public int Eckenradius { get; set; } = 8;
+
+    public int Rand { get; set; } = 8;
+
+    public int AnsichtsleistePx { get; set; } = 30;
+
+    public int SuchzeilePx { get; set; } = 30;
+
+    public int AbschnittsleistePx { get; set; } = 32;
+
+    public int FusszeilePx { get; set; } = 28;
+
+    /// <summary>„r,g,b“; ohne Angabe gilt das KDE-Farbschema.</summary>
+    public string? FarbeGrund { get; set; }
+
+    public string? FarbeSchrift { get; set; }
+
+    public string? FarbeMarkierung { get; set; }
+
+    /// <summary>Gegen ein Nachbild beim Schließen: „bildschirm“, „puffer“ oder „aus“.</summary>
+    public string Nachbild { get; set; } = "bildschirm";
+
+    public int WiederholVerzoegerungMs { get; set; } = 400;
+
+    public int WiederholAbstandMs { get; set; } = 40;
+
+    /// <summary>Tastencode, der zusammen mit Meta schließt, falls KWin ihn an den Griff liefert.</summary>
+    public int Schliesstaste { get; set; } = Tastencodes.Punkt;
+
+    public string EmojiTestPfad { get; set; } = "/usr/share/unicode/emoji/emoji-test.txt";
+
+    public string EmojiSchriftPfad { get; set; } = "/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf";
+
+    public string? VerlaufPfad { get; set; }
+
+    /// <summary>Die Liste der Fassung 0.1; nur noch zur einmaligen Übernahme gelesen.</summary>
+    public string? ZuletztPfad { get; set; }
+
+    /// <summary>Von Hand gepflegte Namen und Stichwörter.</summary>
+    public string? EigeneNamenPfad { get; set; }
+
+    /// <summary>Zustandsdatei der KDE-Emoji-Auswahl; nur beim ersten Start gelesen.</summary>
+    public string? StartbestandPfad { get; set; }
+
+    /// <summary>Programm und Argumente für Fenster ohne Textfeld; leer schaltet den Ersatz ab.</summary>
+    public string[] Ersatzbefehl { get; set; } = ["plasma-emojier"];
+
+    public static Optionen Lade(string pfad, Action<string> warne)
+    {
+        var optionen = new Optionen();
+
+        try
+        {
+            if (File.Exists(pfad))
+            {
+                optionen = JsonSerializer.Deserialize(File.ReadAllText(pfad), OptionenJson.Default.Optionen) ?? optionen;
+            }
+        }
+        catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException)
+        {
+            warne($"Konfiguration {pfad} nicht lesbar, es gelten die Vorgaben: {e.Message}");
+        }
+
+        optionen.Begrenze(warne);
+        return optionen;
+    }
+
+    /// <summary>Wert zu „bildschirm“, „puffer“ oder „aus“; sonst nichts.</summary>
+    public static Nachputzen? NachputzenVon(string? text) => text?.ToLowerInvariant() switch
+    {
+        "aus" => Nachputzen.Aus,
+        "puffer" => Nachputzen.Puffer,
+        "bildschirm" => Nachputzen.Bildschirm,
+        _ => null,
+    };
+
+    public Reihenfolge ReihenfolgeWert() =>
+        string.Equals(Reihenfolge, "sofort", StringComparison.OrdinalIgnoreCase)
+            ? Anwendung.Reihenfolge.Sofort
+            : Anwendung.Reihenfolge.BeimOeffnen;
+
+    public Feldmass Mass() => new(ZellePx, new Rastermass(Spalten, Zeilen))
+    {
+        Rand = Rand,
+        Ansichtsleiste = AnsichtsleistePx,
+        Suchzeile = SuchzeilePx,
+        Abschnittsleiste = AbschnittsleistePx,
+        Fusszeile = FusszeilePx,
+    };
+
+    /// <summary>Aussehen: die Farben des Systems, sofern nicht einzeln angegeben.</summary>
+    public Aussehen Aussehen(Farbschema system, Action<string> warne)
+    {
+        SKColor Farbe(string? wert, SKColor sonst, string name)
+        {
+            var gelesen = Farbschema.Lies(wert);
+
+            if (wert is not null && gelesen is null)
+            {
+                warne($"{name} = {wert} ist keine Farbe „r,g,b“.");
+            }
+
+            return gelesen ?? sonst;
+        }
+
+        return new Aussehen
+        {
+            Farben = new Farbschema(
+                Farbe(FarbeGrund, system.Grund, nameof(FarbeGrund)),
+                Farbe(FarbeSchrift, system.Schrift, nameof(FarbeSchrift)),
+                Farbe(FarbeMarkierung, system.Markierung, nameof(FarbeMarkierung))),
+            Deckkraft = Deckkraft,
+            Schriftgrad = Schriftgroesse,
+            EmojiProzent = EmojiProzent,
+            Eckenradius = Eckenradius,
+        };
+    }
+
+    public Tippmodus Tippmodus() =>
+        string.Equals(Tippen, "durchreichen", StringComparison.OrdinalIgnoreCase)
+            ? Kern.Tippmodus.Durchreichen
+            : Kern.Tippmodus.Suchen;
+
+    public Feldeinstellungen Einstellungen() => new(
+        new Rastermass(Spalten, Zeilen),
+        ZuletztAnzahl,
+        HaeufigAnzahl,
+        TimeSpan.FromMilliseconds(WiederholVerzoegerungMs),
+        TimeSpan.FromMilliseconds(WiederholAbstandMs),
+        Schliesstaste,
+        Tippmodus())
+    {
+        Reihenfolge = ReihenfolgeWert(),
+        TrefferAnzahl = TrefferAnzahl,
+        RadZeilen = RadZeilen,
+    };
+
+    private void Begrenze(Action<string> warne)
+    {
+        var vorgabe = new Optionen();
+        Spalten = Zwischen(Spalten, 4, 30, vorgabe.Spalten, nameof(Spalten), warne);
+        Zeilen = Zwischen(Zeilen, 2, 20, vorgabe.Zeilen, nameof(Zeilen), warne);
+        ZellePx = Zwischen(ZellePx, 24, 128, vorgabe.ZellePx, nameof(ZellePx), warne);
+        ZuletztAnzahl = Zwischen(ZuletztAnzahl, 0, 5000, vorgabe.ZuletztAnzahl, nameof(ZuletztAnzahl), warne);
+        TrefferAnzahl = Zwischen(TrefferAnzahl, 1, 1000, vorgabe.TrefferAnzahl, nameof(TrefferAnzahl), warne);
+        RadZeilen = Zwischen(RadZeilen, 1, 20, vorgabe.RadZeilen, nameof(RadZeilen), warne);
+        Deckkraft = Zwischen(Deckkraft, 20, 100, vorgabe.Deckkraft, nameof(Deckkraft), warne);
+        Schriftgroesse = Zwischen(Schriftgroesse, 8, 32, vorgabe.Schriftgroesse, nameof(Schriftgroesse), warne);
+        EmojiProzent = Zwischen(EmojiProzent, 40, 90, vorgabe.EmojiProzent, nameof(EmojiProzent), warne);
+        Eckenradius = Zwischen(Eckenradius, 0, 40, vorgabe.Eckenradius, nameof(Eckenradius), warne);
+        Rand = Zwischen(Rand, 0, 40, vorgabe.Rand, nameof(Rand), warne);
+        AnsichtsleistePx = Zwischen(AnsichtsleistePx, 20, 80, vorgabe.AnsichtsleistePx, nameof(AnsichtsleistePx), warne);
+        SuchzeilePx = Zwischen(SuchzeilePx, 20, 80, vorgabe.SuchzeilePx, nameof(SuchzeilePx), warne);
+        AbschnittsleistePx = Zwischen(AbschnittsleistePx, 20, 80, vorgabe.AbschnittsleistePx, nameof(AbschnittsleistePx), warne);
+        FusszeilePx = Zwischen(FusszeilePx, 20, 80, vorgabe.FusszeilePx, nameof(FusszeilePx), warne);
+        HaeufigAnzahl = Zwischen(HaeufigAnzahl, 0, 500, vorgabe.HaeufigAnzahl, nameof(HaeufigAnzahl), warne);
+
+        if (Tippen is null || !(Tippen.Equals("suchen", StringComparison.OrdinalIgnoreCase)
+            || Tippen.Equals("durchreichen", StringComparison.OrdinalIgnoreCase)))
+        {
+            warne($"Tippen = {Tippen} ist weder „suchen“ noch „durchreichen“, es gilt „{vorgabe.Tippen}“.");
+            Tippen = vorgabe.Tippen;
+        }
+
+        if (Reihenfolge is null || !(Reihenfolge.Equals("beimOeffnen", StringComparison.OrdinalIgnoreCase)
+            || Reihenfolge.Equals("sofort", StringComparison.OrdinalIgnoreCase)))
+        {
+            warne($"Reihenfolge = {Reihenfolge} ist weder „beimOeffnen“ noch „sofort“, es gilt „{vorgabe.Reihenfolge}“.");
+            Reihenfolge = vorgabe.Reihenfolge;
+        }
+
+        if (NachputzenVon(Nachbild) is null)
+        {
+            warne($"Nachbild = {Nachbild} ist unbekannt, es gilt „{vorgabe.Nachbild}“.");
+            Nachbild = vorgabe.Nachbild;
+        }
+
+        EmojiTestPfad ??= vorgabe.EmojiTestPfad;
+        EmojiSchriftPfad ??= vorgabe.EmojiSchriftPfad;
+        Ersatzbefehl ??= vorgabe.Ersatzbefehl;
+    }
+
+    private static int Zwischen(int wert, int von, int bis, int vorgabe, string name, Action<string> warne)
+    {
+        if (wert >= von && wert <= bis)
+        {
+            return wert;
+        }
+
+        warne($"{name} = {wert} liegt nicht zwischen {von} und {bis}, es gilt {vorgabe}.");
+        return vorgabe;
+    }
+}
+
+[JsonSourceGenerationOptions(
+    PropertyNameCaseInsensitive = true,
+    ReadCommentHandling = JsonCommentHandling.Skip,
+    AllowTrailingCommas = true)]
+[JsonSerializable(typeof(Optionen))]
+internal sealed partial class OptionenJson : JsonSerializerContext;

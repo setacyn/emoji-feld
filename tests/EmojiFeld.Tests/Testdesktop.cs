@@ -1,0 +1,434 @@
+using System.Diagnostics;
+using System.Text.Json;
+using EmojiFeld.Wayland;
+
+namespace EmojiFeld.Tests;
+
+/// <summary>Läuft nur, wo ein verschachteltes KWin samt Testprogrammen vorhanden ist.</summary>
+public class DesktopFactAttribute : FactAttribute
+{
+    public DesktopFactAttribute()
+    {
+        var fehlt = new[] { "kwin_wayland", "dbus-run-session", "kdialog", "konsole", "qdbus6" }
+            .FirstOrDefault(p => !File.Exists("/usr/bin/" + p));
+
+        if (fehlt is not null)
+        {
+            Skip = $"{fehlt} ist nicht installiert";
+        }
+    }
+}
+
+/// <summary>Braucht zusätzlich den veröffentlichten Ordner (EMOJI_FELD_BINARY) für das Einbauskript.</summary>
+public sealed class EinbauFactAttribute : DesktopFactAttribute
+{
+    public EinbauFactAttribute()
+    {
+        if (Environment.GetEnvironmentVariable("EMOJI_FELD_BINARY") is null)
+        {
+            Skip = "EMOJI_FELD_BINARY nennt keine veröffentlichte Datei";
+        }
+    }
+}
+
+/// <summary>
+/// Ein unsichtbarer Desktop für einen Test: KWin mit virtuellem Bildschirm, eigenem D-Bus und eigenen
+/// XDG-Verzeichnissen (auch XDG_RUNTIME_DIR). Der laufende Desktop ist von hier aus nicht erreichbar.
+/// KWin startet den echten Dienst als Eingabemethode; EMOJI_FELD_BINARY wählt z. B. die AOT-Datei.
+///
+/// Der D-Bus kennt absichtlich kein servicedir: sonst startet er die echten Dienste des Systems
+/// (Portal, Schlüsselbund …), die ohne richtigen Desktop abstürzen und das dem Benutzer melden.
+/// </summary>
+internal sealed class Testdesktop : IDisposable
+{
+    private static readonly string[] Fremd = 
+        ["WAYLAND_DISPLAY", "WAYLAND_SOCKET", "DISPLAY", "XAUTHORITY", "DBUS_SESSION_BUS_ADDRESS", "GTK_IM_MODULE",
+            "QT_IM_MODULE", "XMODIFIERS", "XKB_DEFAULT_LAYOUT", "XKB_DEFAULT_VARIANT", "XKB_DEFAULT_MODEL",
+            "XKB_DEFAULT_OPTIONS"];
+
+    private readonly Dictionary<string, string> _umgebung = [];
+    private readonly Dictionary<string, string> _sitzung = [];
+    private readonly List<Process> _programme = [];
+    private readonly System.Collections.Concurrent.ConcurrentBag<string?> _fehler = [];
+    private readonly Process _desktop;
+    private readonly bool _einbau;
+    private Verbindung? _eingabe;
+    private uint _fake;
+
+    // einbau: ohne vorgewählte Eingabemethode, mit KWins Kurzbefehlen und eigenem HOME wie ab Werk.
+    public Testdesktop(
+        string[]? zuletzt = null, int skalierung = 1, string konfiguration = "", string belegung = "us", bool einbau = false)
+    {
+        _einbau = einbau;
+        Ordner = Directory.CreateTempSubdirectory("ef-").FullName;
+
+        foreach (var (variable, unter) in new[]
+                 {
+                     ("XDG_CONFIG_HOME", "config"), ("XDG_CACHE_HOME", "cache"), ("XDG_DATA_HOME", "data"),
+                     ("XDG_STATE_HOME", "state"), ("XDG_RUNTIME_DIR", "run"),
+                 })
+        {
+            _umgebung[variable] = Directory.CreateDirectory(Path.Combine(Ordner, unter)).FullName;
+        }
+
+        File.SetUnixFileMode(_umgebung["XDG_RUNTIME_DIR"], UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        Schreibe("config/emoji-feld/emoji-feld.json", $$"""{ "ersatzbefehl": ["/usr/bin/touch", "{{Marke}}"], {{konfiguration}} }""");
+        Schreibe("config/emoji-feld/namen.txt", "🎯 = Volltreffer\n");
+        Schreibe("config/kxkbrc", $"[Layout]\nLayoutList={belegung}\nUse=true\n");
+        Schreibe("state/emoji-feld/verlauf.json",
+            JsonSerializer.Serialize(new Dictionary<string, object> { ["zuletzt"] = zuletzt ?? [] }));
+        if (einbau)
+        {
+            _umgebung["HOME"] = Directory.CreateDirectory(Path.Combine(Ordner, "home")).FullName;
+            _umgebung["XDG_SESSION_TYPE"] = "wayland";
+            Schreibe("config/kglobalshortcutsrc",
+                "[services][org.kde.plasma.emojier.desktop]\n_launch=Meta+.\\tMeta+Ctrl+Alt+Shift+Space\n");
+        }
+
+        Schreibe("sitzung.sh", """
+            #!/bin/sh
+            for n in WAYLAND_DISPLAY DISPLAY XAUTHORITY DBUS_SESSION_BUS_ADDRESS; do
+              eval "printf '%s=%s\n' $n \"\$$n\""
+            done > "$1.neu"
+            mv "$1.neu" "$1"
+            i=0; while [ ! -e "$1.fertig" ] && [ $i -lt 600 ]; do sleep 0.2; i=$((i+1)); done
+            """);
+        _desktop = StarteDesktop(skalierung);
+
+        try
+        {
+            VerbindeEingabe();
+        }
+        catch
+        {
+            Dispose();
+            throw;
+        }
+    }
+
+    public string Ordner { get; }
+
+    public string Marke => Path.Combine(Ordner, "ersatz-gestartet");
+
+    public static string Dienstdatei =>
+        Environment.GetEnvironmentVariable("EMOJI_FELD_BINARY") ?? Path.Combine(AppContext.BaseDirectory, "emoji-feld");
+
+    public string Protokoll => Path.Combine(Ordner, "kwin.log") is var pfad && File.Exists(pfad) ? File.ReadAllText(pfad) : string.Empty;
+
+    /// <summary>Ruft die Befehlszeile auf wie der Kurzbefehl.</summary>
+    public string Feld(string befehl)
+    {
+        using var prozess = Rufe(Dienstdatei, "wayland", befehl.Split(' '));
+        var ausgabe = prozess.StandardOutput.ReadToEnd().Trim();
+        Assert.True(prozess.WaitForExit(10_000), "Befehlszeile hängt");
+        return ausgabe;
+    }
+
+    public JsonElement Stand() => JsonDocument.Parse(Feld("stand")).RootElement;
+
+    public bool Ist(string feld) => Feld("stand") is var s && s.StartsWith('{') && JsonDocument.Parse(s).RootElement.GetProperty(feld).GetBoolean();
+
+    /// <summary>Startet ein Programm, das bis zum Ende des Tests laufen darf; Dispose räumt es ab.</summary>
+    public Process Starte(string programm, string plattform, params string[] argumente)
+    {
+        var prozess = Rufe(programm, plattform, argumente);
+        _programme.Add(prozess);
+        return prozess;
+    }
+
+    // Kurzläufer: der Aufrufer gibt den Prozess selbst wieder frei.
+    private Process Rufe(string programm, string plattform, params string[] argumente)
+    {
+        var start = new ProcessStartInfo(programm, argumente) { RedirectStandardOutput = true, RedirectStandardError = true };
+        Setze(start);
+
+        foreach (var (name, wert) in _sitzung)
+        {
+            start.Environment[name] = wert;
+        }
+
+        start.Environment["QT_QPA_PLATFORM"] = plattform;
+        start.Environment["GDK_BACKEND"] = plattform == "xcb" ? "x11" : "wayland";
+        var prozess = Process.Start(start)!;
+        prozess.ErrorDataReceived += (_, e) => _fehler.Add(e.Data);
+        prozess.BeginErrorReadLine();
+        return prozess;
+    }
+
+    /// <summary>Startet ein Programm mit Textfeld und wartet, bis es sich beim Dienst gemeldet hat.</summary>
+    public Process MitTextfeld(string programm, params string[] argumente)
+    {
+        var prozess = Starte(programm, "wayland", argumente);
+        Warte(() => Ist("textfeld"), "kein Textfeld gemeldet");
+        Thread.Sleep(700);
+        return prozess;
+    }
+
+    public string Merker => Path.Combine(Ordner, "state", "emoji-feld", "einbau-vorher");
+
+    /// <summary>Führt ein Skript in diesem Desktop aus und verlangt Erfolg.</summary>
+    public string Skript(string pfad, params string[] argumente)
+    {
+        using var prozess = Rufe("/bin/bash", "wayland", [pfad, .. argumente]);
+        var ausgabe = prozess.StandardOutput.ReadToEnd();
+        Assert.True(prozess.WaitForExit(60_000), "Skript hängt");
+        Assert.True(prozess.ExitCode == 0, $"Skript {pfad} endete mit {prozess.ExitCode}: {ausgabe}\n--- Fehlerausgabe ---\n{string.Join('\n', _fehler)}\n--- kwin.log ---\n{Ende(Protokoll)}");
+        return ausgabe.Trim();
+    }
+
+    public void Druecke(int code, bool gedrueckt)
+    {
+        _eingabe!.Sende(_fake, 10, new Schreiber().U((uint)code).U(gedrueckt ? 1u : 0u));
+        _eingabe.Rundreise();
+        Thread.Sleep(60);
+    }
+
+    public void Tippe(params int[] codes)
+    {
+        foreach (var code in codes)
+        {
+            Druecke(code, true);
+            Druecke(code, false);
+            Thread.Sleep(90);
+        }
+    }
+
+    public void Klicke(double x, double y, bool rechts = false)
+    {
+        _eingabe!.Sende(_fake, 9, new Schreiber().Fix(x).Fix(y));
+        _eingabe.Rundreise();
+        Thread.Sleep(150);
+
+        foreach (var zustand in new uint[] { 1, 0 })
+        {
+            _eingabe.Sende(_fake, 2, new Schreiber().U(rechts ? 0x111u : 0x110u).U(zustand));
+            _eingabe.Rundreise();
+            Thread.Sleep(60);
+        }
+
+        Thread.Sleep(200);
+    }
+
+    /// <summary>Drückt links bei (x, y), führt die Maus in Schritten um (wegX, wegY) und lässt los.</summary>
+    public void Ziehe(double x, double y, double wegX, double wegY)
+    {
+        void Nach(double zx, double zy)
+        {
+            _eingabe!.Sende(_fake, 9, new Schreiber().Fix(zx).Fix(zy));
+            _eingabe.Rundreise();
+            Thread.Sleep(120);
+        }
+
+        void Taste(uint zustand)
+        {
+            _eingabe!.Sende(_fake, 2, new Schreiber().U(0x110).U(zustand));
+            _eingabe.Rundreise();
+            Thread.Sleep(120);
+        }
+
+        Nach(x, y);
+        Taste(1);
+
+        for (var schritt = 1; schritt <= 5; schritt++)
+        {
+            Nach(x + (wegX * schritt / 5), y + (wegY * schritt / 5));
+        }
+
+        Taste(0);
+        Thread.Sleep(500);
+    }
+
+    /// <summary>Lage des Eingabe-Panels laut KWin (x, y, Breite, Höhe).</summary>
+    public (double X, double Y, double Breite, double Hoehe) Panel() => Fenster("w.inputMethod");
+
+    /// <summary>Lage des ersten Fensters, auf das die Bedingung (KWin-Skript, Fenster w) zutrifft.</summary>
+    public (double X, double Y, double Breite, double Hoehe) Fenster(string bedingung)
+    {
+        var marke = "PANEL-" + Guid.NewGuid().ToString("N");
+        var skript = Schreibe(marke + ".js",
+            "for (const w of workspace.windowList()) { if (" + bedingung + ") { const g = w.frameGeometry; " +
+            $"print('{marke} ' + g.x + ' ' + g.y + ' ' + g.width + ' ' + g.height); }} }}");
+        var nummer = Ausgabe("qdbus6", "org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting.loadScript", skript, marke);
+        Ausgabe("qdbus6", "org.kde.KWin", $"/Scripting/Script{nummer}", "org.kde.kwin.Script.run");
+        string? zeile = null;
+        Warte(() => (zeile = Protokoll.Split('\n').FirstOrDefault(z => z.Contains(marke + " ", StringComparison.Ordinal))) is not null,
+            $"KWin nennt kein Fenster mit {bedingung}");
+        Assert.NotNull(zeile);
+        var werte = zeile[(zeile.IndexOf(marke, StringComparison.Ordinal) + marke.Length + 1)..]
+            .Split(' ').Select(w => double.Parse(w, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+        return (werte[0], werte[1], werte[2], werte[3]);
+    }
+
+    public string Ausgabe(string programm, params string[] argumente)
+    {
+        using var prozess = Rufe(programm, "wayland", argumente);
+        var ausgabe = prozess.StandardOutput.ReadToEnd().Trim();
+        prozess.WaitForExit(20_000);
+        return ausgabe;
+    }
+
+    /// <summary>Was der Dienst sich gemerkt hat.</summary>
+    public JsonElement Verlauf() =>
+        JsonDocument.Parse(File.ReadAllText(Path.Combine(Ordner, "state/emoji-feld/verlauf.json"))).RootElement;
+
+    /// <summary>Wartet auf das Ende eines Eingabefeld-Programms und liefert, was darin stand.</summary>
+    public static string Inhalt(Process programm)
+    {
+        Assert.True(programm.WaitForExit(10_000), "Das Programm hat die Eingabetaste nicht bekommen");
+        return programm.StandardOutput.ReadToEnd().Trim();
+    }
+
+    public void Warte(Func<bool> bedingung, string sonst, int millisekunden = 20_000)
+    {
+        var uhr = Stopwatch.StartNew();
+
+        while (!bedingung())
+        {
+            if (uhr.ElapsedMilliseconds >= millisekunden)
+            {
+                Assert.Fail($"{sonst}\n--- kwin.log ---\n{Ende(Protokoll)}");
+            }
+
+            Thread.Sleep(100);
+        }
+    }
+
+    public void Dispose()
+    {
+        foreach (var programm in _programme.Where(p => !p.HasExited))
+        {
+            programm.Kill(entireProcessTree: true);
+        }
+
+        _eingabe?.Dispose();
+        File.WriteAllText(Path.Combine(Ordner, "sitzung.env.fertig"), string.Empty);
+
+        if (!_desktop.WaitForExit(15_000))
+        {
+            _desktop.Kill(entireProcessTree: true);
+            _desktop.WaitForExit(5_000);
+        }
+
+        BeendeNachzuegler();
+
+        // Nie durch eine Einhängung hindurch löschen.
+        if (File.ReadLines("/proc/mounts").Any(z => z.Contains(Ordner + "/", StringComparison.Ordinal)))
+        {
+            return;
+        }
+
+        try
+        {
+            Directory.Delete(Ordner, recursive: true);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // Nachzügler des Desktops schreiben noch: der Ordner bleibt im Temp-Verzeichnis liegen.
+        }
+    }
+
+    private static string Ende(string text) => text.Length > 3000 ? text[^3000..] : text;
+
+    // Nur Prozesse, deren Umgebung auf den Laufzeitordner genau dieses Test-Desktops zeigt.
+    private void BeendeNachzuegler()
+    {
+        var kennung = "XDG_RUNTIME_DIR=" + _umgebung["XDG_RUNTIME_DIR"];
+
+        foreach (var ordner in Directory.EnumerateDirectories("/proc"))
+        {
+            if (!int.TryParse(Path.GetFileName(ordner), out var nummer) || nummer == Environment.ProcessId)
+            {
+                continue;
+            }
+
+            try
+            {
+                if (File.ReadAllText(Path.Combine(ordner, "environ")).Split('\0').Contains(kennung))
+                {
+                    using var prozess = Process.GetProcessById(nummer);
+                    prozess.Kill();
+                }
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException
+                                          or InvalidOperationException)
+            {
+                // Fremder oder inzwischen beendeter Prozess.
+            }
+        }
+    }
+
+    private void Setze(ProcessStartInfo start)
+    {
+        foreach (var name in Fremd)
+        {
+            start.Environment.Remove(name);
+        }
+
+        foreach (var (name, wert) in _umgebung)
+        {
+            start.Environment[name] = wert;
+        }
+    }
+
+    private string Schreibe(string relativ, string inhalt)
+    {
+        var pfad = Path.Combine(Ordner, relativ);
+        Directory.CreateDirectory(Path.GetDirectoryName(pfad)!);
+        File.WriteAllText(pfad, inhalt.ReplaceLineEndings("\n"));
+        File.SetUnixFileMode(pfad, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        return pfad;
+    }
+
+    private Process StarteDesktop(int skalierung)
+    {
+        var sitzungsdatei = Path.Combine(Ordner, "sitzung.env");
+        var bus = Schreibe("bus.conf", $"""
+            <!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN"
+             "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
+            <busconfig>
+              <type>session</type>
+              <listen>unix:dir={_umgebung["XDG_RUNTIME_DIR"]}</listen>
+              <policy context="default">
+                <allow send_destination="*" eavesdrop="true"/>
+                <allow eavesdrop="true"/>
+                <allow own="*"/>
+              </policy>
+            </busconfig>
+            """);
+        var kwin = $"ulimit -c 0; exec timeout 120 dbus-run-session --config-file='{bus}' -- " +
+                   $"kwin_wayland --virtual --width {1280 * skalierung} " +
+                   $"--height {800 * skalierung} --scale {skalierung} --socket ef-test --xwayland --no-lockscreen " +
+                   (_einbau ? "--no-kactivities " : "--no-global-shortcuts --no-kactivities --inputmethod \"$1\" ") +
+                   "--exit-with-session \"$2\" > \"$3\" 2>&1";
+        var sitzung = Schreibe("start.sh", $"#!/bin/sh\nexec \"{Path.Combine(Ordner, "sitzung.sh")}\" \"{sitzungsdatei}\"\n");
+        var start = new ProcessStartInfo("/bin/sh", ["-c", kwin, "sh", Dienstdatei, sitzung, Path.Combine(Ordner, "kwin.log")]);
+        Setze(start);
+        start.Environment["KWIN_WAYLAND_NO_PERMISSION_CHECKS"] = "1";
+        start.Environment["KWIN_SCREENSHOT_NO_PERMISSION_CHECKS"] = "1";
+        start.Environment["KDE_DEBUG"] = "1"; // kein Absturzfenster, falls doch etwas abstürzt
+        start.Environment["QT_LOGGING_RULES"] = "kwin_scripting.debug=true";
+        return Process.Start(start)!;
+    }
+
+    private void VerbindeEingabe()
+    {
+        var sitzungsdatei = Path.Combine(Ordner, "sitzung.env");
+        Warte(() => File.Exists(sitzungsdatei), "Der Test-Desktop startet nicht");
+
+        foreach (var zeile in File.ReadAllLines(sitzungsdatei).Select(z => z.Split('=', 2)).Where(z => z.Length == 2))
+        {
+            _sitzung[zeile[0]] = zeile[1];
+        }
+
+        Assert.Equal("ef-test", _sitzung["WAYLAND_DISPLAY"]);
+        _eingabe = Verbindung.Zu(Path.Combine(_umgebung["XDG_RUNTIME_DIR"], "ef-test"));
+        _fake = _eingabe.Binde("org_kde_kwin_fake_input", 6);
+        _eingabe.Sende(_fake, 0, new Schreiber().S("emoji-feld-test").S("Integrationstest"));
+        _eingabe.Rundreise();
+
+        if (!_einbau)
+        {
+            Warte(() => Feld("stand").StartsWith('{'), "Der Dienst antwortet nicht");
+        }
+    }
+}

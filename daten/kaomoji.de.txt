@@ -1,0 +1,41 @@
+# Kaomoji des Emoji-Felds. Form: Zeichen = Name, Stichwort, Stichwort · Gruppen: [Name] Sinnbild
+[Freude] 😊
+(＾▽＾) = fröhlich, happy, lachen
+(◕‿◕) = lieb lächeln, smile
+ヽ(・∀・)ﾉ = Hurra, yay, jubeln
+(≧◡≦) = glücklich, happy
+٩(◕‿◕｡)۶ = begeistert, excited
+(｡♥‿♥｡) = verliebt, love
+(づ｡◕‿‿◕｡)づ = Umarmung, hug
+ʕ•ᴥ•ʔ = Bär, bear
+(=^･ω･^=) = Katze, cat
+[Gefühle] 😢
+(╥﹏╥) = weinen, cry, traurig
+(T_T) = Tränen, sad
+(｡•́︿•̀｡) = enttäuscht, sad
+(>_<) = Mist, frustriert
+(╯°□°）╯︵ ┻━┻ = Tisch umwerfen, table flip, wütend
+┬─┬ノ( º _ ºノ) = Tisch zurückstellen, put back
+(ಠ_ಠ) = skeptisch, look of disapproval
+(¬_¬) = misstrauisch, side eye
+(⊙_⊙) = überrascht, surprised
+(・_・;) = nervös, sweating
+(-_-) = genervt, annoyed
+(￣ω￣) = zufrieden, content
+(－_－) zzZ = schlafen, sleep, müde
+[Gesten] 👋
+¯\_(ツ)_/¯ = Schulterzucken, shrug, keine Ahnung
+( •_•)>⌐■-■ = Brille aufsetzen, deal with it
+(⌐■_■) = cool, Sonnenbrille
+(•̀ᴗ•́)و = Ansporn, you can do it
+(ง •̀_•́)ง = Kampfbereit, fight
+(^_^)／ = Winken, hallo, wave
+m(_ _)m = Verbeugung, danke, sorry, bow
+(☞ﾟヮﾟ)☞ = Zeigefinger, genau du
+[Textsmileys] 🙂
+:-) = Smiley, happy
+;-) = Zwinkern, wink
+:-D = Lachen, grin
+:-( = traurig, sad
+:-P = Zunge raus, tongue
+<3 = Herz, love

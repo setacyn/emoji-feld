@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../EmojiFeld.Anwendung/EmojiFeld.Anwendung.csproj" />
+    <ProjectReference Include="../EmojiFeld.Kern/EmojiFeld.Kern.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Namen und Stichwörter aus Unicode CLDR release-49-1, Lizenz: daten/cldr/LICENSE-UNICODE.
+         WithCulture=false: sonst hält MSBuild „.de.xml“ für eine Sprachressource (Satelliten-Assembly). -->
+    <EmbeddedResource Include="../../daten/cldr/annotations.de.xml" LogicalName="cldr.annotations.de.xml" WithCulture="false" />
+    <EmbeddedResource Include="../../daten/cldr/annotationsDerived.de.xml" LogicalName="cldr.annotationsDerived.de.xml" WithCulture="false" />
+    <EmbeddedResource Include="../../daten/cldr/annotations.en.xml" LogicalName="cldr.annotations.en.xml" WithCulture="false" />
+    <EmbeddedResource Include="../../daten/cldr/annotationsDerived.en.xml" LogicalName="cldr.annotationsDerived.en.xml" WithCulture="false" />
+    <EmbeddedResource Include="../../daten/symbole.de.txt" LogicalName="symbole.de.txt" WithCulture="false" />
+    <EmbeddedResource Include="../../daten/kaomoji.de.txt" LogicalName="kaomoji.de.txt" WithCulture="false" />
+    <EmbeddedResource Include="../../daten/beliebt.txt" LogicalName="beliebt.txt" />
+  </ItemGroup>
+</Project>

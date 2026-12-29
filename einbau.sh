@@ -1,0 +1,198 @@
+#!/usr/bin/env bash
+# Emoji-Feld einbauen oder zurücknehmen (KDE Plasma 6 unter Wayland, ohne sudo).
+#   ./einbau.sh einbauen [<veröffentlichter Ordner>]   Programm nach ~/.local/lib/emoji-feld, als
+#                                                      Eingabemethode wählen, Win+. übernehmen
+#   ./einbau.sh zurueck                                Eingabemethode und Win+. wie vorher
+# Ohne Ordner wird vorher gebaut (.NET-10-SDK, gcc, zlib1g-dev).
+# Die bisherige Eingabemethode und die Belegung des bisherigen Inhabers von Win+. werden gemerkt.
+# Notfall ohne Tastatur: Systemeinstellungen → Tastatur → Virtuelle Tastatur → „Keine“.
+set -euo pipefail
+
+HIER="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
+ZIEL="$HOME/.local/lib/emoji-feld"
+APPS="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+MERKER="${XDG_STATE_HOME:-$HOME/.local/state}/emoji-feld/einbau-vorher"
+DIENST="$APPS/emoji-feld.desktop"
+KURZ="emoji-feld-umschalten.desktop"
+WIN_PUNKT=$((0x1000002e)) # Qt: Meta + Punkt
+# Ab Werk gehört Win+. der KDE-Emoji-Auswahl, die außerdem auf Meta+Strg+Alt+Umschalt+Leertaste liegt.
+WERK_INHABER="org.kde.plasma.emojier.desktop"
+WERK_TASTEN="$WIN_PUNKT $((0x1e000020))"
+
+abbruch() {
+  echo "Abbruch: $1" >&2
+  exit 1
+}
+
+kurzbefehle() {
+  busctl --user --json=short call org.kde.kglobalaccel /kglobalaccel org.kde.KGlobalAccel "$@"
+}
+
+# Wer die Taste $1 hält: Komponente und Aktion, je eine Zeile; nichts, wenn sie frei ist.
+inhaber() {
+  kurzbefehle action i "$1" |
+    python3 -I -c 'import json,sys; d=json.load(sys.stdin)["data"][0]; print("\n".join(d[:2]) if d and d[0] else "")'
+}
+
+# Alle Tasten der Aktion $2 der Komponente $1.
+tasten() {
+  kurzbefehle shortcut as 4 "$1" "$2" "" "" |
+    python3 -I -c 'import json,sys; print(" ".join(str(k) for k in json.load(sys.stdin)["data"][0] if k))'
+}
+
+# Belegt die Aktion $2 der Komponente $1 mit genau den folgenden Tasten (keine: ohne Belegung).
+belege() {
+  local komponente="$1" aktion="$2"
+  shift 2
+  kurzbefehle setForeignShortcut asai 4 "$komponente" "$aktion" "" "" "$#" "$@" >/dev/null
+}
+
+# Wählt die Eingabemethode (Desktop-Datei; leer: keine) und lässt KWin sie übernehmen.
+waehle() {
+  if [ -n "$1" ]; then
+    kwriteconfig6 --notify --file kwinrc --group Wayland --key InputMethod "$1"
+  else
+    kwriteconfig6 --notify --file kwinrc --group Wayland --key InputMethod --delete
+  fi
+  qdbus6 org.kde.KWin /KWin reconfigure >/dev/null
+  sleep 1
+}
+
+voraussetzungen() {
+  [ "${XDG_SESSION_TYPE:-}" = wayland ] || abbruch "Nur für KDE Plasma unter Wayland."
+  local programm
+  for programm in busctl kwriteconfig6 kreadconfig6 qdbus6 kbuildsycoca6 python3; do
+    command -v "$programm" >/dev/null || abbruch "$programm fehlt."
+  done
+  kurzbefehle action i "$WIN_PUNKT" >/dev/null 2>&1 || abbruch "KDEs Kurzbefehl-Dienst antwortet nicht."
+}
+
+merke_vorzustand() {
+  [ -f "$MERKER" ] && return 0 # beim erneuten Einbau bleibt der ursprüngliche Stand
+  local methode besitzer komponente="" aktion="" belegung=""
+  methode="$(kreadconfig6 --file kwinrc --group Wayland --key InputMethod)"
+  [ "$methode" = "$DIENST" ] && methode=""
+  mapfile -t besitzer < <(inhaber "$WIN_PUNKT")
+  if [ "${besitzer[0]:-}" = "$KURZ" ]; then
+    # Schon anders eingebaut: wer vorher dran war, ist unbekannt, also gilt der Zustand ab Werk.
+    komponente="$WERK_INHABER"
+    aktion="_launch"
+    belegung="$WERK_TASTEN"
+  elif [ -n "${besitzer[0]:-}" ]; then
+    komponente="${besitzer[0]}"
+    aktion="${besitzer[1]}"
+    belegung="$(tasten "$komponente" "$aktion")"
+  fi
+  mkdir -p "$(dirname "$MERKER")"
+  printf '%s\n' "$methode" "$komponente" "$aktion" "$belegung" >"$MERKER"
+  if [ -n "$methode" ]; then
+    echo "Hinweis: Die bisherige Eingabemethode ($methode) läuft solange nicht; „zurueck“ stellt sie wieder her."
+  fi
+}
+
+lege_dateien_ab() {
+  local quelle="$1" datei
+  mkdir -p "$ZIEL" "$HOME/.local/bin" "$APPS"
+  for datei in libSkiaSharp.so libHarfBuzzSharp.so emoji-feld; do
+    install -m 755 "$quelle/$datei" "$ZIEL/$datei.neu"
+    mv -f "$ZIEL/$datei.neu" "$ZIEL/$datei"
+  done
+  ln -sfn "$ZIEL/emoji-feld" "$HOME/.local/bin/emoji-feld"
+
+  cat >"$DIENST" <<EOF
+[Desktop Entry]
+Type=Application
+Name=Emoji-Feld
+Comment=Emoji-Auswahl am Textcursor (läuft als Eingabemethode von KWin)
+Exec="$ZIEL/emoji-feld"
+Icon=face-smile
+NoDisplay=true
+X-KDE-Wayland-VirtualKeyboard=true
+EOF
+  cat >"$APPS/$KURZ" <<EOF
+[Desktop Entry]
+Type=Application
+Name=Emoji-Feld öffnen
+Comment=Emoji-Feld am Textcursor öffnen oder schließen (Win+.)
+Exec="$ZIEL/emoji-feld" umschalten
+Icon=face-smile
+Terminal=false
+NoDisplay=true
+StartupNotify=false
+X-KDE-Shortcuts=Meta+.
+EOF
+  kbuildsycoca6 >/dev/null 2>&1
+}
+
+uebernimm_win_punkt() {
+  local besitzer
+  mapfile -t besitzer < <(inhaber "$WIN_PUNKT")
+  if [ -n "${besitzer[0]:-}" ] && [ "${besitzer[0]}" != "$KURZ" ]; then
+    # Dem bisherigen Inhaber bleiben seine übrigen Tasten.
+    local rest
+    rest="$(tasten "${besitzer[0]}" "${besitzer[1]}" | tr ' ' '\n' | grep -vx "$WIN_PUNKT" | tr '\n' ' ' || true)"
+    # shellcheck disable=SC2086 # je Taste ein Argument
+    belege "${besitzer[0]}" "${besitzer[1]}" $rest
+  fi
+  belege "$KURZ" _launch "$WIN_PUNKT"
+}
+
+einbauen() {
+  voraussetzungen
+  local quelle="${1:-}" datei versuch
+  if [ -z "$quelle" ]; then
+    quelle="$(mktemp -d)"
+    dotnet publish "$HIER/src/EmojiFeld.Dienst" -c Release -r linux-x64 -o "$quelle"
+  fi
+  for datei in emoji-feld libSkiaSharp.so libHarfBuzzSharp.so; do
+    [ -f "$quelle/$datei" ] || abbruch "$quelle/$datei fehlt, nichts geändert."
+  done
+
+  merke_vorzustand
+  lege_dateien_ab "$quelle"
+  uebernimm_win_punkt
+  waehle "" # erst abwählen: KWin startet den Dienst nur, wenn sich die Wahl ändert
+  waehle "$DIENST"
+
+  for versuch in 1 2 3 4 5 6 7 8 9 10; do
+    if "$ZIEL/emoji-feld" stand >/dev/null 2>&1; then
+      echo "Eingebaut: Win+. öffnet das Emoji-Feld. Rückweg: $0 zurueck"
+      return 0
+    fi
+    sleep 0.5
+  done
+  abbruch "Der Dienst läuft nicht. Rückweg: $0 zurueck"
+}
+
+zurueck() {
+  voraussetzungen
+  local methode="" komponente="$WERK_INHABER" aktion="_launch" belegung="$WERK_TASTEN" gemerkt
+  if [ -f "$MERKER" ]; then
+    mapfile -t gemerkt <"$MERKER"
+    methode="${gemerkt[0]:-}"
+    komponente="${gemerkt[1]:-}"
+    aktion="${gemerkt[2]:-}"
+    belegung="${gemerkt[3]:-}"
+  fi
+
+  "$ZIEL/emoji-feld" ende >/dev/null 2>&1 || true
+  waehle "$methode"
+  belege "$KURZ" _launch
+  if [ -n "$komponente" ]; then
+    # shellcheck disable=SC2086 # je Taste ein Argument
+    belege "$komponente" "$aktion" $belegung
+  fi
+  if [ -f "$MERKER" ]; then
+    mv -f "$MERKER" "$MERKER.zuletzt"
+  fi
+  echo "Zurückgenommen. Die Programmdateien bleiben in $ZIEL."
+}
+
+case "${1:-}" in
+  einbauen) einbauen "${2:-}" ;;
+  zurueck) zurueck ;;
+  *)
+    echo "Aufruf: $0 einbauen [<veröffentlichter Ordner>] | zurueck" >&2
+    exit 2
+    ;;
+esac

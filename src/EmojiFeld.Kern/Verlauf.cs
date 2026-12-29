@@ -1,0 +1,68 @@
+namespace EmojiFeld.Kern;
+
+/// <summary>
+/// Was über das Feld eingesetzt und gewählt wurde: Zuletzt, Zählstände, Favoriten, Hauttöne.
+/// Unveränderlich; jede Änderung ergibt einen neuen Stand.
+/// </summary>
+public sealed record Verlauf
+{
+    public static Verlauf Leer { get; } = new();
+
+    /// <summary>Neuestes zuerst.</summary>
+    public IReadOnlyList<string> Zuletzt { get; init; } = [];
+
+    /// <summary>In der Reihenfolge des Anheftens.</summary>
+    public IReadOnlyList<string> Favoriten { get; init; } = [];
+
+    public IReadOnlyDictionary<string, int> Zaehler { get; init; } = new Dictionary<string, int>();
+
+    /// <summary>Neutrales Zeichen → zuletzt gewählte Fassung.</summary>
+    public IReadOnlyDictionary<string, string> Toene { get; init; } = new Dictionary<string, string>();
+
+    /// <summary>Die häufigsten zuerst, bei Gleichstand das jüngere.</summary>
+    public IEnumerable<string> Haeufige
+    {
+        get
+        {
+            var rang = Zuletzt.Select((z, i) => (z, i)).ToDictionary(p => p.z, p => p.i, StringComparer.Ordinal);
+            return Zaehler
+                .OrderByDescending(p => p.Value)
+                .ThenBy(p => rang.GetValueOrDefault(p.Key, int.MaxValue))
+                .ThenBy(p => p.Key, StringComparer.Ordinal)
+                .Select(p => p.Key);
+        }
+    }
+
+    // Gespeichert wird alles: wie viel „Zuletzt“ zeigt, begrenzt allein die Ansicht.
+    public Verlauf Benutzt(string zeichen)
+    {
+        var zaehler = new Dictionary<string, int>(Zaehler, StringComparer.Ordinal);
+        zaehler[zeichen] = zaehler.GetValueOrDefault(zeichen) + 1;
+
+        return this with
+        {
+            Zuletzt = Zuletzt.Where(e => e != zeichen).Prepend(zeichen).ToList(),
+            Zaehler = zaehler,
+        };
+    }
+
+    /// <summary>Heftet an oder löst.</summary>
+    public Verlauf Hefte(string zeichen) => this with
+    {
+        Favoriten = Favoriten.Contains(zeichen)
+            ? Favoriten.Where(f => f != zeichen).ToList()
+            : [.. Favoriten, zeichen],
+    };
+
+    public Verlauf MitTon(string basis, string fassung)
+    {
+        var toene = new Dictionary<string, string>(Toene, StringComparer.Ordinal) { [basis] = fassung };
+        return this with { Toene = toene };
+    }
+
+    /// <summary>Was angezeigt und eingesetzt wird: die gemerkte Hautton-Fassung, sonst das Zeichen selbst.</summary>
+    public string Fassung(Emoji emoji) =>
+        emoji.Basis is null && Toene.TryGetValue(emoji.Zeichen, out var fassung) && emoji.Toene.Contains(fassung)
+            ? fassung
+            : emoji.Zeichen;
+}

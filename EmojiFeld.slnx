@@ -1,0 +1,13 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/EmojiFeld.Kern/EmojiFeld.Kern.csproj" />
+    <Project Path="src/EmojiFeld.Anwendung/EmojiFeld.Anwendung.csproj" />
+    <Project Path="src/EmojiFeld.Wayland/EmojiFeld.Wayland.csproj" />
+    <Project Path="src/EmojiFeld.Zeichnen/EmojiFeld.Zeichnen.csproj" />
+    <Project Path="src/EmojiFeld.Daten/EmojiFeld.Daten.csproj" />
+    <Project Path="src/EmojiFeld.Dienst/EmojiFeld.Dienst.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/EmojiFeld.Tests/EmojiFeld.Tests.csproj" />
+  </Folder>
+</Solution>

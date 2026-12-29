@@ -1,0 +1,111 @@
+using System.Runtime.InteropServices;
+using EmojiFeld.Anwendung;
+using Microsoft.Win32.SafeHandles;
+
+namespace EmojiFeld.Wayland;
+
+/// <summary>
+/// Die Tastaturbelegung des Tastengriffs, ausgewertet mit libxkbcommon. Sie sagt nur, was eine Taste
+/// gerade schreiben würde; gespeichert wird nichts davon.
+/// </summary>
+internal sealed unsafe partial class Belegung : IDisposable
+{
+    private const string Bibliothek = "libxkbcommon.so.0";
+    private const uint TextFassung1 = 1;
+    private const int EvdevVersatz = 8;
+
+    private readonly nint _kontext = KontextNeu(0);
+    private nint _keymap;
+    private nint _zustand;
+    private Modifikatoren _stand;
+
+    public void Lade(SafeFileHandle datei, int groesse)
+    {
+        var inhalt = new byte[groesse];
+        var gelesen = 0;
+
+        while (gelesen < groesse && RandomAccess.Read(datei, inhalt.AsSpan(gelesen), gelesen) is > 0 and var stueck)
+        {
+            gelesen += stueck;
+        }
+
+        var ende = Array.IndexOf(inhalt, (byte)0);
+
+        fixed (byte* anfang = inhalt)
+        {
+            var keymap = KeymapAusPuffer(_kontext, anfang, (nuint)(ende < 0 ? gelesen : ende), TextFassung1, 0);
+
+            if (keymap != 0)
+            {
+                Gib();
+                _keymap = keymap;
+                _zustand = ZustandNeu(keymap);
+                Uebernimm(_stand);
+            }
+        }
+    }
+
+    public void Uebernimm(Modifikatoren stand)
+    {
+        _stand = stand;
+
+        if (_zustand != 0)
+        {
+            SetzeMaske(_zustand, stand.Gedrueckt, stand.Eingerastet, stand.Gesperrt, 0, 0, stand.Gruppe);
+        }
+    }
+
+    public string Zeichen(int code)
+    {
+        if (_zustand == 0)
+        {
+            return string.Empty;
+        }
+
+        const int Platz = 16;
+        var puffer = stackalloc byte[Platz];
+        var laenge = Utf8DerTaste(_zustand, (uint)(code + EvdevVersatz), puffer, Platz);
+        return laenge is > 0 and < Platz ? System.Text.Encoding.UTF8.GetString(puffer, laenge) : string.Empty;
+    }
+
+    public void Dispose()
+    {
+        Gib();
+        KontextFrei(_kontext);
+    }
+
+    private void Gib()
+    {
+        if (_zustand != 0)
+        {
+            ZustandFrei(_zustand);
+            KeymapFrei(_keymap);
+            (_zustand, _keymap) = (0, 0);
+        }
+    }
+
+    [LibraryImport(Bibliothek, EntryPoint = "xkb_context_new")]
+    private static partial nint KontextNeu(int flags);
+
+    [LibraryImport(Bibliothek, EntryPoint = "xkb_keymap_new_from_buffer")]
+    private static partial nint KeymapAusPuffer(nint kontext, byte* puffer, nuint laenge, uint fassung, int flags);
+
+    [LibraryImport(Bibliothek, EntryPoint = "xkb_state_new")]
+    private static partial nint ZustandNeu(nint keymap);
+
+    [LibraryImport(Bibliothek, EntryPoint = "xkb_state_update_mask")]
+    private static partial int SetzeMaske(
+        nint zustand, uint gedrueckt, uint eingerastet, uint gesperrt, uint gruppeGedrueckt, uint gruppeEingerastet, uint gruppeGesperrt);
+
+    [LibraryImport(Bibliothek, EntryPoint = "xkb_state_key_get_utf8")]
+    private static partial int Utf8DerTaste(nint zustand, uint taste, byte* puffer, nuint groesse);
+
+    [LibraryImport(Bibliothek, EntryPoint = "xkb_state_unref")]
+    private static partial void ZustandFrei(nint zustand);
+
+    [LibraryImport(Bibliothek, EntryPoint = "xkb_keymap_unref")]
+    private static partial void KeymapFrei(nint keymap);
+
+    [LibraryImport(Bibliothek, EntryPoint = "xkb_context_unref")]
+    private static partial void KontextFrei(nint kontext);
+}

@@ -1,0 +1,69 @@
+using System.Globalization;
+using EmojiFeld.Dienst;
+
+const string Hilfe = """
+    emoji-feld umschalten   Feld öffnen oder schließen (Win+.)
+    emoji-feld stand        Zustand des Dienstes
+    emoji-feld ende         Dienst beenden
+    emoji-feld nachbild aus|puffer|bildschirm
+                            zum Vergleichen: was beim Schließen gegen ein Nachbild geschieht (bis Dienstende)
+
+    Ohne Befehl läuft der Dienst; KWin startet ihn als Eingabemethode (WAYLAND_SOCKET).
+    """;
+
+static void Melde(string text) => Console.Error.WriteLine($"emoji-feld: {text}");
+
+var befehl = args.Length > 0 ? args[0] : "dienst";
+
+if (befehl is "dienst")
+{
+    var vererbt = Environment.GetEnvironmentVariable("WAYLAND_SOCKET");
+
+    if (!int.TryParse(vererbt, NumberStyles.None, CultureInfo.InvariantCulture, out var deskriptor))
+    {
+        Console.Error.WriteLine(Hilfe);
+        return 2;
+    }
+
+    // Kindprozesse sollen die Verbindung nicht erben.
+    Environment.SetEnvironmentVariable("WAYLAND_SOCKET", null);
+
+    try
+    {
+        return Zusammenbau.Dienst(deskriptor, Melde);
+    }
+    catch (Exception e)
+    {
+        // Sicherheitsnetz: KWin startet die Eingabemethode neu.
+        Melde($"{e.GetType().Name}: {e.Message}");
+        return 1;
+    }
+}
+
+if (befehl == "nachbild" && args.Length == 2)
+{
+    befehl = $"nachbild {args[1]}";
+}
+else if (befehl is not ("umschalten" or "stand" or "ende"))
+{
+    Console.Error.WriteLine(Hilfe);
+    return 2;
+}
+
+var antwort = Steuersocket.Sende(Pfade.Steuersocket, befehl);
+
+if (antwort.Ok)
+{
+    Console.WriteLine(antwort.Wert);
+    return antwort.Wert is "ersatz-fehlt" or "unbekannt" ? 1 : 0;
+}
+
+// Win+. soll nie ins Leere gehen.
+if (befehl == "umschalten" && Zusammenbau.Ersatz(Optionen.Lade(Pfade.Konfiguration, Melde), Melde).Oeffne())
+{
+    Melde($"Dienst nicht erreichbar, Ersatz-Auswahl gestartet ({antwort.Fehler}).");
+    return 0;
+}
+
+Melde($"Dienst nicht erreichbar: {antwort.Fehler}");
+return 1;

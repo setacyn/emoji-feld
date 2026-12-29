@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/EmojiFeld.Kern/EmojiFeld.Kern.csproj" />
+    <ProjectReference Include="../../src/EmojiFeld.Anwendung/EmojiFeld.Anwendung.csproj" />
+    <ProjectReference Include="../../src/EmojiFeld.Wayland/EmojiFeld.Wayland.csproj" />
+    <ProjectReference Include="../../src/EmojiFeld.Zeichnen/EmojiFeld.Zeichnen.csproj" />
+    <ProjectReference Include="../../src/EmojiFeld.Daten/EmojiFeld.Daten.csproj" />
+    <ProjectReference Include="../../src/EmojiFeld.Dienst/EmojiFeld.Dienst.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="coverlet.collector" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+</Project>
