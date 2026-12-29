@@ -17,12 +17,16 @@ public sealed class AnwendungTests
     }
 
     private Feldsteuerung Baue(
-        Tippmodus tippen, int zuletztAnzahl = 5, Reihenfolge reihenfolge = Reihenfolge.BeimOeffnen)
+        Tippmodus tippen,
+        int zuletztAnzahl = 5,
+        Reihenfolge reihenfolge = Reihenfolge.BeimOeffnen,
+        bool leertasteVerschlucken = false)
     {
         var einstellungen = new Feldeinstellungen(
             Beispiele.Klein, zuletztAnzahl, 3, TimeSpan.FromMilliseconds(400), TimeSpan.FromMilliseconds(40), Tastencodes.Punkt, tippen)
         {
             Reihenfolge = reihenfolge,
+            LeertasteVerschlucken = leertasteVerschlucken,
         };
         var ausgaenge = new Feldausgaenge(
             _welt, _welt, _welt, _welt, _welt, _welt, _welt, _welt, _welt, _welt);
@@ -156,10 +160,12 @@ public sealed class AnwendungTests
     }
 
     [Theory]
-    [InlineData(Tastencodes.Esc)]
-    [InlineData(Tastencodes.Leertaste)]
-    public void Esc_und_Leertaste_schliessen_und_werden_verschluckt(int code)
+    [InlineData(Tastencodes.Esc, false)]
+    [InlineData(Tastencodes.Esc, true)]
+    [InlineData(Tastencodes.Leertaste, true)]
+    public void Esc_und_auf_Wunsch_die_Leertaste_schliessen_und_werden_verschluckt(int code, bool verschlucken)
     {
+        _feld = Baue(Tippmodus.Suchen, leertasteVerschlucken: verschlucken);
         ImTextfeld();
 
         Tippe(code);
@@ -167,6 +173,25 @@ public sealed class AnwendungTests
         Assert.False(_feld.Stand.Offen);
         Assert.Null(_welt.Sichtbar);
         Assert.Empty(_welt.Weitergereicht);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Die_Leertaste_schliesst_und_kommt_an_auch_aus_der_Suche_mit_Druck_und_Loslassen(bool suche)
+    {
+        ImTextfeld();
+
+        if (suche)
+        {
+            _welt.Belegung[TasteA] = "z";
+            Tippe(TasteA);
+        }
+
+        Tippe(Tastencodes.Leertaste);
+
+        Assert.False(_feld.Stand.Offen);
+        Assert.Equal([(Tastencodes.Leertaste, true), (Tastencodes.Leertaste, false)], _welt.Weitergereicht);
     }
 
     [Fact]

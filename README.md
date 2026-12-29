@@ -36,7 +36,8 @@ ist, wird nichts umsortiert: Einträge und Auswahl bleiben, wo sie sind; die neu
 | Strg+Enter, Rechtsklick | als Favorit anheften oder lösen (Punkt in der Ecke) |
 | Buchstaben, Ziffern | suchen |
 | Rücktaste | in der Suche löschen; bei leerer Suche: Feld zu, Taste ins Programm |
-| Leertaste, Esc | schließen, die Taste erreicht das Programm nicht |
+| Leertaste | Feld zu, das Leerzeichen geht ins Programm (mit `"leertasteVerschlucken": true` nur schließen) |
+| Esc | schließen, die Taste erreicht das Programm nicht |
 | Umschalt, Strg, Alt, Meta allein | nichts, Feld bleibt |
 | Satzzeichen, Strg/Alt-Kürzel, andere Tasten | Feld zu, die Taste geht ins Programm |
 | Mausrad | rollen |
@@ -140,6 +141,7 @@ Ohne Befehl läuft der Dienst (nur, wenn KWin ihn mit `WAYLAND_SOCKET` startet).
 {
   // Verhalten
   "tippen": "suchen",                        // oder "durchreichen"
+  "leertasteVerschlucken": false,            // true: Leertaste schließt nur
   "reihenfolge": "beimOeffnen",              // oder "sofort": Start-Ansicht ordnet sich laufend neu
   "zuletztAnzahl": 500,                      // Anzeige; gespeichert bleibt alles
   "haeufigAnzahl": 20,

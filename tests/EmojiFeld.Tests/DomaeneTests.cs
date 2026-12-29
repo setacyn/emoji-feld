@@ -158,7 +158,7 @@ public sealed class DomaeneTests
     [InlineData(Tastencodes.Enter, "", Tastenbefehl.Einsetzen)]
     [InlineData(Tastencodes.ZiffernblockEnter, "", Tastenbefehl.Einsetzen)]
     [InlineData(Tastencodes.Esc, "", Tastenbefehl.Schliessen)]
-    [InlineData(Tastencodes.Leertaste, " ", Tastenbefehl.Schliessen)]
+    [InlineData(Tastencodes.Leertaste, " ", Tastenbefehl.Durchreichen)]
     [InlineData(Tastencodes.Tab, "", Tastenbefehl.NaechsterAbschnitt)]
     [InlineData(Tastencodes.UmschaltLinks, "", Tastenbefehl.Haltetaste)]
     [InlineData(30, "a", Tastenbefehl.Schreiben)]
@@ -181,6 +181,16 @@ public sealed class DomaeneTests
         var lage = Lage with { Modus = Tippmodus.Durchreichen, SucheLeer = false };
 
         Assert.Equal(Tastenbefehl.Durchreichen, Tastendeutung.Deute(code, lage, zeichen).Befehl);
+    }
+
+    [Fact]
+    public void Die_Leertaste_schliesst_nur_auf_Wunsch_ohne_anzukommen()
+    {
+        var lage = Lage with { LeertasteVerschlucken = true };
+
+        Assert.Equal(Tastenbefehl.Schliessen, Tastendeutung.Deute(Tastencodes.Leertaste, lage, " ").Befehl);
+        Assert.Equal(Tastenbefehl.Durchreichen,
+            Tastendeutung.Deute(Tastencodes.Leertaste, lage with { Modus = Tippmodus.Durchreichen }, " ").Befehl);
     }
 
     [Fact]

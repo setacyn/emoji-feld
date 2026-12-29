@@ -19,6 +19,12 @@ public class DesktopFactAttribute : FactAttribute
     }
 }
 
+/// <summary>Wie <see cref="DesktopFactAttribute"/>, für Fälle mit mehreren Programmen.</summary>
+public sealed class DesktopTheoryAttribute : TheoryAttribute
+{
+    public DesktopTheoryAttribute() => Skip = new DesktopFactAttribute().Skip;
+}
+
 /// <summary>Braucht zusätzlich den veröffentlichten Ordner (EMOJI_FELD_BINARY) für das Einbauskript.</summary>
 public sealed class EinbauFactAttribute : DesktopFactAttribute
 {

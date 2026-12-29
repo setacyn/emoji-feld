@@ -24,6 +24,8 @@ public sealed record Feldeinstellungen(
 {
     public Reihenfolge Reihenfolge { get; init; } = Reihenfolge.BeimOeffnen;
 
+    public bool LeertasteVerschlucken { get; init; }
+
     /// <summary>So viele Treffer zeigt die Suche höchstens.</summary>
     public int TrefferAnzahl { get; init; } = 100;
 

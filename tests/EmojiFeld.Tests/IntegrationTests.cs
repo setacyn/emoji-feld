@@ -71,6 +71,60 @@ public sealed class IntegrationTests(ITestOutputHelper ausgabe)
         Assert.Equal("👍🏽👍🏽", Testdesktop.Inhalt(dialog));
     }
 
+    // Deutsche Belegung: Umschalt+1 = „!“, Umschalt+7 = „/“, AltGr+Q = „@“.
+    [DesktopTheory]
+    [InlineData("kdialog")]
+    [InlineData("zenity")]
+    [InlineData("konsole")]
+    public void Was_das_Feld_schliesst_kommt_an_auch_mit_Umschalt_und_AltGr(string programm)
+    {
+        using var desktop = new Testdesktop(DreiEmojis, belegung: "de");
+        var ziel = Path.Combine(desktop.Ordner, "konsole.txt");
+        var fenster = programm switch
+        {
+            "kdialog" => desktop.MitTextfeld("kdialog", "--inputbox", "Probe"),
+            "zenity" => desktop.MitTextfeld("zenity", "--entry", "--text=Probe"),
+            _ => desktop.MitTextfeld("konsole", "--separate", "--nofork", "-e", "sh", "-c", $"cat > '{ziel}'"),
+        };
+
+        void Mit(int haltetaste, int code)
+        {
+            desktop.Druecke(haltetaste, true);
+            desktop.Tippe(code);
+            desktop.Druecke(haltetaste, false);
+        }
+
+        void Offen(Action tippe)
+        {
+            Assert.Equal("geoeffnet", desktop.Feld("umschalten"));
+            tippe();
+            Thread.Sleep(200);
+        }
+
+        desktop.Tippe(TasteA);
+        Offen(() => desktop.Tippe(Tastencodes.Leertaste));
+        Offen(() => Mit(Tastencodes.UmschaltLinks, 2));
+        Offen(() => Mit(Tastencodes.AltGr, 16));
+        Offen(() => desktop.Tippe(Tastencodes.Ruecktaste)); // nimmt das „@“ wieder weg
+        Offen(() => desktop.Tippe(37, Tastencodes.Leertaste)); // aus der Suche
+        Offen(() => { desktop.Tippe(37); Mit(Tastencodes.UmschaltLinks, 8); });
+        Offen(() => desktop.Tippe(Tastencodes.Esc)); // bleibt verschluckt
+        desktop.Tippe(21); // „z“: hängt keine Umschalt- oder AltGr-Taste, kommt es klein an
+
+        desktop.Tippe(Tastencodes.Enter);
+
+        if (programm == "konsole")
+        {
+            Mit(Tastencodes.StrgLinks, TasteD);
+            Assert.True(fenster.WaitForExit(10_000), "Konsole hat Strg+D nicht bekommen");
+            Assert.Equal("a ! /z", File.ReadAllText(ziel).Trim());
+        }
+        else
+        {
+            Assert.Equal("a ! /z", Testdesktop.Inhalt(fenster));
+        }
+    }
+
     [DesktopFact]
     public void Im_Durchreich_Modus_geht_ein_Buchstabe_ins_Programm()
     {
