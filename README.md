@@ -22,7 +22,7 @@ ist, wird nichts umsortiert: Einträge und Auswahl bleiben, wo sie sind; die neu
 - **Emojis:** alle, nach Gruppen.
 - **Symbole:** Satzzeichen, Währung, Mathematik, Pfeile, Zeichen, Technik, Griechisch.
 - **Kaomoji:** Textgesichter.
-- **Bausteine:** belegte Tasten, eigene Gruppen, Vorlagen, „＋ Neu“ und „Ordner öffnen“; je Zeile ein ⚙.
+- **Bausteine:** belegte Tasten, eigene Gruppen, „Prompts“, Vorlagen, „＋ Neu“ und „Ordner öffnen“; je Zeile ein ⚙.
 - **Suche:** sobald getippt wird; deutsch und englisch, Name und Stichwörter, eigene Namen zuerst.
   Umlaute dürfen als `ae`, `oe`, `ue` getippt werden. Bausteine (Name, Stichwörter, Gruppe) stehen oben, wenn
   ein Wort damit beginnt, sonst hinten.
@@ -169,7 +169,10 @@ wird dann ins Ziel), ebenso `bausteine/` selbst; verknüpfte Unterordner werden 
 - **Vorlagen** sind eingebaut (`vorlage:…`): `datum`, `datum-iso`, `uhrzeit`, `datum-zeit`,
   `viele-gruesse`, `mit-freundlichen-gruessen`, `danke`, `codeblock`, `kaestchen`, `zitat`, `anfuehrung`,
   `gedankenstrich`, `auslassung`, `mal`, `etwa`, `haken`, `kreuz`, `punkt` und zum Programmieren
-  `hallo-welt`, `try-catch`, `try-catch-async`, `xunit-test`, `bash-kopf`.
+  `hallo-welt`, `try-catch`, `try-catch-async`, `xunit-test`, `bash-kopf`. In der Gruppe „Prompts“ (zusammen
+  mit eigenen Bausteinen einer Gruppe dieses Namens): `prompt-erst-konzept`, `prompt-zweiter-blick`,
+  `prompt-review-auftrag`, `prompt-stand-fortschreiben`, `prompt-weiter`, `prompt-am-stueck`, `prompt-uebergabe`,
+  `prompt-notizkopf`.
 - **Platzhalter:** `{datum}`, `{datum-iso}`, `{uhrzeit}`, `{kw}` und `{cursor}` (dort steht danach der
   Cursor). Aktiv in Vorlagen und `text`, in Dateien und Verweisen nur mit `"platzhalter": true`; Unbekanntes
   in Klammern bleibt stehen.

@@ -85,12 +85,12 @@ public sealed class BausteinRegressionTests : IDisposable
     [Fact]
     public void Das_Zahnrad_auf_einem_Suchtreffer_kennt_was_eben_gespeichert_wurde()
     {
-        Schreibe("Emoji-Feld/bausteine/konzept.txt", "Erst Konzept");
+        Schreibe("Emoji-Feld/bausteine/merkblatt.txt", "Erst Konzept");
         var welt = new Attrappe();
-        (welt.Belegung[200], welt.Belegung[201], welt.Belegung[202]) = ("k", "o", "n");
+        (welt.Belegung[200], welt.Belegung[201], welt.Belegung[202]) = ("m", "e", "r");
         welt.Beschriftung[TasteK] = "k";
         var feld = Offen(welt);
-        Tippe(feld, 200, 201, 202); // „kon“ suchen
+        Tippe(feld, 200, 201, 202); // „mer“ suchen
 
         Tippe(feld, Tastencodes.F2);
         Menuepunkt(feld, welt, Menuewahl.Art);
@@ -100,7 +100,7 @@ public sealed class BausteinRegressionTests : IDisposable
         Assert.Contains(welt.Menuebild!.Punkte, p => p.Text == "Einfügen als ‹ eine Zeile ›");
         Menuepunkt(feld, welt, Menuewahl.Sofort);
         Tippe(feld, Tastencodes.Enter);
-        var angaben = Gespeichert().GetProperty("angaben").GetProperty("datei:konzept.txt");
+        var angaben = Gespeichert().GetProperty("angaben").GetProperty("datei:merkblatt.txt");
         Assert.Equal(("eineZeile", true), (angaben.GetProperty("einfuegen").GetString(), angaben.GetProperty("sofort").GetBoolean()));
 
         Menuepunkt(feld, welt, Menuewahl.TasteLegen);
