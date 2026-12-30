@@ -6,6 +6,7 @@ setzen eigene Strg-Tasten Zeichen und Textbausteine ein. Ohne Zwischenablage.
 
 ![Start-Ansicht mit Favoriten, Häufig und Zuletzt](docs/feld.png)
 ![Suche nach „herz“](docs/suche.png)
+![Ansicht „Bausteine“ mit belegten Tasten](docs/bausteine.png)
 
 Das Programm ist eine **eigene Eingabemethode**: KWin startet es als Dienst, der die Textfelder gemeldet
 bekommt und Text einsetzen kann.
