@@ -26,6 +26,12 @@ internal sealed class Optionen
 
     public int HaeufigAnzahl { get; set; } = 20;
 
+    /// <summary>
+    /// So viele Zeilen zeigt „Häufig“ höchstens, gefüllt nach der aktuellen Breite; 0: unbegrenzt.
+    /// „haeufigAnzahl“ bleibt die Obergrenze.
+    /// </summary>
+    public int HaeufigZeilen { get; set; } = 1;
+
     /// <summary>„suchen“: Buchstaben suchen. „durchreichen“: jedes Zeichen schließt und geht ins Programm.</summary>
     public string Tippen { get; set; } = "suchen";
 
@@ -248,6 +254,7 @@ internal sealed class Optionen
         Reihenfolge = ReihenfolgeWert(),
         LeertasteVerschlucken = LeertasteVerschlucken,
         TrefferAnzahl = TrefferAnzahl,
+        HaeufigZeilen = HaeufigZeilen,
         RadZeilen = RadZeilen,
         Kuerzel = KuerzelWert(),
         NachLangemSchliessen = NachLangemSchliessen,
@@ -275,6 +282,7 @@ internal sealed class Optionen
         AbschnittsleistePx = Zwischen(AbschnittsleistePx, 20, 80, vorgabe.AbschnittsleistePx, nameof(AbschnittsleistePx), warne);
         FusszeilePx = Zwischen(FusszeilePx, 20, 80, vorgabe.FusszeilePx, nameof(FusszeilePx), warne);
         HaeufigAnzahl = Zwischen(HaeufigAnzahl, 0, 500, vorgabe.HaeufigAnzahl, nameof(HaeufigAnzahl), warne);
+        HaeufigZeilen = Zwischen(HaeufigZeilen, 0, 500, vorgabe.HaeufigZeilen, nameof(HaeufigZeilen), warne);
 
         if (Tippen is null || !(Tippen.Equals("suchen", StringComparison.OrdinalIgnoreCase)
             || Tippen.Equals("durchreichen", StringComparison.OrdinalIgnoreCase)))

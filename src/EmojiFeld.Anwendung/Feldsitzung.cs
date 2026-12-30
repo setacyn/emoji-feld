@@ -27,6 +27,9 @@ public sealed record Feldeinstellungen(
 
     public bool LeertasteVerschlucken { get; init; }
 
+    /// <summary>So viele Zeilen zeigt „Häufig“ höchstens, in der aktuellen Breite; 0: unbegrenzt.</summary>
+    public int HaeufigZeilen { get; init; } = 1;
+
     /// <summary>So viele Treffer zeigt die Suche höchstens.</summary>
     public int TrefferAnzahl { get; init; } = 100;
 

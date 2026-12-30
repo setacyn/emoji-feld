@@ -51,7 +51,8 @@ internal sealed class Feldbuehne(
         return Ansichtenbau.Baue(
             sitzung.Katalog, sitzung.Verlauf, sitzung.Mass.Raster, einstellungen.HaeufigAnzahl, einstellungen.ZuletztAnzahl,
             einstellungen.Bausteine ? Bausteinansicht.Favoriten(bestand, modus, sitzung.Verlauf.Favoriten) : null,
-            einstellungen.Bausteine ? Bausteinansicht.Baue(bestand, modus) : null);
+            einstellungen.Bausteine ? Bausteinansicht.Baue(bestand, modus) : null,
+            einstellungen.HaeufigZeilen);
     }
 
     /// <summary>Nach geänderten Bausteinen: die Ansichten neu, die Auswahl bleibt nach Möglichkeit.</summary>

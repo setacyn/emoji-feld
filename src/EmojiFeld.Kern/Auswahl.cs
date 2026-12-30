@@ -185,24 +185,32 @@ public sealed record Auswahl
 
     /// <summary>
     /// Anderes Rastermaß bei offenem Feld: nichts wird umsortiert, die Auswahl bleibt auf demselben Eintrag und
-    /// möglichst an derselben Stelle von oben.
+    /// möglichst an derselben Stelle von oben. Kürzt die neue Breite ihn weg, gilt der letzte seines Abschnitts.
     /// </summary>
     public Auswahl MitRaster(Rastermass neu)
     {
-        var umbrochen = new Auswahl(Ansichten.Select(a => a.MitSpalten(Mass.Spalten, neu.Spalten)).ToList(), neu)
+        var ansichten = Ansichten.Select(a => a.MitSpalten(Mass.Spalten, neu.Spalten)).ToList();
+        var sonder = Sonder?.MitSpalten(Mass.Spalten, neu.Spalten);
+        var index = (sonder ?? ansichten[AnsichtIndex]).Entsprechung(Aktuell, Index);
+        var umbrochen = new Auswahl(ansichten, neu)
         {
             AnsichtIndex = AnsichtIndex,
-            Sonder = Sonder?.MitSpalten(Mass.Spalten, neu.Spalten),
+            Sonder = sonder,
             Suche = Suche,
-            Index = Index,
+            Index = index,
         };
         var vonOben = Aktuell.Anzahl == 0 ? 0 : Math.Max(0, Aktuell.ZeileVon(Index) - ErsteZeile);
-        var darunter = Sonder is null
-            ? default
-            : (Darunter.Index, umbrochen.Gefuellt(umbrochen.Ansichten[AnsichtIndex], Darunter.Index, Darunter.ErsteZeile));
-        var erste = umbrochen.Aktuell.Anzahl == 0 ? 0 : Math.Max(0, umbrochen.Aktuell.ZeileVon(Index) - vonOben);
+        var darunter = default((int Index, int ErsteZeile));
 
-        return umbrochen with { ErsteZeile = umbrochen.Gefuellt(umbrochen.Aktuell, Index, erste), Darunter = darunter };
+        if (Sonder is not null)
+        {
+            var unten = ansichten[AnsichtIndex].Entsprechung(Ansichten[AnsichtIndex], Darunter.Index);
+            darunter = (unten, umbrochen.Gefuellt(ansichten[AnsichtIndex], unten, Darunter.ErsteZeile));
+        }
+
+        var erste = umbrochen.Aktuell.Anzahl == 0 ? 0 : Math.Max(0, umbrochen.Aktuell.ZeileVon(index) - vonOben);
+
+        return umbrochen with { ErsteZeile = umbrochen.Gefuellt(umbrochen.Aktuell, index, erste), Darunter = darunter };
     }
 
     // Wie Rollstand, lässt aber unten keinen leeren Platz, solange oben noch Zeilen verborgen sind.

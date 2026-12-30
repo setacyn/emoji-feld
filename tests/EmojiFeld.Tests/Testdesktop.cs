@@ -78,7 +78,7 @@ internal sealed class Testdesktop : IDisposable
     // waylandProtokoll: KWin schreibt jede Anfrage seiner Klienten ins Protokoll.
     public Testdesktop(
         string[]? zuletzt = null, int skalierung = 1, string konfiguration = "", string belegung = "us", bool einbau = false,
-        bool waylandProtokoll = false)
+        bool waylandProtokoll = false, Dictionary<string, int>? haeufigkeit = null)
     {
         _einbau = einbau;
         _waylandProtokoll = waylandProtokoll;
@@ -102,7 +102,11 @@ internal sealed class Testdesktop : IDisposable
         Schreibe("config/emoji-feld/namen.txt", "🎯 = Volltreffer\n");
         Schreibe("config/kxkbrc", $"[Layout]\nLayoutList={belegung}\nUse=true\n");
         Schreibe("state/emoji-feld/verlauf.json",
-            JsonSerializer.Serialize(new Dictionary<string, object> { ["zuletzt"] = zuletzt ?? [] }));
+            JsonSerializer.Serialize(new Dictionary<string, object>
+            {
+                ["zuletzt"] = zuletzt ?? [],
+                ["haeufigkeit"] = haeufigkeit ?? [],
+            }));
         if (einbau)
         {
             _umgebung["XDG_SESSION_TYPE"] = "wayland";
