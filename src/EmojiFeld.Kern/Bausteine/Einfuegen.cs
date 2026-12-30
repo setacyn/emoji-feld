@@ -13,6 +13,16 @@ public enum Zieltyp
 /// <summary>Das Programm, in das eingesetzt wird; die Kennung ist die seines Fensters, nie ein Titel.</summary>
 public sealed record Ziel(Zieltyp Typ, string? Kennung = null)
 {
+    /// <summary>Welches Fenster; die Kennung nennt nur sein Programm.</summary>
+    public string? Fenster { get; init; }
+
+    /// <summary>
+    /// Wofür eine Freigabe gilt: das Programm, sein Terminal getrennt davon; nichts, solange es unbekannt ist.
+    /// </summary>
+    public string? Programm => Typ == Zieltyp.Unbekannt || Kennung is null
+        ? null
+        : Typ == Zieltyp.Terminal ? Kennung + " (Terminal)" : Kennung;
+
     public static Ziel Unbekannt { get; } = new(Zieltyp.Unbekannt);
 }
 

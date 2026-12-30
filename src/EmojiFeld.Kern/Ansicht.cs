@@ -121,9 +121,9 @@ public static class Ansichtenbau
         Rastermass raster,
         int haeufigAnzahl,
         int zuletztAnzahl,
+        int haeufigZeilen,
         Abschnitt? angeheftet = null,
-        Ansicht? weitere = null,
-        int haeufigZeilen = 0)
+        Ansicht? weitere = null)
     {
         List<Ansicht> ansichten =
         [

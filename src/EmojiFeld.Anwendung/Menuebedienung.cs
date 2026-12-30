@@ -10,7 +10,8 @@ internal sealed class Menuebedienung(
     BausteinEinsetzen einsetzen,
     Bausteinpflege pflege,
     Anheften anheften,
-    Tastenbedienung tasten)
+    Tastenbedienung tasten,
+    Ablaufbedienung ablaeufe)
 {
     public void Oeffne(IEintrag? eintrag, Menuewahl? vorwahl = null)
     {
@@ -20,7 +21,8 @@ internal sealed class Menuebedienung(
         }
 
         var menue = Menue.Fuer(
-            eintrag, pflege.TastenVon(eintrag).Count > 0, sitzung.Verlauf.Favoriten.Contains(eintrag.Schluessel));
+            eintrag, pflege.TastenVon(eintrag).Count > 0, sitzung.Verlauf.Favoriten.Contains(eintrag.Schluessel),
+            eintrag is Baustein { Herkunft: Herkunft.Ablauf } ablauf ? ablaeufe.Punkte(ablauf) : null);
         var index = menue.Punkte.ToList().FindIndex(p => p.Wahl == vorwahl);
         buehne.Zeige(menue with { Index = Math.Max(0, index) });
     }
@@ -32,6 +34,10 @@ internal sealed class Menuebedienung(
         {
             pflege.OeffneOrdner();
         }
+        else if (aktion == Aktion.NeuerAblauf)
+        {
+            Bearbeite(pflege.NeuerAblauf());
+        }
         else
         {
             NeuerBaustein();
@@ -39,9 +45,11 @@ internal sealed class Menuebedienung(
     }
 
     /// <summary>Legt an und zeigt gleich das Zahnrad, „Text bearbeiten“ vorgewählt.</summary>
-    public void NeuerBaustein()
+    public void NeuerBaustein() => Bearbeite(pflege.Neu());
+
+    private void Bearbeite(Baustein? neu)
     {
-        if (pflege.Neu() is { } neu)
+        if (neu is not null)
         {
             Oeffne(neu, Menuewahl.Bearbeiten);
         }
@@ -58,7 +66,7 @@ internal sealed class Menuebedienung(
                 Rolle(menue, deutung.Bewegung == Bewegung.Hoch ? -1 : 1);
                 break;
             case Tastenbefehl.BlattWert when menue.Gewaehlt.Wahl
-                is Menuewahl.Art or Menuewahl.Danach or Menuewahl.Sofort or Menuewahl.Favorit:
+                is Menuewahl.Art or Menuewahl.Danach or Menuewahl.Sofort or Menuewahl.Favorit or Menuewahl.Stopp:
                 Waehle(menue, deutung.Bewegung == Bewegung.Links ? -1 : 1);
                 break;
             case Tastenbefehl.Einsetzen:
@@ -106,6 +114,13 @@ internal sealed class Menuebedienung(
             case Menuewahl.Vorschau when menue.Eintrag is Baustein baustein:
                 einsetzen.Zeige(baustein);
                 break;
+            case Menuewahl.Stopp when menue.Eintrag is Baustein ablauf:
+                Wechsle(ablauf);
+                break;
+            case Menuewahl.FreigabeEntziehen when menue.Eintrag is Baustein ablauf:
+                ablaeufe.Entziehe(ablauf);
+                Oeffne(ablauf, Menuewahl.Stopp);
+                break;
             default:
                 if (menue.Eintrag is Baustein geaendert
                     && pflege.Aendere(geaendert, Weiter(geaendert.Angaben, wahl, schritt)) is { } neu)
@@ -114,6 +129,17 @@ internal sealed class Menuebedienung(
                 }
 
                 break;
+        }
+    }
+
+    // Die Stoppart eines Ablaufs steht in seiner Datei; hier wird sie je Eintrag überschrieben.
+    private void Wechsle(Baustein ablauf)
+    {
+        var andere = ablaeufe.Punkte(ablauf).Stopp == Stoppart.Esc ? Stoppart.Taste : Stoppart.Esc;
+
+        if (pflege.Aendere(ablauf, ablauf.Angaben with { Stopp = andere }) is { } neu)
+        {
+            Oeffne(neu, Menuewahl.Stopp);
         }
     }
 

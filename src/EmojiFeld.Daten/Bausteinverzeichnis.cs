@@ -1,5 +1,7 @@
 using EmojiFeld.Anwendung;
+using EmojiFeld.Anwendung.Ablaeufe;
 using EmojiFeld.Kern;
+using EmojiFeld.Kern.Ablaeufe;
 using EmojiFeld.Kern.Bausteine;
 
 namespace EmojiFeld.Daten;
@@ -11,13 +13,15 @@ namespace EmojiFeld.Daten;
 /// <param name="ordner">Der Datenordner.</param>
 /// <param name="aufgeloest">Löst „~/“ in Pfaden aus „bausteine.json“ auf.</param>
 /// <param name="warne">Wohin Hinweise gehen.</param>
-public sealed class Bausteinverzeichnis(string ordner, Func<string, string> aufgeloest, Action<string> warne)
-    : IBausteinverzeichnis, IBausteininhalt
+/// <param name="mitAblaeufen">Ob auch „.ablauf“-Dateien gelesen werden.</param>
+public sealed class Bausteinverzeichnis(
+    string ordner, Func<string, string> aufgeloest, Action<string> warne, bool mitAblaeufen = false)
+    : IBausteinverzeichnis, IBausteininhalt, IAblaufinhalt
 {
     internal string Ordner => ordner;
 
     private readonly BausteinDatei _datei = new(Path.Combine(ordner, "bausteine.json"), warne);
-    private readonly Ordnerquelle _dateien = new(Path.Combine(ordner, "bausteine"), warne);
+    private readonly Ordnerquelle _dateien = new(Path.Combine(ordner, "bausteine"), warne, mitAblaeufen);
     private Bausteineinstellungen? _einstellungen;
     private IReadOnlyList<Quelleneintrag>? _liste;
     private IReadOnlyList<(string Pfad, DateTime Zeit, long Laenge)> _verlinkt = [];
@@ -58,6 +62,10 @@ public sealed class Bausteinverzeichnis(string ordner, Func<string, string> aufg
         var text = eintrag.Text();
         return text.Ok ? Textpruefung.Pruefe(text.Wert) : text;
     }
+
+    public Ergebnis<Ablauf> LiesAblauf(Baustein baustein) =>
+        _eintraege.GetValueOrDefault(baustein.Schluessel)?.Ablauf?.Invoke()
+        ?? Ergebnis<Ablauf>.Schlecht("Diesen Ablauf gibt es nicht mehr.");
 
     private void Baue(Bausteineinstellungen einstellungen, IReadOnlyList<Quelleneintrag> dateien)
     {
@@ -224,6 +232,7 @@ public sealed class Bausteinverzeichnis(string ordner, Func<string, string> aufg
         Sofort = eintrag.Sofort ?? vorgabe.Sofort,
         Platzhalter = eintrag.Platzhalter ?? vorgabe.Platzhalter,
         Danach = Wahl(eintrag.Danach, vorgabe.Danach, "danach"),
+        Stopp = eintrag.Stopp is null ? vorgabe.Stopp : Wahl(eintrag.Stopp, Stoppart.Taste, "stopp"),
     };
 
     private T Wahl<T>(string? wert, T vorgabe, string name)

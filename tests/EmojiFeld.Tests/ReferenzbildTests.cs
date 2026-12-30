@@ -111,7 +111,7 @@ public sealed class ReferenzbildTests
         var verlauf = new[] { "🚀", "✅", "🎉", "☕", "🌍", "💡", "📌", "👍", "👍", "✅", "👍", "☕", "¯\\_(ツ)_/¯", "€", "😀" }
             .Aggregate(Verlauf.Leer, (v, z) => v.Benutzt(z))
             .Hefte("⭐").Hefte("👍").Hefte("🔥").MitTon("👍", "👍🏽");
-        var auswahl = Auswahl.Oeffne(Ansichtenbau.Baue(katalog, verlauf, mass.Raster, 20, 500), mass.Raster);
+        var auswahl = Auswahl.Oeffne(Ansichtenbau.Baue(katalog, verlauf, mass.Raster, 20, 500, haeufigZeilen: 0), mass.Raster);
         var treffer = katalog.Alle.Where(e => e.Name.StartsWith("Gesicht 1", StringComparison.Ordinal)).ToList();
         var suche = new Ansicht(Ansichtsart.Suche, [new Abschnitt("Treffer", "🔍", treffer, mass.Raster.Spalten)]);
         var daumen = katalog.Finde("👍")!;

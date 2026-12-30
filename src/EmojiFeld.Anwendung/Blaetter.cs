@@ -1,4 +1,5 @@
 using EmojiFeld.Kern;
+using EmojiFeld.Kern.Ablaeufe;
 using EmojiFeld.Kern.Bausteine;
 
 namespace EmojiFeld.Anwendung;
@@ -8,11 +9,12 @@ namespace EmojiFeld.Anwendung;
 /// des offenen Blatts weiter.
 /// </summary>
 internal sealed class Blaetter(
-    Feldsitzung sitzung, Vorschaubedienung vorschauen, Menuebedienung menues, Tastenbedienung tasten)
+    Feldsitzung sitzung, Vorschaubedienung vorschauen, Menuebedienung menues, Tastenbedienung tasten,
+    Ablaufvorschaubedienung ablaufschauen)
 {
     public static Blattart Art(Blatt? blatt) => blatt switch
     {
-        Vorschau => Blattart.Vorschau,
+        Vorschau or Ablaufvorschau => Blattart.Vorschau,
         Menue => Blattart.Menue,
         Tastenbild { Modus: Tastenbildmodus.Belegen } => Blattart.Belegen,
         Tastenbild => Blattart.Tastenbild,
@@ -20,8 +22,12 @@ internal sealed class Blaetter(
     };
 
     /// <summary>Zahnrad der Vorschau oder des gewählten Eintrags.</summary>
-    public void OeffneMenue() =>
-        menues.Oeffne(sitzung.Blatt is Vorschau vorschau ? vorschau.Baustein : sitzung.Auswahl?.Gewaehlt);
+    public void OeffneMenue() => menues.Oeffne(sitzung.Blatt switch
+    {
+        Vorschau vorschau => vorschau.Baustein,
+        Ablaufvorschau ablauf => ablauf.Baustein,
+        _ => sitzung.Auswahl?.Gewaehlt,
+    });
 
     public void OeffneTastenbild(bool gehalten) => tasten.Oeffne(gehalten);
 
@@ -37,6 +43,8 @@ internal sealed class Blaetter(
         {
             case Vorschau vorschau:
                 return vorschauen.Wende(vorschau, deutung);
+            case Ablaufvorschau ablauf:
+                return ablaufschauen.Wende(ablauf, deutung);
             case Menue menue:
                 menues.Wende(menue, deutung);
                 return deutung.Befehl == Tastenbefehl.BlattBewegen;
@@ -55,6 +63,9 @@ internal sealed class Blaetter(
             case Vorschau vorschau:
                 vorschauen.Klick(vorschau, platz.Art);
                 break;
+            case Ablaufvorschau ablauf:
+                ablaufschauen.Klick(ablauf, platz.Art);
+                break;
             case Menue menue when platz.Art == Zielart.Punkt:
                 menues.Waehle(menue with { Index = platz.Index }, 1);
                 break;
@@ -70,6 +81,9 @@ internal sealed class Blaetter(
         {
             case Vorschau vorschau:
                 vorschauen.Rolle(vorschau, schritte);
+                break;
+            case Ablaufvorschau ablauf:
+                ablaufschauen.Rolle(ablauf, schritte);
                 break;
             case Menue menue:
                 menues.Rolle(menue, schritte);

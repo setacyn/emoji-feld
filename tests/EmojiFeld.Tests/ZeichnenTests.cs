@@ -41,7 +41,7 @@ public sealed class ZeichnenTests(Xunit.Abstractions.ITestOutputHelper ausgabe)
         var katalog = new Emojikatalog(Liste).Lade().Wert!.Nur(zeichner.KannDarstellen);
         var verlauf = Beispielverlauf();
         var mass = optionen.Mass();
-        var auswahl = Auswahl.Oeffne(Ansichtenbau.Baue(katalog, verlauf, mass.Raster, 20, 500), mass.Raster);
+        var auswahl = Auswahl.Oeffne(Ansichtenbau.Baue(katalog, verlauf, mass.Raster, 20, 500, haeufigZeilen: 0), mass.Raster);
         var treffer = new Suchindex(katalog).Finde("herz", verlauf, 100);
         var suche = auswahl.MitSonder(
             new Ansicht(Ansichtsart.Suche, [new Abschnitt("Treffer", "🔍", treffer, mass.Raster.Spalten)]), "herz");

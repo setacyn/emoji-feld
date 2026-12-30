@@ -1,3 +1,4 @@
+using EmojiFeld.Anwendung.Ablaeufe;
 using EmojiFeld.Kern;
 using EmojiFeld.Kern.Bausteine;
 
@@ -29,7 +30,8 @@ internal sealed class TasteVerarbeiten(
     Tastenuhren uhren,
     ITastenziel ziel,
     ITastenbelegung belegung,
-    Feldeinstellungen einstellungen)
+    Feldeinstellungen einstellungen,
+    Ablauflauf lauf)
 {
     // F2, Einfg und das Tastenbild gibt es nur mit Ansicht „Bausteine“ und eingeschalteten Kürzeln.
     private bool Funktionen => einstellungen.Bausteine && einstellungen.Kuerzel != Kuerzelmodus.Aus;
@@ -41,6 +43,12 @@ internal sealed class TasteVerarbeiten(
         if (!gedrueckt)
         {
             Loslassen(zeit, code);
+            return;
+        }
+
+        if (lauf.Aktiv)
+        {
+            WaehrendDesLaufs(zeit, code);
             return;
         }
 
@@ -66,6 +74,20 @@ internal sealed class TasteVerarbeiten(
         if (Wende(deutung))
         {
             uhren.Wiederholung.Starte(code, deutung);
+        }
+    }
+
+    // Läuft ein Ablauf, hält die Taste ihn an (dann erreicht sie das Programm nicht) oder geht unberührt hindurch.
+    private void WaehrendDesLaufs(uint zeit, int code)
+    {
+        uhren.Wiederholung.Stoppe();
+        uhren.Strg.Stoppe();
+        var verschluckt = lauf.NimmTaste(code == Tastencodes.Esc);
+        sitzung.Spur.Gedrueckt(code, verschluckt);
+
+        if (!verschluckt)
+        {
+            ziel.Taste(zeit, code, gedrueckt: true);
         }
     }
 

@@ -17,6 +17,20 @@ namespace EmojiFeld.Daten;
 public sealed class Bausteinablage(Bausteinverzeichnis verzeichnis, Action<string> warne) : IBausteinablage
 {
     private const string EigeneSammlung = "Eigene";
+    private const string EigeneAblaeufe = "Abläufe";
+
+    // Was ein neuer Ablauf mitbringt: ein Schritt zum Ausprobieren und das Format zum Nachlesen.
+    private const string Ablaufvorlage = """
+        # Je Zeile ein Schritt, Zeilen mit # sind Notizen. Vor dem ersten Start zeigt das Feld alle Schritte.
+        # text "Hallo"      tippt genau diesen Text
+        # taste enter       drückt eine Taste: tab, strg+s, umschalt+tab, links 3
+        # pause 500         wartet so viele Millisekunden
+        # takt 40           Millisekunden zwischen den Zeichen
+        # wiederhole 3      der ganze Ablauf, auch „wiederhole endlos“; nur vor dem ersten Schritt
+        # stopp esc         nur Esc stoppt statt jeder Taste; nur vor dem ersten Schritt
+        # Keine Kennwörter hineinschreiben: alles ist Klartext.
+        text "Hallo"
+        """;
     private static readonly UTF8Encoding Streng = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
     public string Ordner => verzeichnis.Ordner;
@@ -84,6 +98,11 @@ public sealed class Bausteinablage(Bausteinverzeichnis verzeichnis, Action<strin
         {
             Setze(eintrag, "platzhalter", platzhalter);
         }
+
+        if (angaben.Stopp is { } stopp)
+        {
+            Setze(eintrag, "stopp", Schreibweise(stopp));
+        }
     });
 
     public Ergebnis<string> LegeAn(string name, Baustein? nahe)
@@ -92,7 +111,17 @@ public sealed class Bausteinablage(Bausteinverzeichnis verzeichnis, Action<strin
         var ziel = nahe is { Herkunft: Herkunft.Datei } && verzeichnis.Pfad(nahe) is { } datei && IstSammlung(datei)
             ? datei
             : EigeneDatei();
-        return ziel is null ? KeineSammlung() : Haenge(ziel, name, string.Empty);
+        return ziel is null ? KeineSammlung(EigeneSammlung) : Haenge(ziel, name, string.Empty);
+    }
+
+    public Ergebnis<string> LegeAnAblauf(string name, Baustein? nahe)
+    {
+        var ziel = nahe is { Herkunft: Herkunft.Ablauf } && verzeichnis.Pfad(nahe) is { } datei && IstSammlung(datei)
+            ? datei
+            : Eigene(EigeneAblaeufe, Ordnerquelle.Ablaufendung);
+        return ziel is null
+            ? KeineSammlung(EigeneAblaeufe)
+            : Haenge(ziel, name, Ablaufvorlage.ReplaceLineEndings("\n"));
     }
 
     public Ergebnis<string> Datei(Baustein baustein)
@@ -132,7 +161,7 @@ public sealed class Bausteinablage(Bausteinverzeichnis verzeichnis, Action<strin
 
         if (EigeneDatei() is not { } ziel)
         {
-            return KeineSammlung();
+            return KeineSammlung(EigeneSammlung);
         }
 
         var kopie = Haenge(ziel, vorlage.Name, Sammlung.Maskiert(text.Wert));
@@ -152,12 +181,14 @@ public sealed class Bausteinablage(Bausteinverzeichnis verzeichnis, Action<strin
         return geschrieben.Ok ? Ergebnis<string>.Gut(ziel) : geschrieben;
     }
 
-    private string? EigeneDatei() => Enumerable.Range(1, 99)
-        .Select(i => Path.Combine(Wurzel, i == 1 ? EigeneSammlung + ".md" : $"{EigeneSammlung} {i}.md"))
+    private string? EigeneDatei() => Eigene(EigeneSammlung, ".md");
+
+    private string? Eigene(string name, string endung) => Enumerable.Range(1, 99)
+        .Select(i => Path.Combine(Wurzel, i == 1 ? name + endung : $"{name} {i}{endung}"))
         .FirstOrDefault(pfad => !File.Exists(pfad) || IstSammlung(pfad));
 
-    private static Ergebnis<string> KeineSammlung() =>
-        Ergebnis<string>.Schlecht($"Keine freie Sammlung „{EigeneSammlung}“: bitte eine mit Marke versehen.");
+    private static Ergebnis<string> KeineSammlung(string name) =>
+        Ergebnis<string>.Schlecht($"Keine freie Sammlung „{name}“: bitte eine mit Marke versehen.");
 
     private static bool IstSammlung(string pfad) =>
         Textdatei.Lies(pfad) is { Ok: true } gelesen && (gelesen.Wert.Length == 0 || Sammlung.Lies(gelesen.Wert)[0].Name is not null);
@@ -180,7 +211,8 @@ public sealed class Bausteinablage(Bausteinverzeichnis verzeichnis, Action<strin
             SichereDatei.Schreibe(pfad, strom => strom.Write(Streng.GetBytes(neu)));
             verzeichnis.Vergiss();
             var relativ = Path.GetRelativePath(Wurzel, pfad).Replace(Path.DirectorySeparatorChar, '/');
-            return Ergebnis<string>.Gut($"datei:{relativ}#{frei}");
+            var art = relativ.EndsWith(Ordnerquelle.Ablaufendung, StringComparison.OrdinalIgnoreCase) ? "ablauf" : "datei";
+            return Ergebnis<string>.Gut($"{art}:{relativ}#{frei}");
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or DecoderFallbackException)
         {

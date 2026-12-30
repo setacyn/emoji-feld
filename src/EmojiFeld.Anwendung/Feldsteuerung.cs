@@ -1,4 +1,6 @@
+using EmojiFeld.Anwendung.Ablaeufe;
 using EmojiFeld.Kern;
+using EmojiFeld.Kern.Ablaeufe;
 using EmojiFeld.Kern.Bausteine;
 
 namespace EmojiFeld.Anwendung;
@@ -7,12 +9,15 @@ namespace EmojiFeld.Anwendung;
 public sealed record Feldstand(
     bool Textfeld, bool Passwort, bool Offen, bool Griff, string Ansicht, int Abschnitt, int Index)
 {
-    /// <summary>Statt des Rasters ist die Vorschau eines Textes zu sehen.</summary>
+    /// <summary>Statt des Rasters ist die Vorschau eines Textes oder eines Ablaufs zu sehen.</summary>
     public bool Vorschau { get; init; }
 
     public bool Menue { get; init; }
 
     public bool Tastenbild { get; init; }
+
+    /// <summary>Ein Ablauf läuft.</summary>
+    public bool Ablauf { get; init; }
 
     /// <summary>In der Fußzeile steht eine Meldung; ihr Wortlaut gehört nicht in den Zustand.</summary>
     public bool Meldung { get; init; }
@@ -35,7 +40,10 @@ public sealed record Feldausgaenge(
     IZielerkennung Ziel,
     IBausteinablage Ablage,
     IEditor Editor,
-    IGroessenspeicher Groesse);
+    IGroessenspeicher Groesse,
+    IAblaufinhalt Ablaufinhalt,
+    IAblaufausgabe Ablaufausgabe,
+    IFreigaben Freigaben);
 
 /// <summary>Eingang der Anwendung: verteilt Ereignisse auf die Anwendungsfälle.</summary>
 public sealed class Feldsteuerung : IEingabeereignisse
@@ -51,6 +59,8 @@ public sealed class Feldsteuerung : IEingabeereignisse
     private readonly Feldbefehle _befehle;
     private readonly Umschalten _umschalten;
     private readonly TasteVerarbeiten _taste;
+    private readonly Ablaufbedienung _ablauf;
+    private readonly Direkteinsatz _direkt;
 
     public Feldsteuerung(Feldausgaenge ausgaenge, Feldeinstellungen einstellungen, Feldmass mass, TimeProvider uhr)
     {
@@ -63,9 +73,17 @@ public sealed class Feldsteuerung : IEingabeereignisse
         _wiederholung = new(uhr, einstellungen.WiederholVerzoegerung, einstellungen.WiederholAbstand);
         _strg = new(uhr, einstellungen.TastenbildNach);
         var schliessen = new Schliessen(_sitzung, _buehne, _wiederholung);
+        var lauf = new Ablauflauf(
+            ausgaenge.Ablaufausgabe, new Stoppgriff(_sitzung, ausgaenge.Tastengriff), ausgaenge.Ziel,
+            new Laufregeln(einstellungen.AblaufNachTaste, einstellungen.AblaufHoechstdauer), uhr);
+        _ablauf = new(
+            _sitzung, _buehne, schliessen, lauf,
+            new Ablaufwege(
+                ausgaenge.Ablaufinhalt, ausgaenge.Freigaben, ausgaenge.Ziel, ausgaenge.Zeichner, ausgaenge.Anzeige),
+            einstellungen, uhr);
         var wege = new Bausteinwege(
             ausgaenge.Inhalt, ausgaenge.Ziel, ausgaenge.Textziel, ausgaenge.Tastenziel, ausgaenge.Zeichner);
-        var baustein = new BausteinEinsetzen(_sitzung, _buehne, schliessen, wege, einstellungen, uhr);
+        var baustein = new BausteinEinsetzen(_sitzung, _buehne, schliessen, wege, einstellungen, _ablauf, uhr);
         var quellen = new Bausteinquellen(ausgaenge.Bausteine, ausgaenge.Inhalt, ausgaenge.Ablage, ausgaenge.Editor);
         _groesse = new(
             _sitzung, _buehne, ausgaenge.Groesse, ausgaenge.Anzeige, standard, _groesseAenderbar, uhr);
@@ -77,7 +95,8 @@ public sealed class Feldsteuerung : IEingabeereignisse
             _sitzung, _buehne, ausgaenge.Textziel, ausgaenge.Verlauf, baustein, aktion => _befehle!.Blaetter.Fuehre(aktion));
         var vorschauen = new Vorschaubedienung(_buehne, baustein, pflege, einstellungen);
         var tasten = new Tastenbedienung(_sitzung, _buehne, baustein, pflege, ausgaenge.Belegung, einstellungen);
-        var menues = new Menuebedienung(_sitzung, _buehne, baustein, pflege, anheften, tasten);
+        var menues = new Menuebedienung(_sitzung, _buehne, baustein, pflege, anheften, tasten, _ablauf);
+        var ablaufschauen = new Ablaufvorschaubedienung(_buehne, _ablauf, pflege, einstellungen);
         _befehle = new(
             einsetzen,
             new Hautton(_sitzung, _buehne, einsetzen),
@@ -86,13 +105,14 @@ public sealed class Feldsteuerung : IEingabeereignisse
             schliessen,
             baustein,
             pflege,
-            new Blaetter(_sitzung, vorschauen, menues, tasten),
+            new Blaetter(_sitzung, vorschauen, menues, tasten, ablaufschauen),
             _groesse);
         _umschalten = new(
             _sitzung, _buehne, schliessen, _groesse, ausgaenge.Tastengriff, ausgaenge.Ersatz, ausgaenge.Bausteine);
         _taste = new(
             _sitzung, _buehne, _befehle, new Tastenuhren(_wiederholung, _strg), ausgaenge.Tastenziel, ausgaenge.Belegung,
-            einstellungen);
+            einstellungen, lauf);
+        _direkt = new(_sitzung, ausgaenge.Bausteine, baustein, _ablauf, _umschalten);
     }
 
     public Feldstand Stand => new(
@@ -104,14 +124,17 @@ public sealed class Feldsteuerung : IEingabeereignisse
         _sitzung.Auswahl?.Abschnitt ?? 0,
         _sitzung.Auswahl?.Index ?? 0)
     {
-        Vorschau = _sitzung.Blatt is Vorschau,
+        Vorschau = _sitzung.Blatt is Vorschau or Ablaufvorschau,
         Menue = _sitzung.Blatt is Menue,
         Tastenbild = _sitzung.Blatt is Tastenbild,
         Meldung = _sitzung.Meldung is not null,
+        Ablauf = _ablauf.Lauf.Aktiv,
     };
 
     /// <summary>Zeit bis zum nächsten fälligen <see cref="Takt"/>.</summary>
-    public TimeSpan? Wartezeit => _buehne.Faellig ? TimeSpan.Zero : Frueher(_wiederholung.Wartezeit, _strg.Wartezeit);
+    public TimeSpan? Wartezeit => _buehne.Faellig
+        ? TimeSpan.Zero
+        : Frueher(Frueher(_wiederholung.Wartezeit, _strg.Wartezeit), _ablauf.Wartezeit);
 
     /// <summary>Lädt Katalog und Verlauf und zeichnet das erste Bild im Voraus.</summary>
     public Ergebnis<Katalog> Starte()
@@ -132,7 +155,23 @@ public sealed class Feldsteuerung : IEingabeereignisse
         return Ergebnis<Katalog>.Gut(katalog);
     }
 
-    public Umschaltergebnis Umschalten() => _umschalten.Ausfuehren();
+    public Umschaltergebnis Umschalten()
+    {
+        // Win+. hält einen Lauf an; die Meta-Taste davon hat das oft schon getan.
+        if (_ablauf.Lauf.Stoppe(Stoppgrund.Befehl) || _ablauf.Lauf.KuerzlichGestoppt)
+        {
+            return Umschaltergebnis.Gestoppt;
+        }
+
+        _ablauf.RaeumeMeldung();
+        return _umschalten.Ausfuehren();
+    }
+
+    /// <summary>Ein Baustein oder Ablauf beim Namen oder Schlüssel.</summary>
+    public Einsetzausgang Einsetzen(string name) => _direkt.Ausfuehren(name);
+
+    /// <returns>Ob ein Ablauf lief und jetzt angehalten ist.</returns>
+    public bool Stoppe() => _ablauf.Lauf.Stoppe(Stoppgrund.Befehl);
 
     public void Takt()
     {
@@ -158,6 +197,8 @@ public sealed class Feldsteuerung : IEingabeereignisse
                 _taste.Wende(deutung);
             }
         }
+
+        _ablauf.Takt();
     }
 
     /// <summary>Nach einem unerwarteten Fehler: Feld zu, ohne weiter zu zeichnen.</summary>
@@ -165,6 +206,7 @@ public sealed class Feldsteuerung : IEingabeereignisse
     {
         _strg.Stoppe();
         _wiederholung.Stoppe();
+        _ablauf.Verwirf();
         _buehne.Verwirf();
     }
 
@@ -172,9 +214,16 @@ public sealed class Feldsteuerung : IEingabeereignisse
     {
         Verlasse();
         _sitzung.Textfeld = true;
+        _ablauf.FeldNeu();
     }
 
-    public void TextfeldDeaktiviert() => Verlasse();
+    public void TextfeldDeaktiviert()
+    {
+        Verlasse();
+        _ablauf.Lauf.FeldVerloren();
+    }
+
+    public void FeldGeaendert() => _ablauf.Lauf.FeldGeaendert();
 
     public void Inhaltstyp(bool passwort)
     {
@@ -183,6 +232,11 @@ public sealed class Feldsteuerung : IEingabeereignisse
         if (passwort)
         {
             _befehle.Schliessen.Ausfuehren();
+            _ablauf.Lauf.Kennwortfeld();
+        }
+        else
+        {
+            _ablauf.Lauf.FeldGemeldet();
         }
     }
 
@@ -215,8 +269,15 @@ public sealed class Feldsteuerung : IEingabeereignisse
 
     public void LasseGroesse() => _groesse.Lasse();
 
+    public bool DruckStoppt() => _ablauf.Klick();
+
     public void Klick(double x, double y)
     {
+        if (_ablauf.Klick())
+        {
+            return;
+        }
+
         (x, y) = Ohnezoom(x, y);
 
         if (_sitzung.Auswahl is not { } auswahl)
@@ -238,6 +299,11 @@ public sealed class Feldsteuerung : IEingabeereignisse
 
     public void Rechtsklick(double x, double y)
     {
+        if (_ablauf.Klick())
+        {
+            return;
+        }
+
         (x, y) = Ohnezoom(x, y);
 
         if (_sitzung.Blatt is null && _sitzung.Auswahl is { } auswahl
@@ -332,7 +398,11 @@ public sealed class Feldsteuerung : IEingabeereignisse
     private static TimeSpan? Frueher(TimeSpan? eins, TimeSpan? zwei) =>
         eins is null || zwei < eins ? zwei : eins;
 
-    public void SkalierungGeaendert() => _buehne.NeuZeichnen();
+    public void SkalierungGeaendert()
+    {
+        _buehne.NeuZeichnen();
+        _ablauf.NeuZeichnen();
+    }
 
     // Fokuswechsel: Kontext und Tastengriff verfallen, das Feld ist zu.
     private void Verlasse()
@@ -342,5 +412,7 @@ public sealed class Feldsteuerung : IEingabeereignisse
         _sitzung.Passwort = false;
         _sitzung.Griff = false;
         _sitzung.Spur.Leeren();
+        // Ohne Griff kommt kein Loslassen mehr an; Feststellen und Belegung gelten weiter.
+        _sitzung.Modifikatoren = _sitzung.Modifikatoren with { Gedrueckt = 0, Eingerastet = 0 };
     }
 }

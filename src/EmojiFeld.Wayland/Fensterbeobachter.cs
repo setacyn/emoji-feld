@@ -42,7 +42,7 @@ public sealed class Fensterbeobachter(Verbindung verbindung, Terminalliste termi
             }
 
             var terminal = _terminals.Contains(kennung) || (_imFenster.Contains(kennung) && schlichtesFeld());
-            return new Ziel(terminal ? Zieltyp.Terminal : Zieltyp.Anderes, kennung);
+            return new Ziel(terminal ? Zieltyp.Terminal : Zieltyp.Anderes, kennung) { Fenster = aktiv.Uuid };
         }
     }
 
@@ -72,7 +72,7 @@ public sealed class Fensterbeobachter(Verbindung verbindung, Terminalliste termi
         var uuid = leser.S();
         uint nummer = 0;
         nummer = verbindung.Neu((ereignis, inhalt) => AufFenster(nummer, ereignis, inhalt));
-        _fenster[nummer] = new Fenster();
+        _fenster[nummer] = new Fenster { Uuid = uuid };
         verbindung.Sende(_verwaltung, HoleFensterNachUuid, new Schreiber().U(nummer).S(uuid));
     }
 
@@ -101,6 +101,8 @@ public sealed class Fensterbeobachter(Verbindung verbindung, Terminalliste termi
 
     private sealed class Fenster
     {
+        public required string Uuid { get; init; }
+
         public string? Kennung { get; set; }
 
         public bool Aktiv { get; set; }

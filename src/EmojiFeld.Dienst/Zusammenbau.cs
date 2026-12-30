@@ -11,7 +11,8 @@ namespace EmojiFeld.Dienst;
 /// <summary>Der Ort, an dem Ports und Adapter zusammenfinden.</summary>
 internal static class Zusammenbau
 {
-    private static readonly TimeSpan Haengefrist = TimeSpan.FromSeconds(2);
+    /// <summary>So lange darf die Ereignisschleife bei aktivem Griff an einem Stück arbeiten.</summary>
+    internal static readonly TimeSpan Haengefrist = TimeSpan.FromSeconds(2);
 
     public static IErsatzauswahl Ersatz(Optionen optionen, Action<string> warne) =>
         new Ersatzbefehl(optionen.Ersatzbefehl.Select(Pfade.Aufgeloest).ToList(), warne);
@@ -75,7 +76,10 @@ internal static class Zusammenbau
             ziel,
             new Bausteinablage(bausteine, melde),
             Editor(optionen, melde),
-            new GroessenDatei(Pfade.Groesse, melde));
+            new GroessenDatei(Pfade.Groesse, melde),
+            bausteine,
+            methode,
+            new FreigabenDatei(Pfade.Freigaben, melde));
         var steuerung = new Feldsteuerung(ausgaenge, optionen.Einstellungen(), mass, TimeProvider.System);
         var katalog = steuerung.Starte();
 
@@ -124,7 +128,7 @@ internal static class Zusammenbau
             Datenordner.LegeAn(datenordner, melde);
         }
 
-        return new Bausteinverzeichnis(datenordner, Pfade.Aufgeloest, melde);
+        return new Bausteinverzeichnis(datenordner, Pfade.Aufgeloest, melde, optionen.Ablaeufe);
     }
 
     private static Editorstart Editor(Optionen optionen, Action<string> melde) => new(

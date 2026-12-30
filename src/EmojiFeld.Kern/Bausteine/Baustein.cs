@@ -14,6 +14,19 @@ public enum Herkunft
 
     /// <summary>Ein Text, der direkt an einer Taste steht.</summary>
     Text,
+
+    /// <summary>Ein Ablauf aus einer „.ablauf“-Datei: er wird nie als Text eingesetzt.</summary>
+    Ablauf,
+}
+
+/// <summary>Welche Taste einen laufenden Ablauf stoppt.</summary>
+public enum Stoppart
+{
+    /// <summary>Jede neue Taste.</summary>
+    Taste,
+
+    /// <summary>Nur Esc; andere Tasten gehen ins Programm.</summary>
+    Esc,
 }
 
 /// <summary>Wie der Text beim Programm ankommen soll.</summary>
@@ -57,6 +70,9 @@ public sealed record Angaben
     public bool? Platzhalter { get; init; }
 
     public Danach Danach { get; init; }
+
+    /// <summary>Nur bei Abläufen: überschreibt, was in der Datei steht.</summary>
+    public Stoppart? Stopp { get; init; }
 }
 
 /// <summary>Ein Textbaustein.</summary>
@@ -102,4 +118,6 @@ public sealed record Aktion(string Schluessel, string Name) : IEintrag
     public static Aktion Neu { get; } = new("aktion:neu", "＋ Neu   (Einfg)");
 
     public static Aktion Ordner { get; } = new("aktion:ordner", "Ordner öffnen   (Umschalt+Einfg)");
+
+    public static Aktion NeuerAblauf { get; } = new("aktion:neuer-ablauf", "＋ Neuer Ablauf");
 }

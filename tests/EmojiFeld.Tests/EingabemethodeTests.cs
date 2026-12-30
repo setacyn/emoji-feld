@@ -1,6 +1,7 @@
 using System.Net.Sockets;
 using System.Text;
 using EmojiFeld.Anwendung;
+using EmojiFeld.Kern.Ablaeufe;
 using EmojiFeld.Wayland;
 
 namespace EmojiFeld.Tests;
@@ -230,6 +231,112 @@ public sealed class EingabemethodeTests : IDisposable
         Assert.Equal("y", _methode.Grundzeichen(44));
     }
 
+    // ---- Abläufe: Tasten beim Namen, Rücksetzen, Griff ----
+
+    private static Ablauftaste Name(string name, bool strg = false, bool umschalt = false, bool alt = false) =>
+        new(strg, umschalt, alt, name);
+
+    [Fact]
+    public void Eine_Taste_geht_in_einem_Zug_mit_ihren_Zusatztasten_und_danach_gilt_wieder_der_Stand_von_Hand()
+    {
+        Greife();
+        Belegung("pc+de+inet(evdev)");
+        _draht.Melde(Tastatur, 4, new Schreiber().U(1).U(0).U(0).U(2).U(0)); // Feststelltaste eingerastet
+        _draht.Gesendet();
+
+        _methode.Druecke(Name("z", strg: true, umschalt: true));
+
+        var gesendet = _draht.Gesendet();
+        Assert.Equal([11, 10, 10, 11], gesendet.Select(n => n.Opcode));
+        Assert.Equal([0u, 5u, 0u, 0u, 0u], Zahlen(gesendet[0])); // Umschalt und Strg, ohne die Sperre
+        Assert.Equal((21u, 1u), (Zahlen(gesendet[1])[2], Zahlen(gesendet[1])[3])); // „z“ liegt deutsch auf 21
+        Assert.Equal((21u, 0u), (Zahlen(gesendet[2])[2], Zahlen(gesendet[2])[3]));
+        Assert.Equal([0u, 0u, 0u, 2u, 0u], Zahlen(gesendet[3]));
+    }
+
+    [Theory]
+    [InlineData("enter", 28)]
+    [InlineData("tab", 15)]
+    [InlineData("links", 105)]
+    [InlineData("f4", 62)]
+    [InlineData("leertaste", 57)]
+    [InlineData("ö", 39)]
+    [InlineData("1", 2)]
+    public void Ein_Name_findet_seine_Taste(string name, int code)
+    {
+        Greife();
+        Belegung("pc+de+inet(evdev)");
+
+        _methode.Druecke(Name(name));
+
+        Assert.True(_methode.Kann(Name(name)));
+        Assert.Equal((uint)code, Zahlen(_draht.Gesendet()[1])[2]);
+    }
+
+    [Fact]
+    public void Was_die_Belegung_nicht_hat_wird_nicht_gesendet()
+    {
+        Greife();
+        Assert.False(_methode.Kann(Name("a"))); // ohne Belegung gibt es keine Taste
+        Belegung("pc+us+inet(evdev)");
+
+        _methode.Druecke(Name("ö"));
+
+        Assert.False(_methode.Kann(Name("ö")));
+        Assert.Empty(_draht.Gesendet());
+    }
+
+    [Fact]
+    public void Bei_kyrillischer_Belegung_gilt_fuer_einen_Buchstaben_die_erste()
+    {
+        Greife();
+        Belegung("pc+us+ru:2+inet(evdev)");
+        Zusatz(gedrueckt: 0, gruppe: 1);
+        _draht.Gesendet();
+
+        _methode.Druecke(Name("a"));
+
+        var maske = Zahlen(_draht.Gesendet()[0]);
+        Assert.Equal(0u, maske[4]); // mit der Belegung, in der die Taste so heißt
+    }
+
+    [Fact]
+    public void Der_Griff_steht_erst_mit_der_Belegung_und_kennt_gehaltene_Tasten()
+    {
+        Greife();
+        Assert.False(_methode.Steht);
+        Belegung("pc+de+inet(evdev)");
+        Assert.Equal((true, false), (_methode.Steht, _methode.TastenGehalten));
+
+        _draht.Melde(Tastatur, 3, new Schreiber().U(1).U(5).U(30).U(1));
+        Assert.True(_methode.TastenGehalten);
+        _draht.Melde(Tastatur, 3, new Schreiber().U(1).U(6).U(30).U(0));
+        Assert.False(_methode.TastenGehalten);
+        Zusatz(gedrueckt: 4); // Strg, schon vor dem Griff gedrückt
+        Assert.True(_methode.TastenGehalten);
+        Zusatz(gedrueckt: 0);
+        Assert.False(_methode.TastenGehalten);
+
+        Aktiviere(Kontext + 1); // neues Feld: der Griff ist verfallen
+        Assert.False(_methode.Steht);
+    }
+
+    [Fact]
+    public void Ruecksetzen_und_eine_geaenderte_Art_melden_sich_dieselbe_Art_nicht()
+    {
+        Aktiviere();
+        _an.Folge.Clear();
+
+        _draht.Melde(Kontext, 2, new Schreiber().U(0).U(7)); // die erste Meldung der Art
+        _draht.Melde(Kontext, 2, new Schreiber().U(0).U(7));
+        Assert.Empty(_an.Folge);
+        _draht.Melde(Kontext, 1, new Schreiber()); // reset
+        _draht.Melde(Kontext, 2, new Schreiber().U(72).U(0)); // jetzt verdeckt
+
+        Assert.Equal(["geändert", "geändert"], _an.Folge);
+        Assert.True(_an.Passwort);
+    }
+
     private sealed record Nachricht(uint Objekt, int Opcode, byte[] Rumpf)
     {
         public int Laenge => Rumpf.Length + 8;
@@ -247,9 +354,13 @@ public sealed class EingabemethodeTests : IDisposable
 
         public void Inhaltstyp(bool passwort) => Passwort = passwort;
 
+        public void FeldGeaendert() => Folge.Add("geändert");
+
         public void Taste(uint zeit, int code, bool gedrueckt) => Folge.Add($"taste {code} {gedrueckt}");
 
         public void Modifikatoren(Modifikatoren stand) => Folge.Add($"maske {stand.Gedrueckt}");
+
+        public bool DruckStoppt() => false;
 
         public void Klick(double x, double y)
         {

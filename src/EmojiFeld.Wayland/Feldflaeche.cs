@@ -191,7 +191,7 @@ public sealed class Feldflaeche(Verbindung verbindung) : IFeldanzeige
 
     public void Verbirg()
     {
-        _zeiger?.Verlasse();
+        _zeiger?.BrichAb();
 
         _zugbild?.Beende();
 

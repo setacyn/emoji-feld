@@ -5,12 +5,26 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 ## [0.4.4] – 2026-12-30
 
 ### Hinzugefügt
+- Abläufe: Dateien mit der Endung `.ablauf` unter `bausteine/` tippen Text, drücken Tasten, warten und
+  wiederholen. Jeder läuft erst, nachdem alle Schritte gezeigt und für dieses Programm freigegeben wurden (was
+  nicht zu sehen wäre, steht mit seiner Nummer da, etwa `‹U+00A0›`); eine
+  Taste, ein Fensterwechsel oder ein Klick auf die Laufanzeige stoppt. Im Feld mit ▶, ⚙ zum Ansehen, für die
+  Stoppart und zum Zurücknehmen der Freigabe, „＋ Neuer Ablauf“ mit Vorlage.
+- `emoji-feld einsetzen <Name>` (wie die belegte Strg-Taste) und `emoji-feld stopp`; `stand` nennt `ablauf`.
+- Einstellungen `ablaeufe` (Vorgabe `true`), `ablaufNachTasteMs` (150) und `ablaufHoechstdauerMinuten` (10).
 - Einstellung `haeufigZeilen` (Vorgabe `1`): so viele Zeilen zeigt „Häufig“ höchstens; `0` hebt die Grenze auf.
 
 ### Geändert
 - Ab Werk zeigt „Häufig“ nur noch eine Zeile, gefüllt nach der aktuellen Breite des Feldes, auch nach dem Ändern
   der Größe. Die Pfeiltasten sind so schneller bei „Zuletzt“. `"haeufigZeilen": 0` stellt das bisherige Verhalten
   her. `haeufigAnzahl` bleibt die Obergrenze; „Favoriten“, „Zuletzt“ und der Verlauf ändern sich nicht.
+
+### Behoben
+- In der Vorschau langer Textbausteine rutschte hinter sehr breiten, verbundenen oder rückwärts laufenden Zeichen
+  Text aus dem Bild, der trotzdem eingesetzt wurde. Solche Zeilen werden jetzt nach ihrer gezeichneten Breite
+  geteilt.
+- Nach einem Fensterwechsel mit gehaltener Zusatztaste meldete das Einsetzen mit `{cursor}` dem Programm die Taste
+  weiter als gehalten.
 
 ## [0.4.3] – 2026-12-30
 

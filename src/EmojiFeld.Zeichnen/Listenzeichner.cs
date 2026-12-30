@@ -15,7 +15,8 @@ internal sealed class Listenzeichner(Func<Feldmass> masse, Schriftbild schrift)
     public void MaleBaustein(SKCanvas leinwand, SKPaint pinsel, Baustein baustein, bool favorit, Rechteck feld)
     {
         var rechts = feld.X + feld.Breite - Math.Min(feld.Hoehe, feld.Breite / 4);
-        var umfang = baustein.Grund is not null ? "fehlt" : baustein.Zeilen == 1 ? "1 Zeile" : $"{baustein.Zeilen} Zeilen";
+        var ablauf = baustein.Herkunft == Herkunft.Ablauf;
+        var umfang = baustein.Grund is { } grund ? Mangel(ablauf, grund) : Anzahl(ablauf, baustein.Zeilen);
         var breite = (int)schrift.Satz.Breite(umfang, schrift.Kleingrad) + 10;
         schrift.Schreibe(leinwand, pinsel, umfang, feld with { X = rechts - breite, Breite = breite + 6 },
             schrift.Kleingrad, Farben.Gedaempft);
@@ -26,10 +27,22 @@ internal sealed class Listenzeichner(Func<Feldmass> masse, Schriftbild schrift)
             rechts = MaleTaste(leinwand, pinsel, taste, feld, rechts);
         }
 
-        var name = (favorit ? "★ " : string.Empty) + baustein.Name + (baustein.Herkunft == Herkunft.Verweis ? " ↗" : string.Empty);
+        var name = (ablauf ? "▶ " : string.Empty) + (favorit ? "★ " : string.Empty) + baustein.Name
+            + (baustein.Herkunft == Herkunft.Verweis ? " ↗" : string.Empty);
         schrift.Schreibe(leinwand, pinsel, name, feld with { X = feld.X + 4, Breite = rechts - feld.X - 8 },
             schrift.Textgrad, baustein.Grund is null ? Farben.Schrift : Farben.Gedaempft);
     }
+
+    // Bei einem Ablauf nennt die Zeile, wo er nicht verstanden wird; der Grund steht in der Fußzeile.
+    private static string Mangel(bool ablauf, string grund) => !ablauf
+        ? "fehlt"
+        : grund.StartsWith("Zeile ", StringComparison.Ordinal) && grund.IndexOf(':') is var ende and > 0
+            ? grund[..ende]
+            : "ungültig";
+
+    private static string Anzahl(bool ablauf, int anzahl) => ablauf
+        ? anzahl == 1 ? "1 Schritt" : $"{anzahl} Schritte"
+        : anzahl == 1 ? "1 Zeile" : $"{anzahl} Zeilen";
 
     /// <summary>✕ im Suchfeld, ⚙ in den Zeilen und die Knöpfe unten.</summary>
     public void MaleKnopf(SKCanvas leinwand, SKPaint pinsel, Auswahl auswahl, Verlauf verlauf, Platz platz)

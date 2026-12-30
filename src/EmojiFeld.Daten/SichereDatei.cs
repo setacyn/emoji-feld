@@ -8,7 +8,10 @@ internal static class SichereDatei
     /// bleibt ein Link (geschrieben wird in sein Ziel, „.vorher“ liegt beim Link), und enger gesetzte Rechte der
     /// bisherigen Datei bleiben.
     /// </summary>
-    public static void Schreibe(string pfad, Action<Stream> inhalt)
+    /// <param name="pfad">Die Datei.</param>
+    /// <param name="inhalt">Schreibt den neuen Inhalt.</param>
+    /// <param name="rechte">Genau diese Rechte, was immer vorher galt.</param>
+    public static void Schreibe(string pfad, Action<Stream> inhalt, UnixFileMode? rechte = null)
     {
         var ziel = new FileInfo(pfad) is { LinkTarget: not null } link
             ? link.ResolveLinkTarget(returnFinalTarget: true)!.FullName
@@ -19,7 +22,11 @@ internal static class SichereDatei
 
         using (var datei = new FileStream(neben, FileMode.Create, FileAccess.Write))
         {
-            if (File.Exists(ziel))
+            if (rechte is { } feste)
+            {
+                File.SetUnixFileMode(datei.SafeFileHandle, feste);
+            }
+            else if (File.Exists(ziel))
             {
                 File.SetUnixFileMode(datei.SafeFileHandle, File.GetUnixFileMode(ziel));
             }
@@ -33,6 +40,11 @@ internal static class SichereDatei
             // Die Vorfassung trägt die Rechte der Datei, womöglich nur lesend: erst weg, dann neu.
             File.Delete(pfad + ".vorher");
             File.Copy(ziel, pfad + ".vorher");
+
+            if (rechte is { } feste)
+            {
+                File.SetUnixFileMode(pfad + ".vorher", feste);
+            }
         }
 
         File.Move(neben, ziel, overwrite: true);

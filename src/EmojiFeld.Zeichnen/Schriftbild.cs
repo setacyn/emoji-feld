@@ -58,15 +58,29 @@ internal sealed class Schriftbild(Aussehen aussehen) : IDisposable
 
         for (var i = 0; i < zeilen && rest.Length > 0; i++)
         {
-            var zeile = rest;
-
-            while (i < zeilen - 1 && Satz.Breite(zeile, Kleingrad) > erste.Breite - 8 && zeile.LastIndexOf(' ') is > 0 and var schnitt)
-            {
-                zeile = zeile[..schnitt];
-            }
-
+            var zeile = i < zeilen - 1 ? Wortzeile(rest, erste.Breite - 8) : rest;
             rest = rest[zeile.Length..].TrimStart();
             Schreibe(leinwand, pinsel, zeile, erste with { Y = erste.Y + (i * erste.Hoehe) }, Kleingrad, farbe);
         }
+    }
+
+    // Bis zum letzten Leerzeichen, das noch passt; ein erstes Wort, das allein zu breit ist, bleibt ganz.
+    private string Wortzeile(string rest, float breite)
+    {
+        var passt = Satz.Passlaenge(rest, Kleingrad, breite);
+
+        if (passt == rest.Length)
+        {
+            return rest;
+        }
+
+        var schnitt = rest.LastIndexOf(' ', passt);
+
+        if (schnitt <= 0)
+        {
+            schnitt = rest.IndexOf(' ', 1);
+        }
+
+        return schnitt > 0 ? rest[..schnitt] : rest;
     }
 }

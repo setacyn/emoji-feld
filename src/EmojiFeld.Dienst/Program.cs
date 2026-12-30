@@ -3,6 +3,10 @@ using EmojiFeld.Dienst;
 
 const string Hilfe = """
     emoji-feld umschalten   Feld öffnen oder schließen (Win+.)
+    emoji-feld einsetzen <Name>
+                            Baustein oder Ablauf wie seine Strg-Taste (etwa für eine Maustaste);
+                            ein Ablauf ohne Freigabe wird nur gezeigt
+    emoji-feld stopp        einen laufenden Ablauf anhalten
     emoji-feld stand        Zustand des Dienstes
     emoji-feld ende         Dienst beenden
     emoji-feld nachbild aus|puffer|bildschirm
@@ -45,7 +49,11 @@ if (befehl == "nachbild" && args.Length == 2)
 {
     befehl = $"nachbild {args[1]}";
 }
-else if (befehl is not ("umschalten" or "stand" or "ende"))
+else if (befehl == "einsetzen" && args.Length >= 2 && !args[1..].Any(a => a.Contains('\n')))
+{
+    befehl = Befehle.Einsetzen + string.Join(' ', args[1..]);
+}
+else if (befehl is not ("umschalten" or "stand" or "stopp" or "ende"))
 {
     Console.Error.WriteLine(Hilfe);
     return 2;
@@ -55,6 +63,12 @@ var antwort = Steuersocket.Sende(Pfade.Steuersocket, befehl);
 
 if (antwort.Ok && antwort.Wert != Absturzschutz.Fehlerantwort)
 {
+    if (Befehle.Grund(antwort.Wert) is { } warum)
+    {
+        Melde(warum);
+        return 1;
+    }
+
     Console.WriteLine(antwort.Wert);
     return antwort.Wert is "ersatz-fehlt" or "unbekannt" ? 1 : 0;
 }

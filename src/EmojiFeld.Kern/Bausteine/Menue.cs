@@ -10,9 +10,16 @@ public enum Menuewahl
     Sofort,
     Danach,
     Favorit,
+    Stopp,
+    FreigabeEntziehen,
 }
 
 public sealed record Menuepunkt(Menuewahl Wahl, string Text);
+
+/// <summary>Was das Zahnrad eines Ablaufs zusätzlich zeigt.</summary>
+/// <param name="Stopp">Welche Taste ihn gerade stoppt.</param>
+/// <param name="Freigegeben">Ob es eine Freigabe zum Zurücknehmen gibt.</param>
+public sealed record Ablaufpunkte(Stoppart Stopp, bool Freigegeben);
 
 /// <summary>Das Zahnrad eines Eintrags.</summary>
 public sealed record Menue(IEintrag Eintrag, IReadOnlyList<Menuepunkt> Punkte) : Blatt
@@ -26,7 +33,7 @@ public sealed record Menue(IEintrag Eintrag, IReadOnlyList<Menuepunkt> Punkte) :
     /// <summary>
     /// Bausteine haben alle Punkte; andere Einträge (Emojis, Zeichen) lassen sich belegen und anheften.
     /// </summary>
-    public static Menue Fuer(IEintrag eintrag, bool belegt, bool favorit)
+    public static Menue Fuer(IEintrag eintrag, bool belegt, bool favorit, Ablaufpunkte? ablauf = null)
     {
         var baustein = eintrag as Baustein;
         var punkte = new List<Menuepunkt> { new(Menuewahl.TasteLegen, "Auf eine Taste legen …") };
@@ -36,7 +43,11 @@ public sealed record Menue(IEintrag Eintrag, IReadOnlyList<Menuepunkt> Punkte) :
             punkte.Add(new(Menuewahl.TasteLoesen, "Taste lösen   (Entf)"));
         }
 
-        if (baustein is not null)
+        if (ablauf is not null)
+        {
+            punkte.AddRange(FuerAblauf(ablauf));
+        }
+        else if (baustein is not null)
         {
             var angaben = baustein.Angaben;
             punkte.Add(new(Menuewahl.Bearbeiten, "Text bearbeiten   (E)"));
@@ -48,6 +59,19 @@ public sealed record Menue(IEintrag Eintrag, IReadOnlyList<Menuepunkt> Punkte) :
 
         punkte.Add(new(Menuewahl.Favorit, "Favorit: " + (favorit ? "an" : "aus")));
         return new Menue(eintrag, punkte);
+    }
+
+    // Ein Ablauf hat weder Einfügeart noch „ohne Vorschau“: vor dem ersten Lauf wird er immer gezeigt.
+    private static IEnumerable<Menuepunkt> FuerAblauf(Ablaufpunkte ablauf)
+    {
+        yield return new(Menuewahl.Vorschau, "Ansehen (alle Schritte)");
+        yield return new(Menuewahl.Bearbeiten, "Text bearbeiten   (E)");
+        yield return new(Menuewahl.Stopp, $"Stopp ‹ {(ablauf.Stopp == Stoppart.Esc ? "nur Esc" : "jede Taste")} ›");
+
+        if (ablauf.Freigegeben)
+        {
+            yield return new(Menuewahl.FreigabeEntziehen, "Freigabe zurücknehmen");
+        }
     }
 
     public static string Artname(Einfuegeart art) => art switch

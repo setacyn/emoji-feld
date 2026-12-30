@@ -71,17 +71,20 @@ internal sealed class Testdesktop : IDisposable
     private readonly Process _desktop;
     private readonly bool _einbau;
     private readonly bool _waylandProtokoll;
+    private readonly bool _rechtepruefung;
     private Verbindung? _eingabe;
     private uint _fake;
 
     // einbau: ohne vorgewählte Eingabemethode, mit KWins Kurzbefehlen und eigenem HOME wie ab Werk.
     // waylandProtokoll: KWin schreibt jede Anfrage seiner Klienten ins Protokoll.
+    // rechtepruefung: KWin prüft die Rechte wie am echten Desktop; nur die Test-Eingabe bekommt ihren Eintrag.
     public Testdesktop(
         string[]? zuletzt = null, int skalierung = 1, string konfiguration = "", string belegung = "us", bool einbau = false,
-        bool waylandProtokoll = false, Dictionary<string, int>? haeufigkeit = null)
+        bool waylandProtokoll = false, Dictionary<string, int>? haeufigkeit = null, bool rechtepruefung = false)
     {
         _einbau = einbau;
         _waylandProtokoll = waylandProtokoll;
+        _rechtepruefung = rechtepruefung;
         Ordner = Directory.CreateTempSubdirectory("ef-").FullName;
 
         foreach (var (variable, unter) in new[]
@@ -107,6 +110,13 @@ internal sealed class Testdesktop : IDisposable
                 ["zuletzt"] = zuletzt ?? [],
                 ["haeufigkeit"] = haeufigkeit ?? [],
             }));
+        if (rechtepruefung)
+        {
+            Schreibe("data/applications/ef-test-eingabe.desktop",
+                $"[Desktop Entry]\nType=Application\nName=Test-Eingabe\nExec={Environment.ProcessPath}\n"
+                + "X-KDE-Wayland-Interfaces=org_kde_kwin_fake_input\n");
+        }
+
         if (einbau)
         {
             _umgebung["XDG_SESSION_TYPE"] = "wayland";
@@ -156,6 +166,43 @@ internal sealed class Testdesktop : IDisposable
         var ausgabe = prozess.StandardOutput.ReadToEnd().Trim();
         Assert.True(prozess.WaitForExit(10_000), "Befehlszeile hängt");
         return ausgabe;
+    }
+
+    /// <summary>Wie <see cref="Feld"/>, mit Endwert und Fehlerausgabe; der Name darf Leerzeichen tragen.</summary>
+    public (int Endwert, string Ausgabe, string Fehler) Befehl(params string[] argumente)
+    {
+        var start = new ProcessStartInfo(Dienstdatei, argumente) { RedirectStandardOutput = true, RedirectStandardError = true };
+        Setze(start);
+        using var prozess = Process.Start(start)!;
+        var fehler = prozess.StandardError.ReadToEndAsync();
+        var ausgabe = prozess.StandardOutput.ReadToEnd().Trim();
+        Assert.True(prozess.WaitForExit(10_000), "Befehlszeile hängt");
+        return (prozess.ExitCode, ausgabe, fehler.Result.Trim());
+    }
+
+    /// <summary>Die Antwort auf „stand“ direkt am Socket, ohne einen Prozess zu starten: zum Messen.</summary>
+    public string StandAmSocket()
+    {
+        using var socket = new System.Net.Sockets.Socket(
+            System.Net.Sockets.AddressFamily.Unix, System.Net.Sockets.SocketType.Stream,
+            System.Net.Sockets.ProtocolType.Unspecified);
+        socket.ReceiveTimeout = 3000;
+        socket.Connect(new System.Net.Sockets.UnixDomainSocketEndPoint(
+            Path.Combine(_umgebung["XDG_RUNTIME_DIR"], "emoji-feld.sock")));
+        socket.Send("stand\n"u8);
+        using var strom = new System.Net.Sockets.NetworkStream(socket);
+        using var leser = new StreamReader(strom);
+        return leser.ReadLine() ?? string.Empty;
+    }
+
+    /// <summary>Führt ein KWin-Skript aus.</summary>
+    public void KWinSkript(string inhalt)
+    {
+        var name = "ef-" + Guid.NewGuid().ToString("N");
+        var skript = Schreibe(name + ".js", inhalt);
+        var nummer = Ausgabe("qdbus6", "org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting.loadScript", skript, name);
+        Ausgabe("qdbus6", "org.kde.KWin", $"/Scripting/Script{nummer}", "org.kde.kwin.Script.run");
+        Thread.Sleep(300);
     }
 
     public JsonElement Stand() => JsonDocument.Parse(Feld("stand")).RootElement;
@@ -513,7 +560,11 @@ internal sealed class Testdesktop : IDisposable
         var sitzung = Schreibe("start.sh", $"#!/bin/sh\nexec \"{Path.Combine(Ordner, "sitzung.sh")}\" \"{sitzungsdatei}\"\n");
         var start = new ProcessStartInfo("/bin/sh", ["-c", kwin, "sh", Dienstdatei, sitzung, Path.Combine(Ordner, "kwin.log")]);
         Setze(start);
-        start.Environment["KWIN_WAYLAND_NO_PERMISSION_CHECKS"] = "1";
+        if (!_rechtepruefung)
+        {
+            start.Environment["KWIN_WAYLAND_NO_PERMISSION_CHECKS"] = "1";
+        }
+
         start.Environment["KWIN_SCREENSHOT_NO_PERMISSION_CHECKS"] = "1";
         start.Environment["KDE_DEBUG"] = "1"; // kein Absturzfenster, falls doch etwas abstürzt
         start.Environment["QT_LOGGING_RULES"] = "kwin_scripting.debug=true";

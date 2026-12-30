@@ -49,6 +49,9 @@ internal sealed class Angabeneintrag
     public bool? Platzhalter { get; set; }
 
     public string? Danach { get; set; }
+
+    /// <summary>Nur bei Abläufen: „taste“ oder „esc“.</summary>
+    public string? Stopp { get; set; }
 }
 
 [JsonSourceGenerationOptions(

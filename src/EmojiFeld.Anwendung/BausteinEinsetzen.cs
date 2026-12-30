@@ -1,4 +1,5 @@
 using EmojiFeld.Kern;
+using EmojiFeld.Kern.Ablaeufe;
 using EmojiFeld.Kern.Bausteine;
 
 namespace EmojiFeld.Anwendung;
@@ -17,6 +18,7 @@ internal sealed class BausteinEinsetzen(
     Schliessen schliessen,
     Bausteinwege wege,
     Feldeinstellungen einstellungen,
+    Ablaufbedienung ablaeufe,
     TimeProvider uhr)
 {
     /// <summary>Taste gedrückt: einsetzen, bei langem Text erst zeigen, beim zweiten Druck einsetzen.</summary>
@@ -29,11 +31,23 @@ internal sealed class BausteinEinsetzen(
             return false;
         }
 
+        // Bei einem Ablauf bestätigt die auslösende Taste nicht: nur Enter und der Knopf.
+        if (sitzung.Blatt is Ablaufvorschau gezeigt && gezeigt.Baustein.Schluessel == schluessel)
+        {
+            return false;
+        }
+
         buehne.Raeume(); // ein anderes Blatt oder eine alte Meldung weicht
 
         if (sitzung.Bestand.Finde(schluessel) is not { } baustein)
         {
             buehne.Melde("Auf dieser Taste liegt ein Baustein, den es nicht (mehr) gibt.");
+            return false;
+        }
+
+        if (baustein.Herkunft == Herkunft.Ablauf)
+        {
+            ablaeufe.Ausfuehren(baustein);
             return false;
         }
 
@@ -54,10 +68,30 @@ internal sealed class BausteinEinsetzen(
     /// <summary>Zeigt die Vorschau, auch für kurze Texte.</summary>
     public void Zeige(Baustein baustein)
     {
-        if (Lies(baustein) is { } text)
+        if (baustein.Herkunft == Herkunft.Ablauf)
+        {
+            ablaeufe.Zeige(baustein);
+        }
+        else if (Lies(baustein) is { } text)
         {
             Zeige(baustein, text);
         }
+    }
+
+    /// <summary>Was <see cref="Ausfuehren"/> täte, ohne etwas zu tun.</summary>
+    /// <returns>Warum er sich nicht lesen lässt, sonst ob erst eine Vorschau käme.</returns>
+    public (string? Fehler, bool Vorschau) Pruefe(Baustein baustein)
+    {
+        if (baustein.Herkunft == Herkunft.Ablauf)
+        {
+            var (fehler, freigegeben) = ablaeufe.Pruefe(baustein);
+            return (fehler, !freigegeben);
+        }
+
+        var gelesen = wege.Inhalt.Lies(baustein);
+        return gelesen.Ok
+            ? (null, Einfuegen.IstLang(gelesen.Wert) && !baustein.Angaben.Sofort)
+            : (gelesen.Fehler, false);
     }
 
     /// <summary>Setzt den Text der Vorschau ein, genau wie er gezeigt wurde, auch für das gezeigte Ziel.</summary>

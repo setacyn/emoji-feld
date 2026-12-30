@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using EmojiFeld.Anwendung;
+using EmojiFeld.Kern.Bausteine;
 using Microsoft.Win32.SafeHandles;
 
 namespace EmojiFeld.Wayland;
@@ -13,6 +14,7 @@ internal sealed unsafe partial class Belegung : IDisposable
     private const string Bibliothek = "libxkbcommon.so.0";
     private const uint TextFassung1 = 1;
     private const int EvdevVersatz = 8;
+    private const int HoechsterCode = 248; // darüber trägt keine xkb-Belegung mehr Tasten
     private const char LateinischBis = (char)0x24F; // Ende von „Latin Extended-B“
 
     private readonly nint _kontext = KontextNeu(0);
@@ -73,16 +75,48 @@ internal sealed unsafe partial class Belegung : IDisposable
     /// Die Beschriftung der Taste: Grundebene der gerade gewählten Belegung, klein. Schreibt diese keine
     /// lateinischen Zeichen (etwa kyrillisch), gilt die erste Belegung.
     /// </summary>
-    public string Grundzeichen(int code)
+    public string Grundzeichen(int code) => Beschriftet(code).Zeichen;
+
+    /// <summary>
+    /// Die Taste zu einem Namen, wie „bausteine.json“ und Abläufe ihn schreiben: ihr Code und die Belegung, in der
+    /// sie so heißt; nichts, wenn es sie hier nicht gibt.
+    /// </summary>
+    public (int Code, uint Gruppe)? Finde(string name)
+    {
+        for (var code = 1; code < HoechsterCode && _zustand != 0; code++)
+        {
+            if (Tastennamen.NichtBelegbar(code))
+            {
+                continue;
+            }
+
+            if (Tastennamen.Fest(code) is { } fest)
+            {
+                if (fest == name)
+                {
+                    return (code, _stand.Gruppe);
+                }
+            }
+            else if (Beschriftet(code) is var (zeichen, gruppe) && zeichen == name)
+            {
+                return (code, gruppe);
+            }
+        }
+
+        return null;
+    }
+
+    private (string Zeichen, uint Gruppe) Beschriftet(int code)
     {
         if (_zustand == 0)
         {
-            return string.Empty;
+            return (string.Empty, 0);
         }
 
         var taste = (uint)(code + EvdevVersatz);
-        var zeichen = InEbeneNull(taste, BelegungDerTaste(_zustand, taste));
-        return zeichen.Length == 1 && zeichen[0] > LateinischBis ? InEbeneNull(taste, 0) : zeichen;
+        var gruppe = BelegungDerTaste(_zustand, taste);
+        var zeichen = InEbeneNull(taste, gruppe);
+        return zeichen.Length == 1 && zeichen[0] > LateinischBis ? (InEbeneNull(taste, 0), 0) : (zeichen, gruppe);
     }
 
     private string InEbeneNull(uint taste, uint belegung)
