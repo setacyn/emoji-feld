@@ -62,7 +62,7 @@ internal sealed partial class BausteinJson : JsonSerializerContext;
 
 /// <summary>
 /// „bausteine.json“: gelesen, sobald sie sich ändert. Eine beschädigte oder neuere Datei bleibt, wie sie ist;
-/// dann gilt der letzte gute Stand, sonst die Pfeile.
+/// dann gilt der letzte gute Stand, sonst die Tasten ab Werk.
 /// </summary>
 internal sealed class BausteinDatei
 {
@@ -74,7 +74,8 @@ internal sealed class BausteinDatei
             "links":  { "text": "←" },
             "hoch":   { "text": "↑" },
             "rechts": { "text": "→" },
-            "runter": { "text": "↓" }
+            "runter": { "text": "↓" },
+            ".":      { "text": "…" }
           },
           "verweise": [],
           "angaben": {}
@@ -108,7 +109,7 @@ internal sealed class BausteinDatei
             // Bei einem Link zählt sein Ziel, sonst fiele eine Änderung dort nicht auf.
             var stand = Dateistand.Von(_pfad);
 
-            // Nur wirklich Fehlendes ergibt die Pfeile: ein Link ins Leere behält den letzten guten Stand.
+            // Nur wirklich Fehlendes ergibt die Tasten ab Werk: ein Link ins Leere behält den letzten guten Stand.
             if (Dateistand.IstToterLink(_pfad))
             {
                 Melde("bausteine.json ist nicht lesbar: die Verknüpfung führt zu keiner Datei.");

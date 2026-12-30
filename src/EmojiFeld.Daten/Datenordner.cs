@@ -3,8 +3,8 @@ using System.Text;
 namespace EmojiFeld.Daten;
 
 /// <summary>
-/// Legt den Datenordner beim ersten Start an: die vier Pfeile und zwei neutrale Beispiele. Gibt es ihn schon,
-/// geschieht nichts; Gelöschtes kommt nicht wieder.
+/// Legt den Datenordner beim ersten Start an: die Tasten ab Werk und zwei neutrale Beispiele. Gibt es ihn
+/// schon, geschieht nichts; Gelöschtes kommt nicht wieder.
 /// </summary>
 public static class Datenordner
 {

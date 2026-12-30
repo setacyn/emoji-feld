@@ -20,6 +20,9 @@ public sealed class BausteinIntegrationTests(ITestOutputHelper ausgabe)
     private const string Pfeiltasten = "←↑→↓";
 
     private static readonly int[] Pfeile = [Tastencodes.Links, Tastencodes.Hoch, Tastencodes.Rechts, Tastencodes.Runter];
+    private const string ZeichenAbWerk = Pfeiltasten + "…";
+
+    private static readonly int[] TastenAbWerk = [.. Pfeile, Tastencodes.Punkt];
 
     private const string Code = """
         class A
@@ -63,16 +66,35 @@ public sealed class BausteinIntegrationTests(ITestOutputHelper ausgabe)
     [InlineData("qt")]
     [InlineData("gtk")]
     [InlineData("konsole")]
-    public void Strg_und_Pfeile_setzen_die_Pfeilzeichen_ein_und_das_Feld_bleibt(string programm)
+    public void Strg_und_die_Tasten_ab_Werk_setzen_ihre_Zeichen_ein_und_das_Feld_bleibt(string programm)
     {
         using var desktop = new Testdesktop();
         var ziel = Zielprogramm(desktop, programm);
         Oeffne(desktop);
 
-        Strg(desktop, Pfeile);
+        Strg(desktop, TastenAbWerk);
 
         Assert.True(desktop.Ist("offen"));
-        Erwarte(desktop, ziel, Pfeiltasten);
+        Erwarte(desktop, ziel, ZeichenAbWerk);
+    }
+
+    // Die Datei ist die vom ersten Start: „ohnePfeile“ lässt Strg+. stehen, „aus“ nicht.
+    [DesktopTheory]
+    [InlineData("ohnePfeile", true, "…x")]
+    [InlineData("aus", false, "x")]
+    public void Strg_Punkt_bleibt_ohne_Pfeile_und_faellt_mit_aus(string kuerzel, bool bleibtOffen, string erwartet)
+    {
+        using var desktop = new Testdesktop(konfiguration: $"\"kuerzel\": \"{kuerzel}\"");
+        var ziel = Zielprogramm(desktop, "qt");
+        Oeffne(desktop);
+
+        Strg(desktop, Tastencodes.Punkt);
+        var offen = desktop.Ist("offen");
+        desktop.Tippe(Tastencodes.Esc);
+        desktop.Tippe(TasteX);
+
+        Assert.Equal(bleibtOffen, offen);
+        Erwarte(desktop, ziel, erwartet);
     }
 
     [DesktopTheory]
@@ -468,7 +490,7 @@ public sealed class BausteinIntegrationTests(ITestOutputHelper ausgabe)
     }
 
     [DesktopFact]
-    public void Kaputte_Datei_bleibt_Kopie_und_Meldung_die_Pfeile_wirken()
+    public void Kaputte_Datei_bleibt_Kopie_und_Meldung_die_Tasten_ab_Werk_wirken()
     {
         using var desktop = new Testdesktop();
         const string Kaputt = "{ \"tasten\": ";
@@ -479,9 +501,9 @@ public sealed class BausteinIntegrationTests(ITestOutputHelper ausgabe)
         Oeffne(desktop);
         Assert.True(desktop.Ist("meldung"));
         Schirmfoto(desktop, "EMOJI_FELD_SCHIRMFOTO_MELDUNG");
-        Strg(desktop, Pfeile);
+        Strg(desktop, TastenAbWerk);
 
-        Erwarte(desktop, ziel, Pfeiltasten);
+        Erwarte(desktop, ziel, ZeichenAbWerk);
         Assert.Equal(Kaputt, File.ReadAllText(datei));
         Assert.Single(Directory.GetFiles(desktop.Datenordner, "bausteine.json.kaputt-*"));
     }

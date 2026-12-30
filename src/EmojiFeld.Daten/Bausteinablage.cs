@@ -36,7 +36,7 @@ public sealed class Bausteinablage(Bausteinverzeichnis verzeichnis, Action<strin
 
     public Ergebnis<string> Loese(IReadOnlyList<Kuerzel> tasten) => Aendere(wurzel =>
     {
-        Tasten(wurzel); // ohne Angabe „tasten“ erst die Pfeile hinschreiben
+        Tasten(wurzel); // ohne Angabe „tasten“ erst die Tasten ab Werk hinschreiben
 
         foreach (var kuerzel in tasten)
         {
@@ -311,7 +311,7 @@ public sealed class Bausteinablage(Bausteinverzeichnis verzeichnis, Action<strin
         return false;
     }
 
-    // Ohne Angabe „tasten“ gelten die Pfeile: sie werden mitgeschrieben, sonst gingen sie verloren.
+    // Ohne Angabe „tasten“ gelten die Tasten ab Werk: sie werden mitgeschrieben, sonst gingen sie verloren.
     private static JsonObject Tasten(JsonObject wurzel) => Wert(wurzel, "tasten") as JsonObject
         ?? Fuege(wurzel, "tasten", (JsonObject)Baum(Encoding.UTF8.GetBytes(BausteinDatei.Anfang))["tasten"]!.DeepClone());
 

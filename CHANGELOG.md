@@ -2,6 +2,14 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach SemVer.
 
+## [0.4.1] – 2026-12-30
+
+### Geändert
+- Ab Werk setzt Strg+. bei offenem Feld „…“ ein, wie Strg+Pfeil die Pfeilzeichen, statt das Feld zu schließen
+  und ins Programm zu gehen. `"kuerzel": "ohnePfeile"` lässt Strg+. stehen. Eine vorhandene `bausteine.json`
+  mit `tasten` wird nicht geändert: dort kommt die Zeile `".": { "text": "…" }` von Hand oder über das Zahnrad
+  dazu.
+
 ## [0.4.0] – 2026-12-30
 
 ### Hinzugefügt

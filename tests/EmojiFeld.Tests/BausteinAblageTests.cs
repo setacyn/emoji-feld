@@ -69,7 +69,7 @@ public sealed class BausteinAblageTests : IDisposable
     [Theory]
     [InlineData(null)]
     [InlineData("""{ "verweise": [] }""")]
-    public void Ohne_Datei_oder_Angabe_tasten_bleiben_die_Pfeile_beim_ersten_Speichern_erhalten(string? inhalt)
+    public void Ohne_Datei_oder_Angabe_tasten_bleiben_die_Tasten_ab_Werk_beim_ersten_Speichern_erhalten(string? inhalt)
     {
         if (inhalt is not null)
         {
@@ -80,8 +80,9 @@ public sealed class BausteinAblageTests : IDisposable
 
         Assert.True(ablage.Belege(Taste("g"), new Tasteninhalt(null, "G")).Ok);
 
-        Assert.Equal(5, verzeichnis.Lies().Tasten.Anzahl);
+        Assert.Equal(6, verzeichnis.Lies().Tasten.Anzahl);
         Assert.Contains("\"←\"", File.ReadAllText(Pfad("bausteine.json"))); // lesbar, nicht maskiert
+        Assert.Contains("\"…\"", File.ReadAllText(Pfad("bausteine.json")));
     }
 
     [Theory]

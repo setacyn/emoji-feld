@@ -101,7 +101,7 @@ kopiert, ihre Tasten ziehen mit). „＋ Neu“ hängt einen Baustein an die gew
 
 Bei **offenem** Feld setzt Strg zusammen mit einer belegten Taste einen Text ein; die Taste erreicht das
 Programm dann nicht. Bei geschlossenem Feld (nie geöffnet oder nach Esc) bleibt alles wie gewohnt, Strg+Pfeil
-springt wortweise. Ab Werk liegen die vier Pfeilzeichen auf den Pfeiltasten.
+springt wortweise. Ab Werk liegen die vier Pfeilzeichen auf den Pfeiltasten und „…“ auf dem Punkt (Strg+.).
 
 Alles Eigene liegt in `~/Emoji-Feld/`, beim ersten Start mit zwei Beispielen angelegt (Gelöschtes kommt nicht
 wieder). **Alles ist Klartext: keine Kennwörter hineinlegen.**
@@ -189,8 +189,10 @@ Was das Zahnrad ändert, steht in `bausteine.json` (atomar geschrieben, die Vorg
 `.kommentiert-<Zeit>` aufgehoben). Ein Link bleibt ein Link, enger gesetzte Dateirechte bleiben. Änderungen an den Dateien gelten ab dem nächsten
 Öffnen. Ist `bausteine.json` beschädigt, nicht lesbar (auch eine Verknüpfung ohne Ziel) oder stammt von
 einer neueren Version, bleibt sie, wie sie ist (beschädigte zusätzlich als `.kaputt-<Zeit>`); es gilt der
-letzte gute Stand, sonst die Pfeile. Fehlt die Datei oder die Angabe `tasten`, gelten die Pfeile; wer sie
-nicht will, schreibt `"tasten": {}` oder setzt `"kuerzel": "ohnePfeile"`.
+letzte gute Stand, sonst die Tasten ab Werk. Fehlt die Datei oder die Angabe `tasten`, gelten die Tasten ab
+Werk (Pfeile und Strg+.); wer sie nicht will, schreibt `"tasten": {}`. `"kuerzel": "ohnePfeile"` schaltet nur
+die Pfeile ab, `"aus"` alle. Eine vorhandene Datei mit `tasten` bleibt, wie sie ist: Strg+. kommt dort mit
+der Zeile `".": { "text": "…" }` oder über das Zahnrad dazu.
 
 ## Nachbild nach dem Schließen
 
