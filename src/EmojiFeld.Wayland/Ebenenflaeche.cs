@@ -46,14 +46,21 @@ internal sealed class Ebenenflaeche
 
     private readonly Ebenenzubehoer _zubehoer;
     private readonly Action<Ebenenflaeche> _bereit;
+    private readonly Action? _geschlossen;
     private uint _ebene;
     private uint _ausschnitt;
 
+    // geschlossen: der Compositor hat die Fläche von sich aus aufgegeben, etwa weil ihre Ausgabe fort ist.
     public Ebenenflaeche(
-        Ebenenzubehoer zubehoer, Ebenenform form, Action<Ebenenflaeche> bereit, Action<ushort, Leser>? aufFlaeche = null)
+        Ebenenzubehoer zubehoer,
+        Ebenenform form,
+        Action<Ebenenflaeche> bereit,
+        Action<ushort, Leser>? aufFlaeche = null,
+        Action? geschlossen = null)
     {
         _zubehoer = zubehoer;
         _bereit = bereit;
+        _geschlossen = geschlossen;
         Ausgabe = form.Ausgabe;
         var verbindung = zubehoer.Verbindung;
 
@@ -158,6 +165,7 @@ internal sealed class Ebenenflaeche
         if (opcode == 1)
         {
             Zerstoere();
+            _geschlossen?.Invoke();
             return;
         }
 

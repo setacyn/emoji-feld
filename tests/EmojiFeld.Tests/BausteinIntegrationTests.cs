@@ -401,6 +401,16 @@ public sealed class BausteinIntegrationTests(ITestOutputHelper ausgabe)
     }
 
     [DesktopFact]
+    public void Leere_Pfade_und_null_in_der_Konfiguration_halten_den_Dienst_nicht_auf()
+    {
+        // Der Konstruktor wartet, bis der Dienst antwortet.
+        using var desktop = new Testdesktop(
+            konfiguration: "\"eigeneNamenPfad\": \"\", \"emojiTestPfad\": \"\", \"verlaufPfad\": \"\", \"ordnerBefehl\": [null]");
+
+        Assert.StartsWith("{", desktop.Feld("stand"));
+    }
+
+    [DesktopFact]
     public void Halten_wiederholt_ein_einzelnes_Zeichen_einen_langen_Baustein_nicht()
     {
         using var desktop = new Testdesktop();

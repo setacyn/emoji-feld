@@ -324,9 +324,10 @@ Voraussetzungen: KDE Plasma 6 unter Wayland, `libxkbcommon`, die Farbschrift Not
 ./einbau.sh zurueck               # Eingabemethode und Win+. wie vorher
 ```
 
-Ein erneutes `einbauen` aktualisiert und behält den ursprünglichen Vorzustand. Die KDE-Emoji-Auswahl
-bleibt auf Meta+Strg+Alt+Umschalt+Leertaste erreichbar. Notfall ohne Tastatur: Systemeinstellungen →
-Tastatur → Virtuelle Tastatur → „Keine“.
+Ein erneutes `einbauen` aktualisiert und behält den ursprünglichen Vorzustand. Erfolg meldet es erst, wenn
+ein neuer Dienst aus der neuen Datei antwortet; übernimmt KWin die Wahl nicht, schaltet es bis zu dreimal um
+und nennt sonst den nächsten Schritt. Die KDE-Emoji-Auswahl bleibt auf Meta+Strg+Alt+Umschalt+Leertaste
+erreichbar. Notfall ohne Tastatur: Systemeinstellungen → Tastatur → Virtuelle Tastatur → „Keine“.
 
 **Stand des Einbau-Skripts:** Geprüft ist es nur in einem verschachtelten Test-Desktop mit nachgestelltem
 Werkszustand, noch auf keinem fremden System. Dieser Test läuft nur, wenn `EMOJI_FELD_BINARY` eine
@@ -502,7 +503,8 @@ Das Programm kann Tasten sehen. Darum:
 - KWin hat nur einen Platz für die Eingabemethode: Bildschirmtastatur oder fcitx laufen nicht gleichzeitig.
 - X11-Programme melden kein Textfeld; für sie gibt es nur die Ersatz-Auswahl.
 - Ein Klick in dasselbe Textfeld schließt das Feld nicht; das Protokoll meldet ihn nicht.
-- Verschieben und die Grenze „nicht größer als der Bildschirm“ sind nur mit einem Bildschirm geprüft.
+- Die Grenze „nicht größer als der Bildschirm“ ist nur mit einem Bildschirm geprüft; das Verschieben auch mit
+  zwei virtuellen, die ab- und wieder angeschaltet werden, noch nicht mit echten.
 
 ## Lizenz
 

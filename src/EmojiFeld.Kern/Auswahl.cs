@@ -152,9 +152,11 @@ public sealed record Auswahl
         Darunter = Sonder is null ? (Index, ErsteZeile) : Darunter,
     }).Waehle(index);
 
+    // Unter der Sonderansicht kann die gemerkte Stelle inzwischen fehlen (Eintrag entfernt): Waehle begrenzt sie.
     public Auswahl OhneSonder() => Sonder is null
         ? this
-        : this with { Sonder = null, Suche = string.Empty, Index = Darunter.Index, ErsteZeile = Darunter.ErsteZeile, Darunter = default };
+        : (this with { Sonder = null, Suche = string.Empty, ErsteZeile = Darunter.ErsteZeile, Darunter = default })
+            .Waehle(Darunter.Index);
 
     /// <summary>
     /// Neue Ansichten (nach dem Anheften): die Auswahl bleibt auf demselben Eintrag, wenn es ihn im

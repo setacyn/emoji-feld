@@ -93,6 +93,22 @@ public sealed class DomaeneTests
     }
 
     [Fact]
+    public void Fehlt_unter_der_Suche_der_gemerkte_Eintrag_bleibt_die_Stelle_in_der_Ansicht()
+    {
+        static Ansicht MitEintraegen(int zahl) => new(
+            Ansichtsart.Bausteine,
+            [new Abschnitt("B", "b", Enumerable.Range(0, zahl).Select(i => (IEintrag)new Emoji("e" + i, "n" + i)).ToList(), 4)]);
+        var suche = new Ansicht(Ansichtsart.Suche, []);
+        var auswahl = Auswahl.Oeffne([MitEintraegen(9)], new Rastermass(4, 2)).Waehle(8).MitSonder(suche, "x");
+
+        var zurueck = auswahl.MitAnsichten([MitEintraegen(8)]).OhneSonder();
+
+        Assert.Equal(7, zurueck.Index);
+        Assert.Equal(7, zurueck.Bewege(Bewegung.Runter).Index);
+        Assert.Equal(3, zurueck.Bewege(Bewegung.Hoch).Index);
+    }
+
+    [Fact]
     public void Der_Verlauf_zaehlt_stellt_voran_und_heftet()
     {
         var verlauf = Beispiele.Benutzt("a", "b", "b", "c");

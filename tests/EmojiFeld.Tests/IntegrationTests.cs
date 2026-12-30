@@ -465,10 +465,12 @@ public sealed class IntegrationTests(ITestOutputHelper ausgabe)
         desktop.Tippe(Tastencodes.Enter, Tastencodes.Esc, Tastencodes.Enter);
         Assert.Equal("🚀", Testdesktop.Inhalt(dialog));
 
-        // Erneut einbauen (Update) behält den ursprünglich gemerkten Stand.
+        // Erneut einbauen (Update) behält den ursprünglich gemerkten Stand; danach läuft ein neuer Dienst.
+        var vorUpdate = Pid(desktop);
         desktop.Skript(skript, "einbauen", dateien);
         Assert.StartsWith("org.kde.plasma.emojier.desktop", File.ReadAllLines(desktop.Merker)[1]);
-        Assert.StartsWith("{", desktop.Feld("stand"));
+        Assert.NotEqual(vorUpdate, Pid(desktop));
+        Assert.Equal(EingebauteDatei(desktop), Programm(Pid(desktop)));
 
         ausgabe.WriteLine(desktop.Skript(skript, "zurueck"));
         Assert.Contains("org.kde.plasma.emojier.desktop", desktop.Ausgabe(
@@ -476,6 +478,132 @@ public sealed class IntegrationTests(ITestOutputHelper ausgabe)
         Assert.DoesNotContain("emoji-feld", desktop.Ausgabe("kreadconfig6", "--file", "kwinrc", "--group", "Wayland", "--key", "InputMethod"));
         desktop.Warte(() => !desktop.Feld("stand").StartsWith('{'), "Der Dienst läuft noch", 5000);
     }
+
+    [EinbauFact]
+    public void Ein_Update_gilt_erst_wenn_ein_neuer_Dienst_aus_der_neuen_Datei_antwortet()
+    {
+        using var desktop = new Testdesktop(einbau: true);
+        var skript = Path.Combine(Quelle(), "einbau.sh");
+        var dateien = Path.GetDirectoryName(Testdesktop.Dienstdatei)!;
+        desktop.Skript(skript, "einbauen", dateien);
+        var alt = Pid(desktop);
+
+        // Alle drei Anläufe (je Abwählen und Wählen) verschluckt: der alte Dienst antwortet weiter.
+        var (endwert, _, fehler) = desktop.Versuche(desktop.VerschluckteWahl(6), skript, "einbauen", dateien);
+
+        Assert.Equal(1, endwert);
+        Assert.Contains("Es läuft noch die alte Fassung", fehler);
+        Assert.Contains("Nächster Schritt", fehler);
+        Assert.Equal(alt, Pid(desktop));
+        Assert.NotEqual(EingebauteDatei(desktop), Programm(alt));
+
+        // Nur der erste Anlauf verschluckt: der zweite startet den neuen Dienst.
+        var (zweiter, _, meldung) = desktop.Versuche(desktop.VerschluckteWahl(2), skript, "einbauen", dateien);
+
+        Assert.True(zweiter == 0, meldung);
+        Assert.NotEqual(alt, Pid(desktop));
+        Assert.Equal(EingebauteDatei(desktop), Programm(Pid(desktop)));
+    }
+
+    [DesktopFact]
+    public void Zurueck_ohne_Merkdatei_nimmt_nur_die_eigene_Eingabemethode_zurueck()
+    {
+        using var desktop = new Testdesktop(einbau: true);
+        var skript = Path.Combine(Quelle(), "einbau.sh");
+        string[] wahl = ["--file", "kwinrc", "--group", "Wayland", "--key", "InputMethod"];
+        const string Fremde = "/usr/share/applications/fremde-eingabemethode.desktop";
+        desktop.Ausgabe("kwriteconfig6", [.. wahl, Fremde]);
+
+        desktop.Skript(skript, "zurueck");
+
+        Assert.Equal(Fremde, desktop.Ausgabe("kreadconfig6", wahl));
+
+        desktop.Ausgabe("kwriteconfig6", [.. wahl, Path.Combine(desktop.Ordner, "data/applications/emoji-feld.desktop")]);
+        desktop.Skript(skript, "zurueck");
+
+        Assert.Equal(string.Empty, desktop.Ausgabe("kreadconfig6", wahl));
+    }
+
+    [DesktopTheory]
+    [InlineData("Taste")]
+    [InlineData("Schliessen")]
+    public void Ein_abgeschalteter_Bildschirm_unter_dem_verschobenen_Feld_beendet_den_Dienst_nicht(string danach)
+    {
+        using var desktop = new Testdesktop(DreiEmojis, ausgaenge: 2);
+        var dialog = desktop.MitTextfeld("kdialog", "--inputbox", "Probe");
+        var ausgang = desktop.Fenster("String(w.resourceClass).indexOf('kdialog') >= 0").X < 1280 ? 0 : 1;
+        Oeffne(desktop);
+        Verschiebe(desktop);
+        var pid = Pid(desktop);
+
+        desktop.Ausgang(ausgang, an: false);
+
+        desktop.Warte(() => !desktop.Ist("frei"), "Die freie Fläche bleibt", 3000);
+        Assert.Equal(pid, Pid(desktop));
+        Assert.True(desktop.Ist("offen") && desktop.Ist("flaeche"));
+        desktop.Panel(); // das Feld liegt wieder am Textcursor
+        Schirmfoto(desktop, "EMOJI_FELD_SCHIRMFOTO_AUSGANG");
+
+        if (danach == "Schliessen")
+        {
+            Assert.Equal("geschlossen", desktop.Feld("umschalten"));
+            Oeffne(desktop);
+        }
+
+        desktop.Tippe(Tastencodes.Rechts, Tastencodes.Enter, Tastencodes.Esc);
+
+        // Wieder angeschaltet: derselbe Dienst, und das Verschieben geht.
+        desktop.Ausgang(ausgang, an: true);
+        Oeffne(desktop);
+        Verschiebe(desktop);
+        desktop.Tippe(Tastencodes.Esc, Tastencodes.Enter);
+
+        Assert.Equal(pid, Pid(desktop));
+        Assert.Equal("🎯", Testdesktop.Inhalt(dialog));
+    }
+
+    [DesktopFact]
+    public void Nach_Aus_und_An_jedes_Bildschirms_laesst_sich_das_Feld_weiter_verschieben()
+    {
+        using var desktop = new Testdesktop(DreiEmojis, ausgaenge: 2);
+        var pid = Pid(desktop);
+
+        // Danach besteht keiner der beim Start gebundenen Ausgänge mehr.
+        foreach (var ausgang in new[] { 0, 1 })
+        {
+            desktop.Ausgang(ausgang, an: false);
+            desktop.Ausgang(ausgang, an: true);
+        }
+
+        var dialog = desktop.MitTextfeld("kdialog", "--inputbox", "Probe");
+        Oeffne(desktop);
+        var panel = desktop.Panel();
+        Verschiebe(desktop);
+        var frei = FreiesFeld(desktop);
+        Assert.InRange(frei.X - panel.X, -82, -78);
+        Assert.InRange(frei.Y - panel.Y, -62, -58);
+        desktop.Tippe(Tastencodes.Enter, Tastencodes.Esc, Tastencodes.Enter);
+
+        Assert.Equal(pid, Pid(desktop));
+        Assert.Equal("🚀", Testdesktop.Inhalt(dialog));
+    }
+
+    // Zieht das Feld an der Kopfleiste ein Stück nach oben links (nach unten begrenzt es der Rand) und wartet, bis es
+    // frei steht.
+    private static void Verschiebe(Testdesktop desktop)
+    {
+        var panel = desktop.Panel();
+        desktop.Ziehe(panel.X + 100, panel.Y + 20, -80, -60);
+        desktop.Warte(() => desktop.Ist("frei"), "Das Feld wurde nicht frei", 3000);
+    }
+
+    private static int Pid(Testdesktop desktop) => desktop.Stand().GetProperty("pid").GetInt32();
+
+    private static string EingebauteDatei(Testdesktop desktop) =>
+        Path.Combine(desktop.Heim, ".local/lib/emoji-feld/emoji-feld");
+
+    // Die Datei, aus der der Prozess läuft; nach einem Ersetzen endet sie auf „(deleted)“.
+    private static string? Programm(int pid) => new FileInfo($"/proc/{pid}/exe").LinkTarget;
 
     private static string Quelle([System.Runtime.CompilerServices.CallerFilePath] string hier = "") =>
         Path.GetFullPath(Path.Combine(Path.GetDirectoryName(hier)!, "..", ".."));

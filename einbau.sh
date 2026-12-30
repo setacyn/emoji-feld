@@ -58,6 +58,43 @@ waehle() {
   sleep 1
 }
 
+# PID des Dienstes, der gerade antwortet; nichts, wenn keiner antwortet. Mit Zeitgrenze: hängt der Dienst und ist
+# seine Warteschlange voll, käme der Aufruf sonst nie zurück.
+dienst_pid() {
+  timeout -k 1 4 "$ZIEL/emoji-feld" stand 2>/dev/null |
+    python3 -I -c 'import json,sys; print(json.load(sys.stdin)["pid"])' 2>/dev/null || true
+}
+
+# Wartet auf einen Dienst, der nicht der bisherige ($1) ist und aus der neuen Datei läuft: zehn Nachfragen im
+# Abstand von 0,5 s. Antwortet „stand“ nicht, endet das Warten nach rund 10 s.
+warte_auf_neuen() {
+  local bisher="$1" pid bis=$((SECONDS + 8))
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    pid="$(dienst_pid)"
+    if [ -n "$pid" ] && [ "$pid" != "$bisher" ] && [ "/proc/$pid/exe" -ef "$ZIEL/emoji-feld" ]; then
+      return 0
+    fi
+    ((SECONDS < bis)) || break
+    sleep 0.5
+  done
+  return 1
+}
+
+# Lässt KWin den Dienst neu starten. Unter Last übernimmt KWin eine neue Wahl manchmal nicht: dann noch einmal.
+# Nach 25 s beginnt kein Anlauf mehr, damit das Skript auch bei hängenden Gegenstellen unter 100 s bleibt.
+starte_neuen_dienst() {
+  local bisher="$1" bis=$((SECONDS + 25))
+  for _ in 1 2 3; do
+    waehle "" # erst abwählen: KWin startet den Dienst nur, wenn sich die Wahl ändert
+    waehle "$DIENST"
+    if warte_auf_neuen "$bisher"; then
+      return 0
+    fi
+    ((SECONDS < bis)) || break
+  done
+  return 1
+}
+
 voraussetzungen() {
   [ "${XDG_SESSION_TYPE:-}" = wayland ] || abbruch "Nur für KDE Plasma unter Wayland."
   local programm
@@ -140,7 +177,7 @@ uebernimm_win_punkt() {
 
 einbauen() {
   voraussetzungen
-  local quelle="${1:-}" datei versuch
+  local quelle="${1:-}" datei bisher stand="Der Dienst läuft nicht"
   if [ -z "$quelle" ]; then
     quelle="$(mktemp -d)"
     dotnet publish "$HIER/src/EmojiFeld.Dienst" -c Release -r linux-x64 -o "$quelle"
@@ -149,25 +186,31 @@ einbauen() {
     [ -f "$quelle/$datei" ] || abbruch "$quelle/$datei fehlt, nichts geändert."
   done
 
+  bisher="$(dienst_pid)"
+  # Ab hier ändert sich etwas: auch ein unerwarteter Abbruch nennt den Rückweg.
+  trap '[ $? -eq 0 ] || echo "Abbruch: Einbau unvollständig. Rückweg: $0 zurueck" >&2' EXIT
   merke_vorzustand
   lege_dateien_ab "$quelle"
   uebernimm_win_punkt
-  waehle "" # erst abwählen: KWin startet den Dienst nur, wenn sich die Wahl ändert
-  waehle "$DIENST"
 
-  for versuch in 1 2 3 4 5 6 7 8 9 10; do
-    if "$ZIEL/emoji-feld" stand >/dev/null 2>&1; then
-      echo "Eingebaut: Win+. öffnet das Emoji-Feld. Rückweg: $0 zurueck"
-      return 0
-    fi
-    sleep 0.5
-  done
-  abbruch "Der Dienst läuft nicht. Rückweg: $0 zurueck"
+  if starte_neuen_dienst "$bisher"; then
+    echo "Eingebaut: Win+. öffnet das Emoji-Feld. Rückweg: $0 zurueck"
+    return 0
+  fi
+  if [ -n "$(dienst_pid)" ]; then
+    stand="Es läuft noch die alte Fassung"
+  fi
+  trap - EXIT # der Rückweg steht in der folgenden Meldung
+  abbruch "$stand. Nächster Schritt: noch einmal einbauen oder ab- und anmelden. Rückweg: $0 zurueck"
 }
 
 zurueck() {
   voraussetzungen
-  local methode="" komponente="$WERK_INHABER" aktion="_launch" belegung="$WERK_TASTEN" gemerkt
+  local methode="" komponente="$WERK_INHABER" aktion="_launch" belegung="$WERK_TASTEN" gemerkt waehlen=1
+  # Ohne Merkdatei wird nur die eigene Wahl zurückgenommen, eine fremde bleibt stehen.
+  if [ ! -f "$MERKER" ] && [ "$(kreadconfig6 --file kwinrc --group Wayland --key InputMethod)" != "$DIENST" ]; then
+    waehlen=0
+  fi
   if [ -f "$MERKER" ]; then
     mapfile -t gemerkt <"$MERKER"
     methode="${gemerkt[0]:-}"
@@ -176,8 +219,10 @@ zurueck() {
     belegung="${gemerkt[3]:-}"
   fi
 
-  "$ZIEL/emoji-feld" ende >/dev/null 2>&1 || true
-  waehle "$methode"
+  timeout -k 1 4 "$ZIEL/emoji-feld" ende >/dev/null 2>&1 || true
+  if [ "$waehlen" = 1 ]; then
+    waehle "$methode"
+  fi
   belege "$KURZ" _launch
   if [ -n "$komponente" ]; then
     # shellcheck disable=SC2086 # je Taste ein Argument

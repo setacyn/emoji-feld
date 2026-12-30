@@ -53,7 +53,13 @@ internal sealed class Verschiebung(Ebenenzubehoer zubehoer)
 
     /// <summary>Die Maus ist auf einem Netz erschienen: dort entsteht die freie Fläche.</summary>
     /// <returns>Ob die Fläche ein Netz war.</returns>
-    public bool Lege(uint flaeche, double x, double y, Action<Ebenenflaeche> bereit, Action<ushort, Leser> aufFlaeche)
+    public bool Lege(
+        uint flaeche,
+        double x,
+        double y,
+        Action<Ebenenflaeche> bereit,
+        Action<ushort, Leser> aufFlaeche,
+        Action freiGeschlossen)
     {
         if (_netze.Find(n => n.Flaeche == flaeche && flaeche != 0) is not { } netz)
         {
@@ -68,7 +74,32 @@ internal sealed class Verschiebung(Ebenenzubehoer zubehoer)
             zubehoer,
             new Ebenenform(ausgabe, "emoji-feld", _feld.Breite, _feld.Hoehe, _ort.Links, _ort.Oben),
             bereit,
-            aufFlaeche);
+            aufFlaeche,
+            () =>
+            {
+                Feld = null;
+                freiGeschlossen();
+            });
+        return true;
+    }
+
+    /// <summary>Eine Ausgabe ist fort: was auf ihr lag, wird aufgegeben.</summary>
+    /// <returns>Ob die freie Fläche des Feldes darunter war.</returns>
+    public bool VergissAusgabe(uint ausgabe)
+    {
+        foreach (var netz in _netze.Where(n => n.Ausgabe == ausgabe).ToList())
+        {
+            netz.Zerstoere();
+            _netze.Remove(netz);
+        }
+
+        if (Feld?.Ausgabe != ausgabe)
+        {
+            return false;
+        }
+
+        Feld.Zerstoere();
+        Feld = null;
         return true;
     }
 

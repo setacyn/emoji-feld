@@ -18,11 +18,8 @@ public static class Stueckelung
         var stelle = 0;
         var byteZahl = 0;
 
-        while (stelle < text.Length)
+        foreach (var (laenge, groesse) in Einheiten(text, hoechstensByte))
         {
-            var laenge = Einheit(text.AsSpan(stelle), hoechstensByte);
-            var groesse = Encoding.UTF8.GetByteCount(text.AsSpan(stelle, laenge));
-
             if (byteZahl + groesse > hoechstensByte && stelle > anfang)
             {
                 yield return text[anfang..stelle];
@@ -39,17 +36,29 @@ public static class Stueckelung
         }
     }
 
-    // Ein sichtbares Zeichen; nur eines, das allein kein Stück füllen darf, wird nach Codepunkten geteilt.
-    private static int Einheit(ReadOnlySpan<char> rest, int hoechstensByte)
+    // Die unteilbaren Einheiten: je ein sichtbares Zeichen; nur eines, das allein kein Stück füllen darf, wird
+    // nach Codepunkten geteilt. Jedes wird genau einmal bestimmt, sonst wächst die Zeit mit dem Quadrat.
+    private static IEnumerable<(int Laenge, int Byte)> Einheiten(string text, int hoechstensByte)
     {
-        var laenge = StringInfo.GetNextTextElementLength(rest);
-
-        if (Encoding.UTF8.GetByteCount(rest[..laenge]) <= hoechstensByte)
+        for (var stelle = 0; stelle < text.Length;)
         {
-            return laenge;
-        }
+            var laenge = StringInfo.GetNextTextElementLength(text.AsSpan(stelle));
+            var ende = stelle + laenge;
+            var groesse = Encoding.UTF8.GetByteCount(text.AsSpan(stelle, laenge));
 
-        Rune.DecodeFromUtf16(rest, out _, out var codepunkt);
-        return codepunkt;
+            if (groesse <= hoechstensByte)
+            {
+                yield return (laenge, groesse);
+                stelle = ende;
+                continue;
+            }
+
+            while (stelle < ende)
+            {
+                Rune.DecodeFromUtf16(text.AsSpan(stelle, ende - stelle), out var codepunkt, out var zeichen);
+                yield return (zeichen, codepunkt.Utf8SequenceLength);
+                stelle += zeichen;
+            }
+        }
     }
 }

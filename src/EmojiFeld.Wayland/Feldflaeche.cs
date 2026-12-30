@@ -31,6 +31,7 @@ public sealed class Feldflaeche(Verbindung verbindung) : IFeldanzeige
     private const uint ZeigerPfeil = 1;
 
     private readonly Dictionary<uint, int> _ausgaben = [];
+    private readonly Dictionary<uint, uint> _gebunden = []; // Nummer in der Registry → wl_output
     private IEingabeereignisse? _an;
     private uint _flaeche;
     private bool _zeigerGebunden;
@@ -125,6 +126,16 @@ public sealed class Feldflaeche(Verbindung verbindung) : IFeldanzeige
         {
             BindeAusgabe(ausgabe);
         }
+
+        // Ausgaben kommen und gehen zur Laufzeit: Bildschirm aus und wieder an, angesteckt, abgezogen.
+        verbindung.Angeboten += angebot =>
+        {
+            if (angebot.Schnittstelle == "wl_output")
+            {
+                BindeAusgabe(angebot);
+            }
+        };
+        verbindung.Zurueckgezogen += VergissAusgabe;
 
         _keineEingabe = verbindung.Neu();
         verbindung.Sende(compositorNummer, 1, new Schreiber().U(_keineEingabe));
@@ -255,7 +266,7 @@ public sealed class Feldflaeche(Verbindung verbindung) : IFeldanzeige
                 VerbirgPanel(Leer(bild));
                 Zeige(bild);
             }
-        }, AufFlaeche);
+        }, AufFlaeche, ZurueckAnDenCursor);
 
     // Weg der Maus seit dem Griff: die freie Fläche wandert selbst, am Panel nur ihr Bild.
     internal void Ruecke(double wegX, double wegY)
@@ -283,6 +294,19 @@ public sealed class Feldflaeche(Verbindung verbindung) : IFeldanzeige
                 _zugbild.Ruecke((int)Math.Round(wegX), (int)Math.Round(wegY));
                 verbindung.Sende(_flaeche, 6);
             }
+        }
+    }
+
+    // Die freie Fläche ist fort (ihre Ausgabe wurde abgeschaltet): ein sichtbares Feld kommt an den Cursor zurück.
+    private void ZurueckAnDenCursor()
+    {
+        if (_verbirgtSeit != 0)
+        {
+            Entferne();
+        }
+        else if (_gezeigt is { } bild)
+        {
+            Zeige(bild);
         }
     }
 
@@ -371,7 +395,7 @@ public sealed class Feldflaeche(Verbindung verbindung) : IFeldanzeige
     private void BindeAusgabe(Angebot ausgabe)
     {
         uint nummer = 0;
-        nummer = verbindung.Binde(ausgabe, 2, (opcode, leser) =>
+        nummer = verbindung.Binde(ausgabe, 3, (opcode, leser) => // ab Fassung 3 lässt sie sich zurückgeben
         {
             if (opcode == 3)
             {
@@ -390,6 +414,42 @@ public sealed class Feldflaeche(Verbindung verbindung) : IFeldanzeige
             }
         });
         _masse!.Beobachte(nummer);
+        _gebunden[ausgabe.Nummer] = nummer;
+    }
+
+    // Nach dem Zurückgeben darf keine Anfrage die Ausgabe mehr nennen: das beendete die Verbindung.
+    private void VergissAusgabe(Angebot angebot)
+    {
+        if (!_gebunden.Remove(angebot.Nummer, out var nummer))
+        {
+            return;
+        }
+
+        _ausgaben.Remove(nummer);
+        _masse!.Vergiss(nummer);
+
+        if (_ausgabe == nummer)
+        {
+            _ausgabe = 0; // der Compositor wählt
+        }
+
+        var freiesFeldWeg = _verschiebung?.VergissAusgabe(nummer) == true;
+
+        if (angebot.Fassung >= 3)
+        {
+            verbindung.Sende(nummer, 0); // release
+            verbindung.Vergiss(nummer);
+        }
+
+        if (_fassung < 6 && _ausgaben.Count > 0)
+        {
+            Skaliere(_ausgaben.Values.Max());
+        }
+
+        if (freiesFeldWeg)
+        {
+            ZurueckAnDenCursor();
+        }
     }
 
     private void Skaliere(int faktor)
@@ -410,7 +470,14 @@ public sealed class Feldflaeche(Verbindung verbindung) : IFeldanzeige
         }
         else if (opcode == 0)
         {
-            _ausgabe = leser.U();
+            var betreten = leser.U();
+
+            if (!_gebunden.ContainsValue(betreten))
+            {
+                return; // inzwischen zurückgegeben
+            }
+
+            _ausgabe = betreten;
 
             if (_fassung < 6 && _ausgaben.TryGetValue(_ausgabe, out var faktor))
             {

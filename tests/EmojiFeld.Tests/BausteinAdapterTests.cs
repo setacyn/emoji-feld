@@ -380,6 +380,22 @@ public sealed class BausteinAdapterTests : IDisposable
         Assert.Equal(["👨\u200d", "👩\u200d", "👧"], Stueckelung.Teile("👨‍👩‍👧", 7));
     }
 
+    // Ein einziges sichtbares Zeichen mit 64 kB: die Zeit darf nicht mit dem Quadrat der Länge wachsen, sonst
+    // schlägt der Wachhund zu, während das Einsetzen läuft.
+    [Fact]
+    public void Sehr_viele_Zusatzzeichen_an_einem_Zeichen_teilen_sich_in_einem_Durchlauf()
+    {
+        var text = "e" + new string('\u0301', 32_000);
+        var uhr = System.Diagnostics.Stopwatch.StartNew();
+
+        var stuecke = Stueckelung.Teile(text).ToList();
+
+        Assert.InRange(uhr.ElapsedMilliseconds, 0, 500);
+        Assert.Equal(text, string.Concat(stuecke));
+        Assert.Equal(22, stuecke.Count);
+        Assert.All(stuecke, s => Assert.InRange(Encoding.UTF8.GetByteCount(s), 1, Stueckelung.HoechstensByte));
+    }
+
     [Fact]
     public void Jede_Nachricht_eines_langen_Textes_bleibt_unter_der_Grenze_von_Wayland()
     {
@@ -468,6 +484,43 @@ public sealed class BausteinAdapterTests : IDisposable
         Assert.Equal((Kuerzelmodus.Alle, "alle"), (falsch.KuerzelWert(), falsch.Kuerzel));
         Assert.NotEmpty(falsch.Terminals);
         Assert.Single(_warnungen);
+    }
+
+    [Fact]
+    public void Leere_Pfade_und_null_in_einem_Befehl_weichen_der_Vorgabe_mit_Meldung()
+    {
+        var vorgabe = Optionen.Lade(Path.Combine(_ordner, "fehlt.json"), _warnungen.Add);
+        var datei = Path.Combine(_ordner, "leer.json");
+        File.WriteAllText(datei, """
+            { "emojiTestPfad": "", "emojiSchriftPfad": " ", "verlaufPfad": "", "zuletztPfad": "",
+              "eigeneNamenPfad": "", "startbestandPfad": "", "editor": [""], "ordnerBefehl": [null],
+              "ersatzbefehl": ["programm", null] }
+            """);
+
+        var gelesen = Optionen.Lade(datei, _warnungen.Add);
+
+        Assert.Equal((vorgabe.EmojiTestPfad, vorgabe.EmojiSchriftPfad), (gelesen.EmojiTestPfad, gelesen.EmojiSchriftPfad));
+        Assert.All(
+            new[] { gelesen.VerlaufPfad, gelesen.ZuletztPfad, gelesen.EigeneNamenPfad, gelesen.StartbestandPfad },
+            Assert.Null);
+        Assert.Equal(vorgabe.Editor, gelesen.Editor);
+        Assert.Equal(vorgabe.OrdnerBefehl, gelesen.OrdnerBefehl);
+        Assert.Equal(vorgabe.Ersatzbefehl, gelesen.Ersatzbefehl);
+        Assert.Equal(9, _warnungen.Count);
+    }
+
+    // Abschalten und eigene Befehle bleiben, wie sie sind, auch mit einem leeren Argument.
+    [Fact]
+    public void Ein_leerer_Befehl_und_ein_leeres_Argument_bleiben_stehen()
+    {
+        var datei = Path.Combine(_ordner, "befehle.json");
+        File.WriteAllText(datei, """{ "ersatzbefehl": [], "editor": ["kate", ""] }""");
+
+        var gelesen = Optionen.Lade(datei, _warnungen.Add);
+
+        Assert.Empty(gelesen.Ersatzbefehl);
+        Assert.Equal(["kate", ""], gelesen.Editor);
+        Assert.Empty(_warnungen);
     }
 
     // Ein nachgestellter Compositor: er bietet die Liste an und meldet ein Fenster.
