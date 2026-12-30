@@ -17,7 +17,6 @@ namespace EmojiFeld.Daten;
 public sealed class Bausteinablage(Bausteinverzeichnis verzeichnis, Action<string> warne) : IBausteinablage
 {
     private const string EigeneSammlung = "Eigene";
-    private const string TextSchluessel = "taste:"; // so heißen Texttasten unter „angaben“
     private static readonly UTF8Encoding Streng = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
     public string Ordner => verzeichnis.Ordner;
@@ -64,7 +63,7 @@ public sealed class Bausteinablage(Bausteinverzeichnis verzeichnis, Action<strin
 
         if (angaben is not null)
         {
-            Objekt(wurzel, "angaben")[TextSchluessel + nach] = angaben;
+            Objekt(wurzel, "angaben")[Baustein.Textschluessel(nach)] = angaben;
         }
     });
 
@@ -345,8 +344,8 @@ public sealed class Bausteinablage(Bausteinverzeichnis verzeichnis, Action<strin
     // Die Namen unter „tasten“ bzw. „angaben“, die diese Taste meinen.
     private static List<string> Fuer(JsonObject objekt, Kuerzel kuerzel) => objekt
         .Select(p => p.Key)
-        .Where(k => Kuerzel.Aus(k.StartsWith(TextSchluessel, StringComparison.OrdinalIgnoreCase)
-            ? k[TextSchluessel.Length..]
+        .Where(k => Kuerzel.Aus(k.StartsWith(Baustein.TextPraefix, StringComparison.OrdinalIgnoreCase)
+            ? k[Baustein.TextPraefix.Length..]
             : k) == kuerzel)
         .ToList();
 
@@ -364,7 +363,7 @@ public sealed class Bausteinablage(Bausteinverzeichnis verzeichnis, Action<strin
         if (Wert(wurzel, "angaben") is JsonObject angaben)
         {
             foreach (var name in Fuer(angaben, kuerzel)
-                .Where(n => n.StartsWith(TextSchluessel, StringComparison.OrdinalIgnoreCase)))
+                .Where(n => n.StartsWith(Baustein.TextPraefix, StringComparison.OrdinalIgnoreCase)))
             {
                 angaben.Remove(name);
             }
