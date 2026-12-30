@@ -40,6 +40,8 @@ public readonly record struct Platz(Zielart Art, int Index, Rechteck Feld);
 /// </summary>
 public sealed record Feldmass(int Zelle, Rastermass Raster)
 {
+    private const int Griffseite = 14;
+
     public int Rand { get; init; } = 8;
 
     public int Ansichtsleiste { get; init; } = 30;
@@ -52,6 +54,17 @@ public sealed record Feldmass(int Zelle, Rastermass Raster)
 
     /// <summary>Zeigt die Knöpfe zum Schließen, Anheften, für das Zahnrad und das Tastenbild.</summary>
     public bool Knoepfe { get; init; }
+
+    /// <summary>Die Ecke unten rechts lässt sich ziehen; zu sehen ist der Griff nur mit <see cref="Knoepfe"/>.</summary>
+    public bool Griff { get; init; }
+
+    /// <summary>Vergrößerung in Prozent. Alle Maße hier gelten bei 100; das Bild wird als Ganzes skaliert.</summary>
+    public int Zoom { get; init; } = 100;
+
+    /// <summary>So groß liegt das Feld auf dem Bildschirm.</summary>
+    public Abmessung Aussen => new(((Breite * Zoom) + 50) / 100, ((Hoehe * Zoom) + 50) / 100);
+
+    public Rechteck Grifffeld => new(Breite - Griffseite, Hoehe - Griffseite, Griffseite, Griffseite);
 
     public int Breite => (2 * Rand) + (Raster.Spalten * Zelle);
 

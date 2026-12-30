@@ -42,6 +42,9 @@ public sealed record Feldeinstellungen(
     /// <summary>Ansicht „Bausteine“, Zahnrad, Tastenbild und die Knöpfe dazu.</summary>
     public bool Bausteine { get; init; }
 
+    /// <summary>Griff, Strg+Mausrad und Strg+Plus/Minus/0 ändern die Größe.</summary>
+    public bool GroesseAenderbar { get; init; }
+
     /// <summary>So lange Strg allein gehalten zeigt das Tastenbild; 0 schaltet das ab.</summary>
     public TimeSpan TastenbildNach { get; init; } = TimeSpan.FromMilliseconds(300);
 }
@@ -67,6 +70,9 @@ internal sealed class Feldsitzung
     public Verlauf Verlauf { get; set; } = Verlauf.Leer;
 
     public Tastenspur Spur { get; } = new();
+
+    /// <summary>Maße und Zoom, die gerade gelten.</summary>
+    public required Feldmass Mass { get; set; }
 
     public Bausteinbestand Bestand { get; set; } = Bausteinbestand.Leer;
 

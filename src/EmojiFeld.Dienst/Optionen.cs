@@ -30,10 +30,16 @@ internal sealed class Optionen
     public string Tippen { get; set; } = "suchen";
 
     /// <summary>
-    /// Feld an der Kopfleiste mit der Maus verschieben. Aus (Vorgabe): es hängt immer am Textcursor und läuft
-    /// mit; verschoben bleibt es bis zum Schließen stehen.
+    /// Feld an der Kopfleiste mit der Maus verschieben; verschoben bleibt es bis zum Schließen stehen, beim
+    /// nächsten Öffnen hängt es wieder am Textcursor. Aus: es hängt immer dort und läuft mit.
     /// </summary>
-    public bool Verschieben { get; set; }
+    public bool Verschieben { get; set; } = true;
+
+    /// <summary>
+    /// Größe mit dem Griff unten rechts und mit Strg+Mausrad bzw. Strg+Plus/Minus/0 ändern; aus: kein Griff, die
+    /// Tasten wirken wie ohne diese Funktion.
+    /// </summary>
+    public bool GroesseAenderbar { get; set; } = true;
 
     /// <summary>
     /// „beimOeffnen“: solange das Feld offen ist, wird nichts umsortiert. „sofort“: Zuletzt, Häufig und
@@ -194,6 +200,7 @@ internal sealed class Optionen
         Abschnittsleiste = AbschnittsleistePx,
         Fusszeile = FusszeilePx,
         Knoepfe = Bausteine,
+        Griff = GroesseAenderbar,
     };
 
     /// <summary>Aussehen: die Farben des Systems, sofern nicht einzeln angegeben.</summary>
@@ -245,14 +252,15 @@ internal sealed class Optionen
         Kuerzel = KuerzelWert(),
         NachLangemSchliessen = NachLangemSchliessen,
         Bausteine = Bausteine,
+        GroesseAenderbar = GroesseAenderbar,
         TastenbildNach = TimeSpan.FromMilliseconds(TastenbildNachMs),
     };
 
     private void Begrenze(Action<string> warne)
     {
         var vorgabe = new Optionen();
-        Spalten = Zwischen(Spalten, 4, 30, vorgabe.Spalten, nameof(Spalten), warne);
-        Zeilen = Zwischen(Zeilen, 2, 20, vorgabe.Zeilen, nameof(Zeilen), warne);
+        Spalten = Zwischen(Spalten, 4, Groessenregeln.HoechsteSpalten, vorgabe.Spalten, nameof(Spalten), warne);
+        Zeilen = Zwischen(Zeilen, 2, Groessenregeln.HoechsteZeilen, vorgabe.Zeilen, nameof(Zeilen), warne);
         ZellePx = Zwischen(ZellePx, 24, 128, vorgabe.ZellePx, nameof(ZellePx), warne);
         ZuletztAnzahl = Zwischen(ZuletztAnzahl, 0, 5000, vorgabe.ZuletztAnzahl, nameof(ZuletztAnzahl), warne);
         TrefferAnzahl = Zwischen(TrefferAnzahl, 1, 1000, vorgabe.TrefferAnzahl, nameof(TrefferAnzahl), warne);

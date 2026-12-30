@@ -74,7 +74,8 @@ internal static class Zusammenbau
             bausteine,
             ziel,
             new Bausteinablage(bausteine, melde),
-            Editor(optionen, melde));
+            Editor(optionen, melde),
+            new GroessenDatei(Pfade.Groesse, melde));
         var steuerung = new Feldsteuerung(ausgaenge, optionen.Einstellungen(), mass, TimeProvider.System);
         var katalog = steuerung.Starte();
 

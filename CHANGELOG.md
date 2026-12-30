@@ -2,6 +2,26 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach SemVer.
 
+## [0.4.2] – 2026-12-30
+
+### Hinzugefügt
+- Größe ändern: die Ecke unten rechts ziehen gibt mehr oder weniger Spalten und Zeilen, Strg+Mausrad und
+  Strg+Plus / Minus vergrößern oder verkleinern alles (70 bis 200 %), Doppelklick auf die Ecke und Strg+0 stellen
+  den Standard her. Die Größe wird gemerkt. Liegt ein Baustein auf einer dieser Tasten, gewinnt er.
+- Einstellung `groesseAenderbar` (Vorgabe `true`).
+
+### Geändert
+- Ab Werk lässt sich das Feld an der Kopfleiste verschieben (`verschieben` ist jetzt `true`); beim nächsten
+  Öffnen hängt es wieder am Textcursor. `"verschieben": false` stellt das bisherige Verhalten her. Ein Klick in
+  die Kopfleiste (Reiter, ✕) zählt damit beim Loslassen.
+- Strg+Plus, Strg+Minus und Strg+0 ändern bei offenem Feld die Größe, statt das Feld zu schließen und ins
+  Programm zu gehen. Das gilt auch mit `"kuerzel": "aus"`, das nur die Baustein-Kürzel abschaltet; wer die
+  Tasten beim Programm lassen will, setzt `"groesseAenderbar": false`.
+
+### Behoben
+- Verschieben: Schon beim ersten Zug ist zu sehen, wohin das Feld wandert; bisher kam es erst beim Loslassen an
+  der neuen Stelle an.
+
 ## [0.4.1] – 2026-12-30
 
 ### Geändert

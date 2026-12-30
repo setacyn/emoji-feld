@@ -92,6 +92,19 @@ internal sealed class Verschiebung(Ebenenzubehoer zubehoer)
         }
     }
 
+    /// <summary>Neue Maße des Feldes; die freie Fläche bleibt ganz auf der Ausgabe.</summary>
+    public void Bemesse((int Breite, int Hoehe) feld)
+    {
+        if (Feld is null || feld == _feld)
+        {
+            return;
+        }
+
+        _feld = feld;
+        _ort = Begrenzt(_ort.Links, _ort.Oben);
+        Feld.Bemesse(feld.Breite, feld.Hoehe, _ort.Oben, _ort.Links);
+    }
+
     public void Takt()
     {
         if (Wartezeit == TimeSpan.Zero)

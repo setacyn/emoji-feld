@@ -7,7 +7,7 @@ namespace EmojiFeld.Tests;
 /// <summary>Alle Ports in einem: merkt sich, was die Anwendung nach außen tut.</summary>
 internal sealed class Attrappe : ITextziel, ITastenziel, ITastengriff, ITastenbelegung, IFeldanzeige, IFeldzeichner,
     IEmojikatalog, IEigeneNamen, IVerlaufspeicher, IErsatzauswahl, IBausteinverzeichnis, IBausteininhalt, IZielerkennung,
-    IBausteinablage, IEditor
+    IBausteinablage, IEditor, IGroessenspeicher
 {
     private const int TasteKomma = 51;
 
@@ -69,7 +69,25 @@ internal sealed class Attrappe : ITextziel, ITastenziel, ITastengriff, ITastenbe
     public int Vorschauzeilen => 3;
 
     public Feldausgaenge Ausgaenge() =>
-        new(this, this, this, this, this, this, this, this, this, this, this, this, this, this, this);
+        new(this, this, this, this, this, this, this, this, this, this, this, this, this, this, this, this);
+
+    public Feldmass Mass { get; set; } = new(40, Beispiele.Klein);
+
+    public Abmessung? Bildschirm { get; set; }
+
+    /// <summary>Was als Größe gemerkt ist.</summary>
+    public Groesse Gemerkt { get; set; } = new();
+
+    /// <summary>Wie oft die Größe geschrieben wurde.</summary>
+    public int Groessenschreiben { get; private set; }
+
+    Groesse IGroessenspeicher.Lade() => Gemerkt;
+
+    void IGroessenspeicher.Speichere(Groesse groesse)
+    {
+        Gemerkt = groesse;
+        Groessenschreiben++;
+    }
 
     public void Einsetzen(string text)
     {

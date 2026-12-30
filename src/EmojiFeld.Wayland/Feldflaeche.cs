@@ -1,6 +1,6 @@
 using System.Diagnostics;
 using EmojiFeld.Anwendung;
-using Microsoft.Win32.SafeHandles;
+using EmojiFeld.Kern;
 
 namespace EmojiFeld.Wayland;
 
@@ -30,13 +30,18 @@ public sealed class Feldflaeche(Verbindung verbindung) : IFeldanzeige
     private static readonly TimeSpan Rueckruffrist = TimeSpan.FromMilliseconds(100);
     private const uint ZeigerPfeil = 1;
 
-    private readonly List<Puffer> _puffer = [];
     private readonly Dictionary<uint, int> _ausgaben = [];
     private IEingabeereignisse? _an;
     private uint _flaeche;
     private bool _zeigerGebunden;
     private uint _shm;
+    private Puffervorrat? _vorrat;
     private uint _formen;
+    private uint _relativ;
+    private Bildschirmmasse? _masse;
+    private bool _nachbild; // das Feld ist kleiner geworden
+    private bool _putztNachVerkleinern;
+    private bool _abgelegt; // nach dem ersten Ziehen: wartet auf die Stelle der Maus
     private uint _fassung;
     private uint _ausgabe;
     private uint _keineEingabe;
@@ -46,6 +51,7 @@ public sealed class Feldflaeche(Verbindung verbindung) : IFeldanzeige
     private Feldzeiger? _zeiger;
     private Bildschirmputzer? _putzer;
     private Verschiebung? _verschiebung;
+    private Zugbild? _zugbild;
 
     /// <summary>Der Compositor hat ein gezeigtes Bild tatsächlich dargestellt.</summary>
     public event Action? Dargestellt;
@@ -63,8 +69,16 @@ public sealed class Feldflaeche(Verbindung verbindung) : IFeldanzeige
     /// <summary>Ob das Feld verschoben ist und nicht mehr am Textcursor hängt.</summary>
     public bool Frei => _verschiebung?.Feld is not null;
 
-    /// <summary>Höhe des Bereichs oben, an dem sich das Feld ziehen lässt; 0 schaltet das Verschieben ab.</summary>
+    /// <summary>
+    /// Höhe des Bereichs oben, an dem sich das Feld ziehen lässt, bei 100 %; 0 schaltet das Verschieben ab.
+    /// </summary>
     public int Kopfhoehe { get; set; }
+
+    /// <summary>Die Kopfhöhe, wie sie gerade auf dem Bildschirm liegt.</summary>
+    internal int KopfhoeheImBild => Kopfhoehe * (_gezeigt?.Zoom ?? 100) / 100;
+
+    /// <summary>Die Ausgabe, auf der das Feld zuletzt stand.</summary>
+    public Abmessung? Bildschirm => _masse?.Von(_ausgabe);
 
     /// <summary>Die Fläche, die das Feld gerade trägt.</summary>
     internal uint Oberflaeche => _verschiebung?.Feld?.Flaeche ?? _flaeche;
@@ -94,11 +108,11 @@ public sealed class Feldflaeche(Verbindung verbindung) : IFeldanzeige
         _fassung = Math.Min(compositor.Fassung, 6);
         var compositorNummer = verbindung.Binde(compositor, _fassung);
         _shm = verbindung.Binde("wl_shm");
+        _vorrat = new Puffervorrat(verbindung, _shm);
 
-        if (verbindung.Angebote.FirstOrDefault(a => a.Schnittstelle == "wp_cursor_shape_manager_v1") is { } formen)
-        {
-            _formen = verbindung.Binde(formen, 1);
-        }
+        _formen = BindeFalls("wp_cursor_shape_manager_v1", 1);
+        _relativ = BindeFalls("zwp_relative_pointer_manager_v1", 1);
+        _masse = new Bildschirmmasse(verbindung, BindeFalls("zxdg_output_manager_v1", 3));
 
         var panel = verbindung.Binde("zwp_input_panel_v1");
         _flaeche = verbindung.Neu(AufFlaeche);
@@ -115,6 +129,12 @@ public sealed class Feldflaeche(Verbindung verbindung) : IFeldanzeige
         _keineEingabe = verbindung.Neu();
         verbindung.Sende(compositorNummer, 1, new Schreiber().U(_keineEingabe));
         BindeEbenen(compositorNummer);
+
+        if (BindeFalls("wl_subcompositor", 1) is var unterflaechen and not 0)
+        {
+            _zugbild = new Zugbild(verbindung, compositorNummer, unterflaechen, _keineEingabe);
+        }
+
         _zeiger = new Feldzeiger(verbindung, this, an);
 
         uint sitz = 0;
@@ -124,10 +144,20 @@ public sealed class Feldflaeche(Verbindung verbindung) : IFeldanzeige
 
     public void Zeige(Feldbild bild)
     {
-        _stand++;
+        var stand = ++_stand;
         _verbirgtSeit = 0;
-        _putzer?.Entferne();
+
+        // Die Putzfläche nach dem Verkleinern ist durchsichtig und räumt sich selbst weg.
+        if (!_putztNachVerkleinern)
+        {
+            _putzer?.Entferne();
+        }
+
+        _nachbild |= _gezeigt is { } bisher && (bild.Breite < bisher.Breite || bild.Hoehe < bisher.Hoehe);
         _gezeigt = bild;
+        _abgelegt = false;
+        _zugbild?.Beende();
+        _verschiebung?.Bemesse((bild.Breite, bild.Hoehe));
 
         // Eine neue freie Fläche bekommt ihr Bild, sobald sie eingerichtet ist.
         if (_verschiebung?.Feld is { Konfiguriert: false })
@@ -136,12 +166,34 @@ public sealed class Feldflaeche(Verbindung verbindung) : IFeldanzeige
         }
 
         verbindung.Sende(Oberflaeche, 5, new Schreiber().U(0)); // die ganze Fläche nimmt wieder Eingaben an
-        Uebergib(bild, () => Dargestellt?.Invoke());
+        Uebergib(bild, () =>
+        {
+            Dargestellt?.Invoke();
+
+            if (stand == _stand)
+            {
+                PutzeNachVerkleinern();
+            }
+        });
+    }
+
+    // Wie beim Schließen: manche Treiber zeichnen den frei gewordenen Rand sonst nicht neu.
+    private void PutzeNachVerkleinern()
+    {
+        if (_nachbild && Nachputzen == Nachputzen.Bildschirm)
+        {
+            _putztNachVerkleinern = true;
+            _putzer?.Putze(_ausgabe);
+        }
+
+        _nachbild = false;
     }
 
     public void Verbirg()
     {
         _zeiger?.Verlasse();
+
+        _zugbild?.Beende();
 
         if (_gezeigt is not { } bild)
         {
@@ -172,6 +224,12 @@ public sealed class Feldflaeche(Verbindung verbindung) : IFeldanzeige
     {
         _verschiebung?.Takt();
 
+        // Beim Ablegen kam keine Antwort: das Feld bleibt, wo es war.
+        if (_abgelegt && !Frei && _verschiebung is { Wartezeit: null } && _gezeigt is { } bild)
+        {
+            Zeige(bild);
+        }
+
         if (_verbirgtSeit != 0 && Stopwatch.GetElapsedTime(_verbirgtSeit) >= Rueckruffrist)
         {
             Entferne();
@@ -181,9 +239,10 @@ public sealed class Feldflaeche(Verbindung verbindung) : IFeldanzeige
     // Nach dem Ziehen des Panels: die Stelle suchen, an der die Maus steht.
     internal void Ablegen((double X, double Y) griff)
     {
-        if (!Frei && _gezeigt is { } bild)
+        if (!Frei && _gezeigt is { } bild && _verschiebung is not null)
         {
-            _verschiebung?.Fange(_ausgaben.Keys, griff, (bild.Breite, bild.Hoehe));
+            _verschiebung.Fange(_ausgaben.Keys, griff, (bild.Breite, bild.Hoehe));
+            _abgelegt = true;
         }
     }
 
@@ -198,7 +257,34 @@ public sealed class Feldflaeche(Verbindung verbindung) : IFeldanzeige
             }
         }, AufFlaeche);
 
-    internal void Ruecke(double wegX, double wegY) => _verschiebung?.Ruecke(wegX, wegY);
+    // Weg der Maus seit dem Griff: die freie Fläche wandert selbst, am Panel nur ihr Bild.
+    internal void Ruecke(double wegX, double wegY)
+    {
+        if (Frei)
+        {
+            _verschiebung!.Ruecke(wegX, wegY);
+        }
+        else if (_zugbild is not null && _gezeigt is { } bild)
+        {
+            if (_zugbild.Flaeche == 0)
+            {
+                _zugbild.Beginne(_flaeche);
+                Uebergib(_zugbild.Flaeche, bild, null);
+                _zugbild.Ruecke((int)Math.Round(wegX), (int)Math.Round(wegY));
+                Uebergib(_flaeche, Leer(bild), null);
+
+                if (Nachputzen == Nachputzen.Bildschirm)
+                {
+                    _putzer?.Putze(_ausgabe); // die alte Stelle, wie beim Schließen
+                }
+            }
+            else
+            {
+                _zugbild.Ruecke((int)Math.Round(wegX), (int)Math.Round(wegY));
+                verbindung.Sende(_flaeche, 6);
+            }
+        }
+    }
 
     private static Feldbild Leer(Feldbild bild) => bild with { Pixel = new byte[bild.Pixel.Length] };
 
@@ -219,6 +305,8 @@ public sealed class Feldflaeche(Verbindung verbindung) : IFeldanzeige
         _verbirgtSeit = 0;
         _gezeigt = null;
 
+        _zugbild?.Beende();
+
         if (Frei)
         {
             _verschiebung!.Beende();
@@ -230,17 +318,25 @@ public sealed class Feldflaeche(Verbindung verbindung) : IFeldanzeige
             verbindung.Sende(_flaeche, 6);
         }
 
+        _nachbild = false;
+        _putztNachVerkleinern = false;
+
         if (Nachputzen == Nachputzen.Bildschirm)
         {
             _putzer?.Putze(_ausgabe);
         }
     }
 
+    private uint BindeFalls(string schnittstelle, uint fassung) =>
+        verbindung.Angebote.FirstOrDefault(a => a.Schnittstelle == schnittstelle) is { } angebot
+            ? verbindung.Binde(angebot, fassung)
+            : 0;
+
     private void Uebergib(Feldbild bild, Action dargestellt) => Uebergib(Oberflaeche, bild, dargestellt);
 
     private void Uebergib(uint flaeche, Feldbild bild, Action? dargestellt)
     {
-        var puffer = FreierPuffer(bild.Breite * bild.Skalierung, bild.Hoehe * bild.Skalierung);
+        var puffer = _vorrat!.Frei(bild.Breite * bild.Skalierung, bild.Hoehe * bild.Skalierung);
         RandomAccess.Write(puffer.Speicher, bild.Pixel, 0);
         puffer.Belegt = true;
 
@@ -272,35 +368,6 @@ public sealed class Feldflaeche(Verbindung verbindung) : IFeldanzeige
         }
     }
 
-    private Puffer FreierPuffer(int breite, int hoehe)
-    {
-        foreach (var veraltet in _puffer.Where(p => !p.Belegt && (p.Breite != breite || p.Hoehe != hoehe)).ToList())
-        {
-            verbindung.Sende(veraltet.Nummer, 0);
-            veraltet.Speicher.Dispose();
-            _puffer.Remove(veraltet);
-        }
-
-        return _puffer.Find(p => !p.Belegt && p.Breite == breite && p.Hoehe == hoehe) ?? NeuerPuffer(breite, hoehe);
-    }
-
-    private Puffer NeuerPuffer(int breite, int hoehe)
-    {
-        var schritt = breite * 4;
-        var speicher = Libc.SpeicherDatei("emoji-feld", (long)schritt * hoehe);
-        var vorrat = verbindung.Neu();
-        verbindung.Sende(_shm, 0, new Schreiber().U(vorrat).I(schritt * hoehe), speicher);
-
-        Puffer? puffer = null;
-        var nummer = verbindung.Neu((_, _) => puffer!.Belegt = false); // wl_buffer meldet nur „release“
-        verbindung.Sende(vorrat, 0, new Schreiber().U(nummer).I(0).I(breite).I(hoehe).I(schritt).U(0));
-        verbindung.Sende(vorrat, 1);
-
-        puffer = new Puffer(nummer, speicher, breite, hoehe);
-        _puffer.Add(puffer);
-        return puffer;
-    }
-
     private void BindeAusgabe(Angebot ausgabe)
     {
         uint nummer = 0;
@@ -322,6 +389,7 @@ public sealed class Feldflaeche(Verbindung verbindung) : IFeldanzeige
                 }
             }
         });
+        _masse!.Beobachte(nummer);
     }
 
     private void Skaliere(int faktor)
@@ -359,19 +427,6 @@ public sealed class Feldflaeche(Verbindung verbindung) : IFeldanzeige
         }
 
         _zeigerGebunden = true;
-        _zeiger!.Binde(sitz, _formen);
-    }
-
-    private sealed class Puffer(uint nummer, SafeFileHandle speicher, int breite, int hoehe)
-    {
-        public uint Nummer { get; } = nummer;
-
-        public SafeFileHandle Speicher { get; } = speicher;
-
-        public int Breite { get; } = breite;
-
-        public int Hoehe { get; } = hoehe;
-
-        public bool Belegt { get; set; }
+        _zeiger!.Binde(sitz, _formen, _relativ);
     }
 }

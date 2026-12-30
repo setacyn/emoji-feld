@@ -183,6 +183,41 @@ public sealed record Auswahl
         return neu.Waehle(Index);
     }
 
+    /// <summary>
+    /// Anderes Rastermaß bei offenem Feld: nichts wird umsortiert, die Auswahl bleibt auf demselben Eintrag und
+    /// möglichst an derselben Stelle von oben.
+    /// </summary>
+    public Auswahl MitRaster(Rastermass neu)
+    {
+        var umbrochen = new Auswahl(Ansichten.Select(a => a.MitSpalten(Mass.Spalten, neu.Spalten)).ToList(), neu)
+        {
+            AnsichtIndex = AnsichtIndex,
+            Sonder = Sonder?.MitSpalten(Mass.Spalten, neu.Spalten),
+            Suche = Suche,
+            Index = Index,
+        };
+        var vonOben = Aktuell.Anzahl == 0 ? 0 : Math.Max(0, Aktuell.ZeileVon(Index) - ErsteZeile);
+        var darunter = Sonder is null
+            ? default
+            : (Darunter.Index, umbrochen.Gefuellt(umbrochen.Ansichten[AnsichtIndex], Darunter.Index, Darunter.ErsteZeile));
+        var erste = umbrochen.Aktuell.Anzahl == 0 ? 0 : Math.Max(0, umbrochen.Aktuell.ZeileVon(Index) - vonOben);
+
+        return umbrochen with { ErsteZeile = umbrochen.Gefuellt(umbrochen.Aktuell, Index, erste), Darunter = darunter };
+    }
+
+    // Wie Rollstand, lässt aber unten keinen leeren Platz, solange oben noch Zeilen verborgen sind.
+    private int Gefuellt(Ansicht ansicht, int index, int erste)
+    {
+        var neu = Rollstand(ansicht, index, erste);
+
+        while (neu > 0 && ansicht.Zeilen.Skip(neu - 1).Sum(z => z.Hoehe) <= 2 * Mass.Zeilen)
+        {
+            neu--;
+        }
+
+        return neu;
+    }
+
     // Gleiche Spalte, n Eintragszeilen weiter; Überschriften zählen nicht.
     private int Zeilenweise(int schritte)
     {

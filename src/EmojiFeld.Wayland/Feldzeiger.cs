@@ -3,8 +3,8 @@ using EmojiFeld.Anwendung;
 namespace EmojiFeld.Wayland;
 
 /// <summary>
-/// Die Maus auf dem Feld: Klick, Rechtsklick, Rad und das Ziehen an der Kopfleiste. In der Kopfleiste
-/// zählt ein Klick erst beim Loslassen, damit er vom Ziehen zu unterscheiden ist.
+/// Die Maus auf dem Feld: Klick, Rechtsklick, Rad, das Ziehen an der Kopfleiste und am Griff für die Größe. In
+/// der Kopfleiste zählt ein Klick erst beim Loslassen, damit er vom Ziehen zu unterscheiden ist.
 /// </summary>
 internal sealed class Feldzeiger(Verbindung verbindung, Feldflaeche flaeche, IEingabeereignisse an)
 {
@@ -12,10 +12,12 @@ internal sealed class Feldzeiger(Verbindung verbindung, Feldflaeche flaeche, IEi
     private const uint RechteMaustaste = 0x111;
     private const uint FormPfeil = 1;
     private const uint FormVerschieben = 13;
+    private const uint FormGroesse = 29; // nwse_resize
     private const double Zugschwelle = 8;
     private const double WegJeRadraste = 15;
 
     private uint _form;
+    private uint _gezeigteForm;
     private uint _serial;
     private bool _drauf;
     private double _x;
@@ -24,7 +26,11 @@ internal sealed class Feldzeiger(Verbindung verbindung, Feldflaeche flaeche, IEi
     private (double X, double Y)? _griff; // gedrückt in der Kopfleiste
     private bool _zieht;
 
-    public void Binde(uint sitz, uint formen)
+    // Am Griff für die Größe: der Weg seit dem Druck. Relativ gemessen, weil KWin das wachsende Feld versetzen
+    // darf; die Lage auf der Fläche verschöbe sich dann mit.
+    private (double X, double Y)? _weg;
+
+    public void Binde(uint sitz, uint formen, uint relativ)
     {
         var zeiger = verbindung.Neu(Auf);
         verbindung.Sende(sitz, 0, new Schreiber().U(zeiger));
@@ -34,12 +40,33 @@ internal sealed class Feldzeiger(Verbindung verbindung, Feldflaeche flaeche, IEi
             _form = verbindung.Neu();
             verbindung.Sende(formen, 1, new Schreiber().U(_form).U(zeiger));
         }
+
+        if (relativ != 0)
+        {
+            var bewegung = verbindung.Neu(AufWeg);
+            verbindung.Sende(relativ, 1, new Schreiber().U(bewegung).U(zeiger));
+        }
     }
 
     public void Verlasse()
     {
         _drauf = false;
         _rad = 0;
+        _weg = null;
+    }
+
+    // relative_motion(0): Zeit (zwei Worte), dann der Weg.
+    private void AufWeg(ushort opcode, Leser leser)
+    {
+        if (opcode != 0 || _weg is not { } weg)
+        {
+            return;
+        }
+
+        leser.U();
+        leser.U();
+        _weg = (weg.X + leser.Fix(), weg.Y + leser.Fix());
+        an.ZieheGroesse(_weg.Value.X, _weg.Value.Y);
     }
 
     private void Auf(ushort opcode, Leser leser)
@@ -51,6 +78,7 @@ internal sealed class Feldzeiger(Verbindung verbindung, Feldflaeche flaeche, IEi
                 Betritt(leser.U(), leser.Fix(), leser.Fix());
                 break;
             case 1:
+                LasseGroesse();
                 Verlasse();
                 break;
             case 2:
@@ -81,7 +109,8 @@ internal sealed class Feldzeiger(Verbindung verbindung, Feldflaeche flaeche, IEi
 
         if (_drauf)
         {
-            Forme(FormPfeil);
+            _gezeigteForm = 0; // mit neuer Seriennummer gilt die Form neu
+            FormeNachOrt();
         }
         else
         {
@@ -95,6 +124,11 @@ internal sealed class Feldzeiger(Verbindung verbindung, Feldflaeche flaeche, IEi
 
         if (_griff is not { } griff)
         {
+            if (_drauf && _weg is null)
+            {
+                FormeNachOrt();
+            }
+
             return;
         }
 
@@ -116,10 +150,16 @@ internal sealed class Feldzeiger(Verbindung verbindung, Feldflaeche flaeche, IEi
         {
             if (taste == LinkeMaustaste)
             {
+                LasseGroesse();
                 Losgelassen();
             }
         }
-        else if (_drauf && taste == LinkeMaustaste && _y < flaeche.Kopfhoehe)
+        else if (_drauf && taste == LinkeMaustaste && an.Groessengriff(_x, _y))
+        {
+            // Beim Doppelklick wird nicht gezogen, sondern der Standard hergestellt.
+            _weg = an.GreifeGroesse(_x, _y) ? (0, 0) : null;
+        }
+        else if (_drauf && taste == LinkeMaustaste && _y < flaeche.KopfhoeheImBild)
         {
             _griff = (_x, _y);
         }
@@ -154,6 +194,17 @@ internal sealed class Feldzeiger(Verbindung verbindung, Feldflaeche flaeche, IEi
         }
     }
 
+    private void LasseGroesse()
+    {
+        if (_weg is not null)
+        {
+            _weg = null;
+            an.LasseGroesse();
+        }
+    }
+
+    private void FormeNachOrt() => Forme(an.Groessengriff(_x, _y) ? FormGroesse : FormPfeil);
+
     // Mäuse melden je Raste 15 Einheiten, Berührflächen viele kleine Schritte.
     private void Gerollt(double weg)
     {
@@ -169,8 +220,9 @@ internal sealed class Feldzeiger(Verbindung verbindung, Feldflaeche flaeche, IEi
 
     private void Forme(uint form)
     {
-        if (_form != 0)
+        if (_form != 0 && form != _gezeigteForm)
         {
+            _gezeigteForm = form;
             verbindung.Sende(_form, 1, new Schreiber().U(_serial).U(form));
         }
     }

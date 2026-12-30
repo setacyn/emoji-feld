@@ -10,7 +10,11 @@ public readonly record struct Modifikatoren(uint Gedrueckt, uint Eingerastet, ui
 /// Gezeichnetes Feld: Maße in logischen Punkten, Pixel als vormultipliziertes BGRA in
 /// Breite·Skalierung × Höhe·Skalierung.
 /// </summary>
-public sealed record Feldbild(int Breite, int Hoehe, int Skalierung, byte[] Pixel);
+public sealed record Feldbild(int Breite, int Hoehe, int Skalierung, byte[] Pixel)
+{
+    /// <summary>Mit welchem Zoom gezeichnet wurde, in Prozent.</summary>
+    public int Zoom { get; init; } = 100;
+}
 
 /// <summary>Das Textfeld, in dem der Cursor steht.</summary>
 public interface ITextziel
@@ -36,6 +40,9 @@ public interface IFeldanzeige
 {
     int Skalierung { get; }
 
+    /// <summary>Größe des Bildschirms, auf dem das Feld steht; nichts, solange sie unbekannt ist.</summary>
+    Abmessung? Bildschirm { get; }
+
     void Zeige(Feldbild bild);
 
     void Verbirg();
@@ -43,6 +50,9 @@ public interface IFeldanzeige
 
 public interface IFeldzeichner
 {
+    /// <summary>Maße und Zoom, mit denen ab jetzt gezeichnet und umbrochen wird.</summary>
+    Feldmass Mass { get; set; }
+
     bool KannDarstellen(string zeichen);
 
     /// <summary>Das Raster; eine Meldung (etwa: Baustein nicht lesbar) ersetzt die Fußzeile.</summary>
@@ -123,6 +133,15 @@ public interface IVerlaufspeicher
     void Speichere(Verlauf verlauf);
 }
 
+/// <summary>Die gemerkte Größe des Feldes.</summary>
+public interface IGroessenspeicher
+{
+    Groesse Lade();
+
+    /// <summary>Eine Größe ohne Abweichung entfernt das Gemerkte.</summary>
+    void Speichere(Groesse groesse);
+}
+
 public interface IEigeneNamen
 {
     /// <summary>Die von Hand gepflegten Namen; dieselbe Instanz, solange sich nichts geändert hat.</summary>
@@ -167,4 +186,16 @@ public interface IEingabeereignisse
     void Rollen(int schritte);
 
     void SkalierungGeaendert();
+
+    /// <summary>Liegt dort der Griff, an dem sich die Größe ziehen lässt?</summary>
+    bool Groessengriff(double x, double y);
+
+    /// <summary>Druck auf den Griff.</summary>
+    /// <returns>Ob gezogen wird; nicht beim Doppelklick, der den Standard herstellt.</returns>
+    bool GreifeGroesse(double x, double y);
+
+    /// <summary>Weg der Maus seit dem Druck, in Bildpunkten des Bildschirms.</summary>
+    void ZieheGroesse(double wegX, double wegY);
+
+    void LasseGroesse();
 }
