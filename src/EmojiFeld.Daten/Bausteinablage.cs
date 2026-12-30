@@ -212,6 +212,11 @@ public sealed class Bausteinablage(Bausteinverzeichnis verzeichnis, Action<strin
     {
         try
         {
+            if (Dateistand.IstToterLink(Json))
+            {
+                return Ergebnis<Zustand>.Schlecht("bausteine.json ist nicht lesbar: nichts gespeichert.");
+            }
+
             var alt = File.Exists(Json) ? File.ReadAllBytes(Json) : Encoding.UTF8.GetBytes(BausteinDatei.Anfang);
 
             if (BausteinDatei.Gelesen(alt).Fassung > Bausteineinstellungen.AktuelleFassung)

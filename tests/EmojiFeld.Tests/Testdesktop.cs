@@ -58,14 +58,18 @@ internal sealed class Testdesktop : IDisposable
     private readonly System.Collections.Concurrent.ConcurrentBag<string?> _fehler = [];
     private readonly Process _desktop;
     private readonly bool _einbau;
+    private readonly bool _waylandProtokoll;
     private Verbindung? _eingabe;
     private uint _fake;
 
     // einbau: ohne vorgewählte Eingabemethode, mit KWins Kurzbefehlen und eigenem HOME wie ab Werk.
+    // waylandProtokoll: KWin schreibt jede Anfrage seiner Klienten ins Protokoll.
     public Testdesktop(
-        string[]? zuletzt = null, int skalierung = 1, string konfiguration = "", string belegung = "us", bool einbau = false)
+        string[]? zuletzt = null, int skalierung = 1, string konfiguration = "", string belegung = "us", bool einbau = false,
+        bool waylandProtokoll = false)
     {
         _einbau = einbau;
+        _waylandProtokoll = waylandProtokoll;
         Ordner = Directory.CreateTempSubdirectory("ef-").FullName;
 
         foreach (var (variable, unter) in new[]
@@ -421,6 +425,11 @@ internal sealed class Testdesktop : IDisposable
         start.Environment["KWIN_SCREENSHOT_NO_PERMISSION_CHECKS"] = "1";
         start.Environment["KDE_DEBUG"] = "1"; // kein Absturzfenster, falls doch etwas abstürzt
         start.Environment["QT_LOGGING_RULES"] = "kwin_scripting.debug=true";
+
+        if (_waylandProtokoll)
+        {
+            start.Environment["WAYLAND_DEBUG"] = "server";
+        }
         return Process.Start(start)!;
     }
 

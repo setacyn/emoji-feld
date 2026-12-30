@@ -58,8 +58,7 @@ internal static class Zusammenbau
             verbindung,
             new Terminalliste(optionen.Terminals, optionen.TerminalsImFenster),
             () => methode.SchlichtesFeld);
-        var erkennt = optionen.Zielerkennung && optionen.BrauchtBausteine();
-        IZielerkennung ziel = erkennt ? fenster : new OhneZielerkennung();
+        IZielerkennung ziel = optionen.ErkenntZiele() ? fenster : new OhneZielerkennung();
         var ausgaenge = new Feldausgaenge(
             methode,
             methode,
@@ -92,7 +91,7 @@ internal static class Zusammenbau
         flaeche.Binde(steuerung);
 
         // Abgeschaltet wird die Fensterliste gar nicht erst gebunden.
-        if (erkennt && !fenster.Binde())
+        if (optionen.ErkenntZiele() && !fenster.Binde())
         {
             melde("Der Compositor bietet keine Fensterliste an: Terminals werden nicht erkannt.");
         }

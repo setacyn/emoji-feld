@@ -15,6 +15,7 @@ internal static class SichereDatei
             : pfad;
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(ziel))!);
         var neben = ziel + ".neu";
+        File.Delete(neben); // ein nur lesbarer Rest ließe sich nicht überschreiben
 
         using (var datei = new FileStream(neben, FileMode.Create, FileAccess.Write))
         {
@@ -29,7 +30,9 @@ internal static class SichereDatei
 
         if (File.Exists(ziel))
         {
-            File.Copy(ziel, pfad + ".vorher", overwrite: true);
+            // Die Vorfassung trägt die Rechte der Datei, womöglich nur lesend: erst weg, dann neu.
+            File.Delete(pfad + ".vorher");
+            File.Copy(ziel, pfad + ".vorher");
         }
 
         File.Move(neben, ziel, overwrite: true);

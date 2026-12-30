@@ -54,6 +54,17 @@ public sealed record Verlauf
             : [.. Favoriten, zeichen],
     };
 
+    /// <summary>
+    /// Ein Favorit folgt seinem Eintrag an derselben Stelle; ohne neuen Schlüssel verfällt er. Ohne Änderung
+    /// dieselbe Instanz.
+    /// </summary>
+    public Verlauf Umgezogen(string von, string? nach) => von == nach || !Favoriten.Contains(von)
+        ? this
+        : this with
+        {
+            Favoriten = Favoriten.Select(f => f == von ? nach : f).OfType<string>().Distinct().ToList(),
+        };
+
     public Verlauf MitTon(string basis, string fassung)
     {
         var toene = new Dictionary<string, string>(Toene, StringComparer.Ordinal) { [basis] = fassung };

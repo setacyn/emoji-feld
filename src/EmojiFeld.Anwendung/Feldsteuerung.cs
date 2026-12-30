@@ -64,10 +64,11 @@ public sealed class Feldsteuerung : IEingabeereignisse
         var baustein = new BausteinEinsetzen(_sitzung, _buehne, schliessen, wege, einstellungen, uhr);
         var quellen = new Bausteinquellen(ausgaenge.Bausteine, ausgaenge.Inhalt, ausgaenge.Ablage, ausgaenge.Editor);
         var suchen = new Suchen(_sitzung, _buehne, einstellungen);
-        var pflege = new Bausteinpflege(_sitzung, _buehne, schliessen, suchen, quellen, einstellungen);
+        var anheften = new Anheften(_sitzung, _buehne, ausgaenge.Verlauf);
+        var pflege = new Bausteinpflege(
+            _sitzung, _buehne, schliessen, new Nachzug(suchen, anheften), quellen, einstellungen);
         var einsetzen = new Einsetzen(
             _sitzung, _buehne, ausgaenge.Textziel, ausgaenge.Verlauf, baustein, aktion => _befehle!.Blaetter.Fuehre(aktion));
-        var anheften = new Anheften(_sitzung, _buehne, ausgaenge.Verlauf);
         var vorschauen = new Vorschaubedienung(_buehne, baustein, pflege, einstellungen);
         var tasten = new Tastenbedienung(_sitzung, _buehne, baustein, pflege, ausgaenge.Belegung, einstellungen);
         var menues = new Menuebedienung(_sitzung, _buehne, baustein, pflege, anheften, tasten);

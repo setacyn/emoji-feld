@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Net.Sockets;
 using System.Text.Json;
 using EmojiFeld.Anwendung;
 using EmojiFeld.Daten;
@@ -179,7 +180,7 @@ public sealed class BausteinRegressionTests : IDisposable
         using var socket = Steuersocket.Oeffne(Path.Combine(laufzeit, "emoji-feld.sock")).Wert!;
         var dienst = Task.Run(() =>
         {
-            Assert.True(socket.Lauscher.Poll(TimeSpan.FromSeconds(20), System.Net.Sockets.SelectMode.SelectRead));
+            Assert.True(socket.Lauscher.Poll(TimeSpan.FromSeconds(20), SelectMode.SelectRead));
             socket.Bediene(_ => antwort);
         });
         var start = new ProcessStartInfo(Testdesktop.Dienstdatei, "umschalten") { RedirectStandardOutput = true, RedirectStandardError = true };
@@ -230,7 +231,11 @@ public sealed class BausteinRegressionTests : IDisposable
     public void Ohne_Ansicht_und_ohne_Kuerzel_braucht_es_weder_Ordner_noch_Fensterliste(
         bool bausteine, string kuerzel, bool braucht)
     {
-        Assert.Equal(braucht, new Optionen { Bausteine = bausteine, Kuerzel = kuerzel }.BrauchtBausteine());
+        var optionen = new Optionen { Bausteine = bausteine, Kuerzel = kuerzel };
+
+        Assert.Equal((braucht, braucht), (optionen.BrauchtBausteine(), optionen.ErkenntZiele()));
+        optionen.Zielerkennung = false;
+        Assert.False(optionen.ErkenntZiele());
     }
 
     [Fact]
@@ -305,6 +310,152 @@ public sealed class BausteinRegressionTests : IDisposable
         Assert.Equal("inhalt", verzeichnis.Lies(baustein).Wert);
         Assert.Equal("datei:s.md#neu", ablage.LegeAn("neu", baustein).Wert);
         Assert.EndsWith("=== neu\n", File.ReadAllText(Pfad("Emoji-Feld/bausteine/s.md")));
+    }
+
+    [Fact]
+    public void Ein_Favorit_folgt_an_seiner_Stelle_oder_verfaellt()
+    {
+        var verlauf = Verlauf.Leer.Hefte("a").Hefte("taste:h").Hefte("b");
+
+        Assert.Equal(["a", "taste:k", "b"], verlauf.Umgezogen("taste:h", "taste:k").Favoriten);
+        Assert.Equal(["a", "b"], verlauf.Umgezogen("taste:h", null).Favoriten);
+        Assert.Equal(["a", "b"], verlauf.Umgezogen("taste:h", "b").Favoriten);
+        Assert.Same(verlauf, verlauf.Umgezogen("fehlt", "x"));
+        Assert.Same(verlauf, verlauf.Umgezogen("a", "a"));
+    }
+
+    // Die angeheftete Texttaste steht in „Start“ vorn: dort öffnet ihr Zahnrad.
+    private (Attrappe Welt, Feldsteuerung Feld) MitAngehefteterTexttaste(string taste, string text)
+    {
+        Schreibe("Emoji-Feld/bausteine.json", $$"""{ "tasten": { "{{taste}}": { "text": "{{text}}" } } }""");
+        var welt = new Attrappe();
+        welt.Speichere(Verlauf.Leer.Hefte("taste:" + taste));
+        (welt.Beschriftung[34], welt.Beschriftung[35], welt.Beschriftung[TasteK]) = ("g", "h", "k");
+        var feld = Offen(welt);
+        Assert.Equal("taste:" + taste, welt.Rasterbild!.Gewaehlt!.Schluessel);
+        return (welt, feld);
+    }
+
+    [Fact]
+    public void Beim_Umlegen_einer_Texttaste_zieht_ihr_Favorit_mit()
+    {
+        var (welt, feld) = MitAngehefteterTexttaste("h", "H!");
+
+        Tippe(feld, Tastencodes.F2);
+        Menuepunkt(feld, welt, Menuewahl.TasteLegen);
+        Tippe(feld, Tastencodes.Enter, TasteK);
+
+        Assert.Equal(["taste:k"], welt.Verlauf.Favoriten);
+    }
+
+    [Fact]
+    public void Mit_der_geloesten_Texttaste_verfaellt_ihr_Favorit()
+    {
+        var (welt, feld) = MitAngehefteterTexttaste("h", "H!");
+
+        Tippe(feld, Tastencodes.F2, Tastencodes.Entf);
+
+        Assert.Empty(welt.Verlauf.Favoriten);
+    }
+
+    // Ein Zeichen aus „Emojis“ auf die belegte Taste legen: nur bei anderem Inhalt verfällt der Favorit.
+    [Theory]
+    [InlineData("alt", 0)]
+    [InlineData("e0", 1)]
+    public void Wird_eine_Texttaste_neu_belegt_erbt_der_neue_Inhalt_keinen_fremden_Favoriten(string text, int bleiben)
+    {
+        var (welt, feld) = MitAngehefteterTexttaste("g", text);
+        feld.Taste(1, Tastencodes.StrgLinks, gedrueckt: true);
+        Tippe(feld, Tastencodes.Tab); // „Emojis“
+        feld.Taste(2, Tastencodes.StrgLinks, gedrueckt: false);
+        Assert.Equal("e0", welt.Rasterbild!.Gewaehlt!.Schluessel);
+
+        Tippe(feld, Tastencodes.F2);
+        Menuepunkt(feld, welt, Menuewahl.TasteLegen);
+        Tippe(feld, Tastencodes.Enter, 34, Tastencodes.Enter); // Taste g, gegebenenfalls Rückfrage bestätigen
+
+        Assert.Equal("e0", Gespeichert().GetProperty("tasten").GetProperty("g").GetProperty("text").GetString());
+        Assert.Equal(bleiben, welt.Verlauf.Favoriten.Count);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Eine_Verknuepfung_ohne_Ziel_ist_nicht_lesbar_die_Tasten_bleiben_und_nichts_wird_geschrieben(bool imKreis)
+    {
+        const string Inhalt = """{ "tasten": { "g": { "text": "G" } } }""";
+        Schreibe("ablage/b.json", Inhalt);
+        Directory.CreateDirectory(Pfad("Emoji-Feld"));
+        File.CreateSymbolicLink(Json, Pfad("ablage/b.json"));
+        var (verzeichnis, ablage) = Beide();
+
+        File.Delete(Pfad("ablage/b.json"));
+
+        if (imKreis)
+        {
+            File.CreateSymbolicLink(Pfad("ablage/b.json"), Json);
+        }
+
+        var bestand = verzeichnis.Lies();
+        verzeichnis.Lies();
+        Assert.Contains("nicht lesbar", bestand.Hinweis);
+        Assert.NotNull(bestand.Tasten.Finde(Taste("g"), Kuerzelmodus.Alle));
+        Assert.Single(_warnungen, w => w.Contains("Verknüpfung", StringComparison.Ordinal));
+        Assert.Contains("nicht lesbar", ablage.Belege(Taste("k"), new Tasteninhalt(null, "K")).Fehler);
+        Assert.Equal(imKreis, new FileInfo(Pfad("ablage/b.json")).LinkTarget is not null);
+        Assert.NotNull(new FileInfo(Json).LinkTarget);
+
+        File.Delete(Pfad("ablage/b.json"));
+        Schreibe("ablage/b.json", Inhalt);
+        Assert.Null(verzeichnis.Lies().Hinweis);
+    }
+
+    [Fact]
+    public void Auch_eine_nur_lesbare_Datei_laesst_sich_mehrmals_speichern()
+    {
+        const UnixFileMode NurLesen = UnixFileMode.UserRead;
+        Schreibe("Emoji-Feld/bausteine.json", """{ "tasten": {} }""");
+        Schreibe("Emoji-Feld/bausteine.json.neu", "Rest eines Abbruchs");
+        File.SetUnixFileMode(Pfad("Emoji-Feld/bausteine.json.neu"), NurLesen);
+        File.SetUnixFileMode(Json, NurLesen);
+        var (_, ablage) = Beide();
+
+        Assert.True(ablage.Belege(Taste("k"), new Tasteninhalt(null, "K")).Ok);
+        Assert.True(ablage.Belege(Taste("j"), new Tasteninhalt(null, "J")).Ok);
+
+        Assert.Equal((NurLesen, NurLesen), (File.GetUnixFileMode(Json), File.GetUnixFileMode(Json + ".vorher")));
+        Assert.Contains("\"j\"", File.ReadAllText(Json));
+    }
+
+    // Die echte Schleife; die Gegenstelle des Compositors schweigt.
+    [Fact]
+    public async Task Scheitert_ein_Befehl_in_der_Dienstschleife_kommt_eine_Antwort_und_sie_laeuft_weiter()
+    {
+        using var lauscher = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+        lauscher.Bind(new UnixDomainSocketEndPoint(Pfad("w")));
+        lauscher.Listen(1);
+        using var verbindung = Verbindung.Zu(Pfad("w"));
+        using var compositor = lauscher.Accept();
+        var welt = new Attrappe();
+        var einstellungen = new Feldeinstellungen(
+            Beispiele.Klein, 5, 3, TimeSpan.FromMilliseconds(400), TimeSpan.FromMilliseconds(40), Tastencodes.Punkt,
+            Tippmodus.Suchen);
+        var feld = new Feldsteuerung(welt.Ausgaenge(), einstellungen, new Feldmass(40, Beispiele.Klein), new Uhr());
+        Assert.True(feld.Starte().Ok);
+        feld.TextfeldAktiviert();
+        using var steuerung = Steuersocket.Oeffne(Pfad("s")).Wert!;
+        var schleife = new Dienstschleife(verbindung, new Feldflaeche(verbindung), feld, steuerung);
+        var fertig = false;
+        var wachhund = new Wachhund(TimeSpan.FromMilliseconds(500), () => Volatile.Read(ref fertig), () => { });
+        welt.Lesefehler = new FormatException();
+        var lauf = Task.Run(() => schleife.Laufe(wachhund, new Absturzschutz(_warnungen.Add, feld.Abbrechen, () => { })));
+
+        Assert.Equal(Absturzschutz.Fehlerantwort, Steuersocket.Sende(Pfad("s"), "umschalten").Wert);
+        welt.Lesefehler = null;
+        Assert.Equal("geoeffnet", Steuersocket.Sende(Pfad("s"), "umschalten").Wert);
+        Assert.Equal("ende", Steuersocket.Sende(Pfad("s"), "ende").Wert);
+        await lauf.WaitAsync(TimeSpan.FromSeconds(10));
+        Volatile.Write(ref fertig, true); // der Wächter-Faden darf enden
     }
 
     [Fact]

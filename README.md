@@ -187,7 +187,7 @@ es offen.
 Was das Zahnrad ändert, steht in `bausteine.json` (atomar geschrieben, die Vorgängerfassung bleibt als
 `.vorher`; unbekannte Felder bleiben, Kommentare nicht – eine kommentierte Fassung wird zusätzlich als
 `.kommentiert-<Zeit>` aufgehoben). Ein Link bleibt ein Link, enger gesetzte Dateirechte bleiben. Änderungen an den Dateien gelten ab dem nächsten
-Öffnen. Ist `bausteine.json` beschädigt oder stammt von
+Öffnen. Ist `bausteine.json` beschädigt, nicht lesbar (auch eine Verknüpfung ohne Ziel) oder stammt von
 einer neueren Version, bleibt sie, wie sie ist (beschädigte zusätzlich als `.kaputt-<Zeit>`); es gilt der
 letzte gute Stand, sonst die Pfeile. Fehlt die Datei oder die Angabe `tasten`, gelten die Pfeile; wer sie
 nicht will, schreibt `"tasten": {}` oder setzt `"kuerzel": "ohnePfeile"`.

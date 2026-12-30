@@ -108,6 +108,14 @@ internal sealed class BausteinDatei
             // Bei einem Link zählt sein Ziel, sonst fiele eine Änderung dort nicht auf.
             var stand = Dateistand.Von(_pfad);
 
+            // Nur wirklich Fehlendes ergibt die Pfeile: ein Link ins Leere behält den letzten guten Stand.
+            if (Dateistand.IstToterLink(_pfad))
+            {
+                Melde("bausteine.json ist nicht lesbar: die Verknüpfung führt zu keiner Datei.");
+                _stand = null;
+                return _gut;
+            }
+
             if (stand.Laenge < 0)
             {
                 (_stand, Hinweis) = (null, null);
@@ -128,6 +136,16 @@ internal sealed class BausteinDatei
         }
 
         return _gut;
+    }
+
+    // Ins Protokoll nur, wenn es neu ist; gelesen wird bei jedem Öffnen.
+    private void Melde(string hinweis)
+    {
+        if (Hinweis != hinweis)
+        {
+            Hinweis = hinweis;
+            _warne($"{_pfad}: die Verknüpfung führt zu keiner Datei.");
+        }
     }
 
     private void Uebernimm(byte[] inhalt)

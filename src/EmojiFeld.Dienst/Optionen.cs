@@ -175,6 +175,9 @@ internal sealed class Optionen
     /// <summary>Ohne Ansicht und ohne Kürzel braucht es weder Datenordner noch Fensterliste.</summary>
     public bool BrauchtBausteine() => Bausteine || KuerzelWert() != Kuerzelmodus.Aus;
 
+    /// <summary>Ob die Fensterliste (sie enthält Titel) angefragt wird.</summary>
+    public bool ErkenntZiele() => Zielerkennung && BrauchtBausteine();
+
     public Kuerzelmodus KuerzelWert() => Enum.TryParse<Kuerzelmodus>(Kuerzel, ignoreCase: true, out var wert)
         && Enum.IsDefined(wert) ? wert : Kuerzelmodus.Alle;
 

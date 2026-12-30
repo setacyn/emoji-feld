@@ -19,12 +19,6 @@ internal sealed class Menuebedienung(
             return;
         }
 
-        // Was das Menü zeigt und speichert, ist der Stand des Bestands, nicht der einer früher gebauten Liste.
-        if (eintrag is Baustein alt)
-        {
-            eintrag = sitzung.Bestand.Finde(alt.Schluessel) ?? alt;
-        }
-
         var menue = Menue.Fuer(
             eintrag, pflege.TastenVon(eintrag).Count > 0, sitzung.Verlauf.Favoriten.Contains(eintrag.Schluessel));
         var index = menue.Punkte.ToList().FindIndex(p => p.Wahl == vorwahl);

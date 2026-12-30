@@ -175,7 +175,10 @@ internal sealed class Attrappe : ITextziel, ITastenziel, ITastengriff, ITastenbe
         return true;
     }
 
-    Bausteinbestand IBausteinverzeichnis.Lies() => Bestand;
+    /// <summary>Womit das Lesen des Bestands unerwartet scheitert, sofern gesetzt.</summary>
+    public Exception? Lesefehler { get; set; }
+
+    Bausteinbestand IBausteinverzeichnis.Lies() => Lesefehler is null ? Bestand : throw Lesefehler;
 
     public Ergebnis<string> Lies(Baustein baustein) =>
         Texte.GetValueOrDefault(baustein.Schluessel) ?? Ergebnis<string>.Schlecht("nicht lesbar");

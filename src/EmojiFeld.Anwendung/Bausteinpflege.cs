@@ -7,6 +7,9 @@ namespace EmojiFeld.Anwendung;
 internal sealed record Bausteinquellen(
     IBausteinverzeichnis Verzeichnis, IBausteininhalt Inhalt, IBausteinablage Ablage, IEditor Editor);
 
+/// <summary>Was nach einer Änderung mitgehen muss: die Treffer der Suche und die Favoriten.</summary>
+internal sealed record Nachzug(Suchen Suchen, Anheften Anheften);
+
 /// <summary>
 /// Speichern und Öffnen. Nach jeder Änderung wird der Bestand neu gelesen und die Ansicht nachgezogen.
 /// </summary>
@@ -14,7 +17,7 @@ internal sealed class Bausteinpflege(
     Feldsitzung sitzung,
     Feldbuehne buehne,
     Schliessen schliessen,
-    Suchen suchen,
+    Nachzug nachzug,
     Bausteinquellen quellen,
     Feldeinstellungen einstellungen)
 {
@@ -39,15 +42,36 @@ internal sealed class Bausteinpflege(
 
     public void Belege(Kuerzel kuerzel, IEintrag eintrag)
     {
-        // Eine Texttaste ist selbst die Belegung: sie zieht samt Angaben um. Ein Baustein oder Zeichen
-        // bekommt die Taste dazu.
-        var ergebnis = eintrag is Baustein { Herkunft: Herkunft.Text } && TastenVon(eintrag) is [var alt, ..]
-            ? quellen.Ablage.Verlege(alt, kuerzel)
-            : quellen.Ablage.Belege(kuerzel, eintrag is Baustein baustein
-                ? new Tasteninhalt(baustein.Schluessel, null)
-                : new Tasteninhalt(null, Zeichen(eintrag)));
+        // Eine Texttaste ist selbst die Belegung: sie zieht samt Angaben und Favorit um. Ein Baustein oder
+        // Zeichen bekommt die Taste dazu.
+        var meldung = $"Strg+{kuerzel} gehört jetzt „{Benennung(eintrag)}“.";
 
-        Uebernimm(ergebnis, $"Strg+{kuerzel} gehört jetzt „{Benennung(eintrag)}“.");
+        if (eintrag is Baustein { Herkunft: Herkunft.Text } && TastenVon(eintrag) is [var alt, ..])
+        {
+            var verlegt = quellen.Ablage.Verlege(alt, kuerzel);
+
+            if (verlegt.Ok && alt != kuerzel)
+            {
+                Vergiss(kuerzel); // was dort lag, gibt es nicht mehr
+                nachzug.Anheften.Ziehe(Textschluessel(alt), Textschluessel(kuerzel));
+            }
+
+            Uebernimm(verlegt, meldung);
+            return;
+        }
+
+        var inhalt = eintrag is Baustein baustein
+            ? new Tasteninhalt(baustein.Schluessel, null)
+            : new Tasteninhalt(null, Zeichen(eintrag));
+        var bleibt = inhalt.Text is not null && Text(kuerzel) == inhalt.Text;
+        var belegt = quellen.Ablage.Belege(kuerzel, inhalt);
+
+        if (belegt.Ok && !bleibt)
+        {
+            Vergiss(kuerzel);
+        }
+
+        Uebernimm(belegt, meldung);
     }
 
     public void Loese(IReadOnlyList<Kuerzel> tasten)
@@ -55,7 +79,17 @@ internal sealed class Bausteinpflege(
         if (tasten.Count > 0)
         {
             var namen = string.Join(", ", tasten.Select(t => "Strg+" + t));
-            Uebernimm(quellen.Ablage.Loese(tasten), $"{namen} ist wieder frei.");
+            var geloest = quellen.Ablage.Loese(tasten);
+
+            if (geloest.Ok)
+            {
+                foreach (var kuerzel in tasten)
+                {
+                    Vergiss(kuerzel);
+                }
+            }
+
+            Uebernimm(geloest, $"{namen} ist wieder frei.");
         }
     }
 
@@ -114,11 +148,23 @@ internal sealed class Bausteinpflege(
         if (einstellungen.Bausteine)
         {
             buehne.BaueNeu();
-            suchen.Erneuere();
+            nachzug.Suchen.Erneuere();
         }
 
         return true;
     }
+
+    // Unter diesem Schlüssel führt das Verzeichnis den Text, der direkt an einer Taste steht.
+    private static string Textschluessel(Kuerzel kuerzel) => "taste:" + kuerzel;
+
+    // Der Favorit einer Texttaste verfällt mit ihr: der nächste Text dort erbt ihn nicht.
+    private void Vergiss(Kuerzel kuerzel) => nachzug.Anheften.Ziehe(Textschluessel(kuerzel), null);
+
+    // Der Text, der jetzt direkt an der Taste steht; null, wenn dort keiner steht.
+    private string? Text(Kuerzel kuerzel) =>
+        sitzung.Bestand.Finde(Textschluessel(kuerzel)) is { } text && quellen.Inhalt.Lies(text) is { Ok: true } gelesen
+            ? gelesen.Wert
+            : null;
 
     // Texttasten tragen keinen eigenen Namen: dann steht der Text selbst da.
     private static string Benennung(IEintrag eintrag) =>

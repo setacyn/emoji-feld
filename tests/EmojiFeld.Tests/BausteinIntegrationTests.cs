@@ -561,8 +561,25 @@ public sealed class BausteinIntegrationTests(ITestOutputHelper ausgabe)
 
         desktop.Tippe(Tastencodes.Enter, Tastencodes.Esc);
 
-        Assert.NotEmpty(ziel.Programm.ProcessName);
+        Erwarte(desktop, ziel, "😀"); // das Feld arbeitet auch ohne Datenordner
         Assert.False(Directory.Exists(desktop.Datenordner));
+    }
+
+    // Belegt an KWins eigenem Protokoll, was der Dienst bindet; der erste Fall ist die Gegenprobe.
+    [DesktopTheory]
+    [InlineData("\"zielerkennung\": true", true)]
+    [InlineData("\"zielerkennung\": false", false)]
+    [InlineData("\"bausteine\": false, \"kuerzel\": \"aus\"", false)]
+    public void Die_Fensterliste_wird_nur_angefragt_wenn_etwas_sie_braucht(string konfiguration, bool angefragt)
+    {
+        using var desktop = new Testdesktop(konfiguration: konfiguration, waylandProtokoll: true);
+        desktop.Warte(() => desktop.Protokoll.Contains("Dienst bereit", StringComparison.Ordinal), "Dienst nicht bereit");
+
+        var bindungen = desktop.Protokoll.Split('\n').Where(z => z.Contains(".bind(", StringComparison.Ordinal)).ToList();
+
+        Assert.Contains(bindungen, z => z.Contains("\"zwp_input_method_v1\"", StringComparison.Ordinal));
+        Assert.Equal(angefragt,
+            bindungen.Exists(z => z.Contains("\"org_kde_plasma_window_management\"", StringComparison.Ordinal)));
     }
 
     [DesktopFact]
