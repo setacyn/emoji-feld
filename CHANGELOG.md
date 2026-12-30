@@ -2,6 +2,16 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach SemVer.
 
+## [0.4.4] – 2026-12-30
+
+### Hinzugefügt
+- Einstellung `haeufigZeilen` (Vorgabe `1`): so viele Zeilen zeigt „Häufig“ höchstens; `0` hebt die Grenze auf.
+
+### Geändert
+- Ab Werk zeigt „Häufig“ nur noch eine Zeile, gefüllt nach der aktuellen Breite des Feldes, auch nach dem Ändern
+  der Größe. Die Pfeiltasten sind so schneller bei „Zuletzt“. `"haeufigZeilen": 0` stellt das bisherige Verhalten
+  her. `haeufigAnzahl` bleibt die Obergrenze; „Favoriten“, „Zuletzt“ und der Verlauf ändern sich nicht.
+
 ## [0.4.3] – 2026-12-30
 
 ### Hinzugefügt

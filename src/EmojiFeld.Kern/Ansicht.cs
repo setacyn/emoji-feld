@@ -13,7 +13,15 @@ public enum Ansichtsart
 }
 
 /// <summary>Überschrift samt Einträgen; Kaomoji brauchen weniger Spalten als Emojis.</summary>
-public sealed record Abschnitt(string Titel, string Sinnbild, IReadOnlyList<IEintrag> Eintraege, int Spalten);
+public sealed record Abschnitt(string Titel, string Sinnbild, IReadOnlyList<IEintrag> Eintraege, int Spalten)
+{
+    /// <summary>So viele Zeilen zeigt der Abschnitt höchstens, in jeder Breite; 0: alle Einträge.</summary>
+    public int Hoechstzeilen { get; init; }
+
+    internal Abschnitt Gekuerzt() => Hoechstzeilen > 0 && Eintraege.Count > Hoechstzeilen * Spalten
+        ? this with { Eintraege = Eintraege.Take(Hoechstzeilen * Spalten).ToList() }
+        : this;
+}
 
 /// <summary>Eine Zeile des Rasters: Überschrift oder bis zu <see cref="Abschnitt.Spalten"/> Einträge ab Start.</summary>
 public readonly record struct Zeile(bool Kopf, int Abschnitt, int Start, int Anzahl)
@@ -27,14 +35,18 @@ public sealed class Ansicht
 {
     private readonly List<Zeile> _zeilen = [];
 
+    // Ungekürzt: ein breiteres Raster zeigt wieder mehr, ohne dass neu sortiert wird.
+    private readonly IReadOnlyList<Abschnitt> _ganz;
+
     public Ansicht(Ansichtsart art, IReadOnlyList<Abschnitt> abschnitte)
     {
         Art = art;
-        Abschnitte = abschnitte;
+        _ganz = abschnitte;
+        Abschnitte = abschnitte.Select(a => a.Gekuerzt()).ToList();
 
-        for (var i = 0; i < abschnitte.Count; i++)
+        for (var i = 0; i < Abschnitte.Count; i++)
         {
-            var abschnitt = abschnitte[i];
+            var abschnitt = Abschnitte[i];
             _zeilen.Add(new Zeile(true, i, Anzahl, 0));
 
             for (var ab = 0; ab < abschnitt.Eintraege.Count; ab += abschnitt.Spalten)
@@ -48,6 +60,7 @@ public sealed class Ansicht
 
     public Ansichtsart Art { get; }
 
+    /// <summary>Die Abschnitte, wie sie zu sehen sind: mit Höchstzeilen gekürzt.</summary>
     public IReadOnlyList<Abschnitt> Abschnitte { get; }
 
     public IReadOnlyList<Zeile> Zeilen => _zeilen;
@@ -56,11 +69,27 @@ public sealed class Ansicht
 
     /// <summary>
     /// Dieselben Einträge in derselben Reihenfolge, neu umbrochen: Abschnitte in voller Rasterbreite bekommen die
-    /// neue Spaltenzahl, Kaomoji und Bausteine behalten ihre eigene.
+    /// neue Spaltenzahl, Kaomoji und Bausteine behalten ihre eigene. Abschnitte mit Höchstzeilen zeigen je nach
+    /// Breite mehr oder weniger davon.
     /// </summary>
     public Ansicht MitSpalten(int bisher, int neu) => bisher == neu
         ? this
-        : new(Art, Abschnitte.Select(a => a.Spalten == bisher ? a with { Spalten = neu } : a).ToList());
+        : new(Art, _ganz.Select(a => a.Spalten == bisher ? a with { Spalten = neu } : a).ToList());
+
+    /// <summary>
+    /// Der Platz, der hier dem Eintrag <paramref name="index"/> der anders umbrochenen Ansicht entspricht: derselbe
+    /// im selben Abschnitt, ist er weggekürzt, der letzte dort gezeigte.
+    /// </summary>
+    internal int Entsprechung(Ansicht vorher, int index)
+    {
+        if (vorher.Anzahl == 0)
+        {
+            return 0;
+        }
+
+        var abschnitt = vorher.AbschnittVon(index);
+        return Anfang(abschnitt) + Math.Min(index - vorher.Anfang(abschnitt), Abschnitte[abschnitt].Eintraege.Count - 1);
+    }
 
     public IEintrag? Eintrag(int index) =>
         index >= 0 && index < Anzahl
@@ -93,11 +122,12 @@ public static class Ansichtenbau
         int haeufigAnzahl,
         int zuletztAnzahl,
         Abschnitt? angeheftet = null,
-        Ansicht? weitere = null)
+        Ansicht? weitere = null,
+        int haeufigZeilen = 0)
     {
         List<Ansicht> ansichten =
         [
-            Senke(katalog, verlauf, raster, haeufigAnzahl, zuletztAnzahl, angeheftet),
+            Senke(katalog, verlauf, raster, haeufigAnzahl, haeufigZeilen, zuletztAnzahl, angeheftet),
             Gruppen(Ansichtsart.Emojis, katalog.Emojis, raster.Spalten),
             Gruppen(Ansichtsart.Symbole, katalog.Symbole, raster.Spalten),
             Gruppen(Ansichtsart.Kaomoji, katalog.Kaomoji, KaomojiSpalten),
@@ -117,7 +147,13 @@ public static class Ansichtenbau
     // „Häufig“ heißt mindestens zweimal, sonst stünde anfangs alles doppelt unter „Zuletzt“. Favoriten fehlen
     // dort aus demselben Grund; „Zuletzt“ zeigt alles.
     private static Ansicht Senke(
-        Katalog katalog, Verlauf verlauf, Rastermass raster, int haeufigAnzahl, int zuletztAnzahl, Abschnitt? angeheftet)
+        Katalog katalog,
+        Verlauf verlauf,
+        Rastermass raster,
+        int haeufigAnzahl,
+        int haeufigZeilen,
+        int zuletztAnzahl,
+        Abschnitt? angeheftet)
     {
         List<Emoji> Bekannte(IEnumerable<string> zeichen) => zeichen.Select(katalog.Finde).OfType<Emoji>().ToList();
 
@@ -125,7 +161,10 @@ public static class Ansichtenbau
         [
             new("Favoriten", "⭐", Bekannte(verlauf.Favoriten), raster.Spalten),
             new("Häufig", "🔥", Bekannte(verlauf.Haeufige.Where(z => verlauf.Zaehler[z] > 1).Except(verlauf.Favoriten))
-                .Take(haeufigAnzahl).ToList(), raster.Spalten),
+                .Take(haeufigAnzahl).ToList(), raster.Spalten)
+            {
+                Hoechstzeilen = haeufigZeilen,
+            },
             new("Zuletzt", "🕘", Bekannte(verlauf.Zuletzt).Take(zuletztAnzahl).ToList(), raster.Spalten),
         ];
 

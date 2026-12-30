@@ -18,7 +18,7 @@ ist, wird nichts umsortiert: Einträge und Auswahl bleiben, wo sie sind; die neu
 
 ## Ansichten
 
-- **Start:** Favoriten (angeheftet), Häufig (ab zweimal benutzt), Zuletzt.
+- **Start:** Favoriten (angeheftet), Häufig (ab zweimal benutzt, ab Werk eine Zeile), Zuletzt.
 - **Emojis:** alle, nach Gruppen.
 - **Symbole:** Satzzeichen, Währung, Mathematik, Pfeile, Zeichen, Technik, Griechisch.
 - **Kaomoji:** Textgesichter.
@@ -295,7 +295,8 @@ Ohne Befehl läuft der Dienst (nur, wenn KWin ihn mit `WAYLAND_SOCKET` startet).
   "leertasteVerschlucken": false,            // true: Leertaste schließt nur
   "reihenfolge": "beimOeffnen",              // oder "sofort": Start-Ansicht ordnet sich laufend neu
   "zuletztAnzahl": 500,                      // Anzeige; gespeichert bleibt alles
-  "haeufigAnzahl": 20,
+  "haeufigAnzahl": 20,                       // Einträge in „Häufig“ höchstens
+  "haeufigZeilen": 1,                        // Zeilen von „Häufig“ in der aktuellen Breite; 0: unbegrenzt
   "trefferAnzahl": 100,
   "radZeilen": 2,                            // Zeilen je Raste des Mausrads
   "wiederholVerzoegerungMs": 400,
