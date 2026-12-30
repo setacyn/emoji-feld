@@ -33,7 +33,6 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
   jetzt an den Textcursor zurück.
 - Nach dem Aus- und Wiedereinschalten eines Bildschirms ließ sich das Feld dort bis zum Neustart des Dienstes
   nicht verschieben.
-- `emoji-feld einsetzen` mit `{cursor}` bei geschlossenem Feld schaltete die Feststelltaste im Programm aus.
 - Sehr viele Zusatzzeichen an einem Zeichen hielten das Einsetzen so lange auf, dass der Dienst beendet wurde und
   nur ein Teil des Textes ankam.
 - „Taste lösen“ aus der Suche und danach eine Pfeiltaste schloss das Feld mit einer Fehlermeldung.

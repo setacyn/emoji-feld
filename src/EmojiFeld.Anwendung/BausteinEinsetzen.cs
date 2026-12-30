@@ -148,8 +148,7 @@ internal sealed class BausteinEinsetzen(
         _ => einstellungen.NachLangemSchliessen && Einfuegen.IstLang(text),
     };
 
-    // {cursor}: Pfeil-links an das Programm, die gehaltenen Zusatztasten (Strg) dafür kurz gelöst. Ohne Tastengriff
-    // ist ihr Stand unbekannt: ihn zu schreiben, schaltete Sperrtasten um.
+    // {cursor}: Pfeil-links an das Programm, die gehaltenen Zusatztasten (Strg) dafür kurz gelöst.
     private void Zurueck(int schritte)
     {
         if (schritte == 0)
@@ -158,11 +157,7 @@ internal sealed class BausteinEinsetzen(
         }
 
         var stand = sitzung.Modifikatoren;
-
-        if (sitzung.Griff)
-        {
-            wege.Tastenziel.Modifikatoren(new Modifikatoren(0, 0, stand.Gesperrt, stand.Gruppe));
-        }
+        wege.Tastenziel.Modifikatoren(new Modifikatoren(0, 0, stand.Gesperrt, stand.Gruppe));
 
         for (var i = 0; i < schritte; i++)
         {
@@ -170,9 +165,6 @@ internal sealed class BausteinEinsetzen(
             wege.Tastenziel.Taste(sitzung.Tastenzeit, Tastencodes.Links, gedrueckt: false);
         }
 
-        if (sitzung.Griff)
-        {
-            wege.Tastenziel.Modifikatoren(stand);
-        }
+        wege.Tastenziel.Modifikatoren(stand);
     }
 }

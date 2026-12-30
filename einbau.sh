@@ -58,34 +58,39 @@ waehle() {
   sleep 1
 }
 
-# PID des Dienstes, der gerade antwortet; nichts, wenn keiner antwortet.
+# PID des Dienstes, der gerade antwortet; nichts, wenn keiner antwortet. Mit Zeitgrenze: hängt der Dienst und ist
+# seine Warteschlange voll, käme der Aufruf sonst nie zurück.
 dienst_pid() {
-  "$ZIEL/emoji-feld" stand 2>/dev/null |
+  timeout -k 1 4 "$ZIEL/emoji-feld" stand 2>/dev/null |
     python3 -I -c 'import json,sys; print(json.load(sys.stdin)["pid"])' 2>/dev/null || true
 }
 
-# Wartet bis zu 5 s auf einen Dienst, der nicht der bisherige ($1) ist und aus der neuen Datei läuft.
+# Wartet auf einen Dienst, der nicht der bisherige ($1) ist und aus der neuen Datei läuft: zehn Nachfragen im
+# Abstand von 0,5 s. Antwortet „stand“ nicht, endet das Warten nach rund 10 s.
 warte_auf_neuen() {
-  local bisher="$1" pid
+  local bisher="$1" pid bis=$((SECONDS + 8))
   for _ in 1 2 3 4 5 6 7 8 9 10; do
     pid="$(dienst_pid)"
     if [ -n "$pid" ] && [ "$pid" != "$bisher" ] && [ "/proc/$pid/exe" -ef "$ZIEL/emoji-feld" ]; then
       return 0
     fi
+    ((SECONDS < bis)) || break
     sleep 0.5
   done
   return 1
 }
 
 # Lässt KWin den Dienst neu starten. Unter Last übernimmt KWin eine neue Wahl manchmal nicht: dann noch einmal.
+# Nach 25 s beginnt kein Anlauf mehr, damit das Skript auch bei hängenden Gegenstellen unter 100 s bleibt.
 starte_neuen_dienst() {
-  local bisher="$1"
+  local bisher="$1" bis=$((SECONDS + 25))
   for _ in 1 2 3; do
     waehle "" # erst abwählen: KWin startet den Dienst nur, wenn sich die Wahl ändert
     waehle "$DIENST"
     if warte_auf_neuen "$bisher"; then
       return 0
     fi
+    ((SECONDS < bis)) || break
   done
   return 1
 }
@@ -182,6 +187,8 @@ einbauen() {
   done
 
   bisher="$(dienst_pid)"
+  # Ab hier ändert sich etwas: auch ein unerwarteter Abbruch nennt den Rückweg.
+  trap '[ $? -eq 0 ] || echo "Abbruch: Einbau unvollständig. Rückweg: $0 zurueck" >&2' EXIT
   merke_vorzustand
   lege_dateien_ab "$quelle"
   uebernimm_win_punkt
@@ -193,6 +200,7 @@ einbauen() {
   if [ -n "$(dienst_pid)" ]; then
     stand="Es läuft noch die alte Fassung"
   fi
+  trap - EXIT # der Rückweg steht in der folgenden Meldung
   abbruch "$stand. Nächster Schritt: noch einmal einbauen oder ab- und anmelden. Rückweg: $0 zurueck"
 }
 
@@ -211,7 +219,7 @@ zurueck() {
     belegung="${gemerkt[3]:-}"
   fi
 
-  "$ZIEL/emoji-feld" ende >/dev/null 2>&1 || true
+  timeout -k 1 4 "$ZIEL/emoji-feld" ende >/dev/null 2>&1 || true
   if [ "$waehlen" = 1 ]; then
     waehle "$methode"
   fi
