@@ -16,6 +16,12 @@ public sealed class Eingabemethode(Verbindung verbindung)
     private uint _tastatur;
     private uint _serial;
 
+    /// <summary>
+    /// Das Textfeld meldet weder Hinweise noch Zweck. So melden sich Terminals, auch eingebettete; die
+    /// Editorfelder von Qt melden Hinweise.
+    /// </summary>
+    public bool SchlichtesFeld { get; private set; }
+
     public static bool IstPasswort(uint hinweise, uint zweck) =>
         zweck == ZweckPasswort || (hinweise & HinweisVerdeckt) != 0;
 
@@ -27,13 +33,18 @@ public sealed class Eingabemethode(Verbindung verbindung)
 
     public string Zeichen(int code) => _belegung.Zeichen(code);
 
+    public string Grundzeichen(int code) => _belegung.Grundzeichen(code);
+
     public void Dispose() => _belegung.Dispose();
 
     public void Einsetzen(string text)
     {
         if (_kontext != 0)
         {
-            verbindung.Sende(_kontext, 1, new Schreiber().U(_serial).S(text));
+            foreach (var stueck in Stueckelung.Teile(text))
+            {
+                verbindung.Sende(_kontext, 1, new Schreiber().U(_serial).S(stueck));
+            }
         }
     }
 
@@ -72,6 +83,7 @@ public sealed class Eingabemethode(Verbindung verbindung)
             Verlasse();
             _kontext = kontext;
             _serial = 0;
+            SchlichtesFeld = false;
             verbindung.Lausche(kontext, AufKontext);
             _an!.TextfeldAktiviert();
         }
@@ -115,7 +127,9 @@ public sealed class Eingabemethode(Verbindung verbindung)
         {
             case 2:
                 var hinweise = leser.U();
-                _an!.Inhaltstyp(IstPasswort(hinweise, leser.U()));
+                var zweck = leser.U();
+                SchlichtesFeld = hinweise == 0 && zweck == 0;
+                _an!.Inhaltstyp(IstPasswort(hinweise, zweck));
                 break;
             case 4:
                 _serial = leser.U();

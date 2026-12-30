@@ -1,0 +1,380 @@
+using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using EmojiFeld.Anwendung;
+using EmojiFeld.Kern;
+using EmojiFeld.Kern.Bausteine;
+
+namespace EmojiFeld.Daten;
+
+/// <summary>
+/// Der einzige Schreiber im Datenordner. „bausteine.json“ wird als Baum geändert (unbekannte Felder bleiben,
+/// Kommentare nicht: eine kommentierte Fassung wird als „.kommentiert-&lt;Zeit&gt;“ aufgehoben). Eine Datei, die
+/// der Leser des Feldes ablehnt, oder eine neuere bleibt, wie sie ist. Jede Änderung geschieht atomar, die
+/// Vorgängerfassung bleibt als „.vorher“.
+/// </summary>
+public sealed class Bausteinablage(Bausteinverzeichnis verzeichnis, Action<string> warne) : IBausteinablage
+{
+    private const string EigeneSammlung = "Eigene";
+    private const string TextSchluessel = "taste:"; // so heißen Texttasten unter „angaben“
+    private static readonly UTF8Encoding Streng = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+
+    public string Ordner => verzeichnis.Ordner;
+
+    private string Json => Path.Combine(Ordner, "bausteine.json");
+
+    private string Wurzel => Path.Combine(Ordner, "bausteine");
+
+    public Ergebnis<string> Belege(Kuerzel kuerzel, Tasteninhalt inhalt) => Aendere(wurzel =>
+    {
+        var tasten = Tasten(wurzel);
+        Entferne(wurzel, kuerzel);
+        tasten[kuerzel.ToString()] = inhalt.Baustein is { } baustein
+            ? new JsonObject { ["baustein"] = baustein }
+            : new JsonObject { ["text"] = inhalt.Text };
+    });
+
+    public Ergebnis<string> Loese(IReadOnlyList<Kuerzel> tasten) => Aendere(wurzel =>
+    {
+        Tasten(wurzel); // ohne Angabe „tasten“ erst die Pfeile hinschreiben
+
+        foreach (var kuerzel in tasten)
+        {
+            Entferne(wurzel, kuerzel);
+        }
+    });
+
+    public Ergebnis<string> Verlege(Kuerzel von, Kuerzel nach) => Aendere(wurzel =>
+    {
+        var tasten = Tasten(wurzel);
+
+        if (von == nach || Fuer(tasten, von).LastOrDefault() is not { } name || tasten[name] is not { } eintrag)
+        {
+            return;
+        }
+
+        var angaben = Wert(wurzel, "angaben") is JsonObject alle && Fuer(alle, von).LastOrDefault() is { } alt
+            ? alle[alt]?.DeepClone()
+            : null;
+        var kopie = eintrag.DeepClone();
+        Entferne(wurzel, von);
+        Entferne(wurzel, nach);
+        tasten[nach.ToString()] = kopie;
+
+        if (angaben is not null)
+        {
+            Objekt(wurzel, "angaben")[TextSchluessel + nach] = angaben;
+        }
+    });
+
+    public Ergebnis<string> Stelle(string schluessel, Angaben angaben) => Aendere(wurzel =>
+    {
+        var alle = Objekt(wurzel, "angaben");
+
+        if (alle[schluessel] is not JsonObject eintrag)
+        {
+            alle[schluessel] = eintrag = [];
+        }
+
+        Setze(eintrag, "einfuegen", Schreibweise(angaben.Einfuegen));
+        Setze(eintrag, "sofort", angaben.Sofort);
+        Setze(eintrag, "danach", Schreibweise(angaben.Danach));
+
+        if (angaben.Platzhalter is { } platzhalter)
+        {
+            Setze(eintrag, "platzhalter", platzhalter);
+        }
+    });
+
+    public Ergebnis<string> LegeAn(string name, Baustein? nahe)
+    {
+        // Angehängt wird nur an Sammlungen: eine Datei ohne Marke würde sonst zur bloßen Notiz.
+        var ziel = nahe is { Herkunft: Herkunft.Datei } && verzeichnis.Pfad(nahe) is { } datei && IstSammlung(datei)
+            ? datei
+            : EigeneDatei();
+        return ziel is null ? KeineSammlung() : Haenge(ziel, name, string.Empty);
+    }
+
+    public Ergebnis<string> Datei(Baustein baustein)
+    {
+        switch (baustein.Herkunft)
+        {
+            case Herkunft.Vorlage:
+                return Kopiere(baustein);
+            case Herkunft.Text:
+                return File.Exists(Json) ? Ergebnis<string>.Gut(Json) : Aendere(_ => { });
+            default:
+                return verzeichnis.Pfad(baustein) is { } pfad && File.Exists(pfad)
+                    ? Ergebnis<string>.Gut(pfad)
+                    : Ergebnis<string>.Schlecht("Die Datei dieses Bausteins gibt es nicht.");
+        }
+    }
+
+    // Eine Vorlage ändern heißt: eine eigene Fassung anlegen. Ihre Tasten ziehen mit.
+    private Ergebnis<string> Kopiere(Baustein vorlage)
+    {
+        var text = verzeichnis.Lies(vorlage);
+
+        if (!text.Ok)
+        {
+            return text;
+        }
+
+        // Erst prüfen, ob sich die Kopie auch eintragen lässt: sonst bliebe sie verwaist liegen.
+        var pruefung = LiesZumAendern();
+
+        if (!pruefung.Ok)
+        {
+            return Ergebnis<string>.Schlecht(pruefung.Fehler);
+        }
+
+        var tasten = verzeichnis.Lies().Tasten.TastenFuer(vorlage.Schluessel).ToList();
+
+        if (EigeneDatei() is not { } ziel)
+        {
+            return KeineSammlung();
+        }
+
+        var kopie = Haenge(ziel, vorlage.Name, Sammlung.Maskiert(text.Wert));
+
+        if (!kopie.Ok)
+        {
+            return kopie;
+        }
+
+        var geschrieben = Stelle(kopie.Wert, vorlage.Angaben with { Platzhalter = true });
+
+        foreach (var kuerzel in tasten)
+        {
+            geschrieben = geschrieben.Ok ? Belege(kuerzel, new Tasteninhalt(kopie.Wert, null)) : geschrieben;
+        }
+
+        return geschrieben.Ok ? Ergebnis<string>.Gut(ziel) : geschrieben;
+    }
+
+    private string? EigeneDatei() => Enumerable.Range(1, 99)
+        .Select(i => Path.Combine(Wurzel, i == 1 ? EigeneSammlung + ".md" : $"{EigeneSammlung} {i}.md"))
+        .FirstOrDefault(pfad => !File.Exists(pfad) || IstSammlung(pfad));
+
+    private static Ergebnis<string> KeineSammlung() =>
+        Ergebnis<string>.Schlecht($"Keine freie Sammlung „{EigeneSammlung}“: bitte eine mit Marke versehen.");
+
+    private static bool IstSammlung(string pfad) =>
+        Textdatei.Lies(pfad) is { Ok: true } gelesen && (gelesen.Wert.Length == 0 || Sammlung.Lies(gelesen.Wert)[0].Name is not null);
+
+    /// <returns>Der Schlüssel des neuen Bausteins.</returns>
+    private Ergebnis<string> Haenge(string pfad, string name, string inhalt)
+    {
+        try
+        {
+            var alt = File.Exists(pfad) ? Streng.GetString(File.ReadAllBytes(pfad)) : string.Empty;
+            var umbruch = alt.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
+            var vergeben = Sammlung.Lies(Textpruefung.Normalisiert(alt)).Select(t => t.Name).ToHashSet();
+            var frei = FreierName(name, vergeben);
+
+            // Der Umbruch am bisherigen Ende wird zur trennenden Leerzeile: kein vorhandener Text ändert sich.
+            var trenner = alt.Length == 0 ? string.Empty : alt.EndsWith('\n') ? umbruch : umbruch + umbruch;
+            var block = "=== " + frei + "\n" + (inhalt.Length == 0 ? string.Empty : inhalt + "\n");
+            var neu = alt + trenner + block.Replace("\n", umbruch, StringComparison.Ordinal);
+            PrivaterOrdner.LegeAn(Path.GetDirectoryName(Path.GetFullPath(pfad))!);
+            SichereDatei.Schreibe(pfad, strom => strom.Write(Streng.GetBytes(neu)));
+            verzeichnis.Vergiss();
+            var relativ = Path.GetRelativePath(Wurzel, pfad).Replace(Path.DirectorySeparatorChar, '/');
+            return Ergebnis<string>.Gut($"datei:{relativ}#{frei}");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or DecoderFallbackException)
+        {
+            warne($"{pfad} lässt sich nicht ergänzen: {e.GetType().Name}");
+            return Ergebnis<string>.Schlecht("Die Sammlung lässt sich nicht ergänzen.");
+        }
+    }
+
+    // Eine Zeile, nicht leer, und in der Datei noch nicht vergeben.
+    private static string FreierName(string name, HashSet<string?> vergeben)
+    {
+        var zeile = string.Join(' ', name.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)).Trim();
+        zeile = zeile.Length == 0 ? "Neuer Baustein" : zeile;
+        var frei = zeile;
+
+        for (var i = 2; vergeben.Contains(frei); i++)
+        {
+            frei = $"{zeile} {i}";
+        }
+
+        return frei;
+    }
+
+    private sealed record Zustand(byte[] Alt, JsonObject Baum);
+
+    // Geändert wird nur, was der Leser des Feldes annimmt: gültiges JSON allein genügt nicht.
+    private Ergebnis<Zustand> LiesZumAendern()
+    {
+        try
+        {
+            if (Dateistand.IstToterLink(Json))
+            {
+                return Ergebnis<Zustand>.Schlecht("bausteine.json ist nicht lesbar: nichts gespeichert.");
+            }
+
+            var alt = File.Exists(Json) ? File.ReadAllBytes(Json) : Encoding.UTF8.GetBytes(BausteinDatei.Anfang);
+
+            if (BausteinDatei.Gelesen(alt).Fassung > Bausteineinstellungen.AktuelleFassung)
+            {
+                return Ergebnis<Zustand>.Schlecht("bausteine.json ist von einer neueren Version: nichts gespeichert.");
+            }
+
+            return Ergebnis<Zustand>.Gut(new Zustand(alt, Baum(alt)));
+        }
+        catch (Exception e) when (e is JsonException or InvalidOperationException or ArgumentException)
+        {
+            return Ergebnis<Zustand>.Schlecht("bausteine.json ist beschädigt: nichts gespeichert.");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            warne($"{Json} lässt sich nicht lesen: {e.GetType().Name}");
+            return Ergebnis<Zustand>.Schlecht("bausteine.json ist nicht lesbar: nichts gespeichert.");
+        }
+    }
+
+    private Ergebnis<string> Aendere(Action<JsonObject> aendere)
+    {
+        var stand = LiesZumAendern();
+
+        if (!stand.Ok)
+        {
+            return Ergebnis<string>.Schlecht(stand.Fehler);
+        }
+
+        try
+        {
+            aendere(stand.Wert.Baum);
+            PrivaterOrdner.LegeAn(Ordner);
+
+            if (File.Exists(Json) && HatKommentare(stand.Wert.Alt))
+            {
+                BausteinDatei.BewahreKopie(Json, stand.Wert.Alt, "kommentiert", warne);
+            }
+
+            SichereDatei.Schreibe(Json, strom => Schreibe(stand.Wert.Baum, strom));
+            verzeichnis.Vergiss();
+            return Ergebnis<string>.Gut(Json);
+        }
+        catch (Exception e) when (e is JsonException or InvalidOperationException or ArgumentException)
+        {
+            return Ergebnis<string>.Schlecht("bausteine.json ist beschädigt: nichts gespeichert.");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            warne($"{Json} lässt sich nicht speichern: {e.GetType().Name}");
+            return Ergebnis<string>.Schlecht("bausteine.json lässt sich nicht speichern.");
+        }
+    }
+
+    private static void Schreibe(JsonObject baum, Stream strom)
+    {
+        using (var schreiber = new Utf8JsonWriter(strom, new JsonWriterOptions
+        {
+            Indented = true,
+            NewLine = "\n",
+            Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping, // „←“ bleibt lesbar
+        }))
+        {
+            baum.WriteTo(schreiber);
+        }
+
+        strom.WriteByte((byte)'\n');
+    }
+
+    private static JsonObject Baum(byte[] inhalt)
+    {
+        var optionen = new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true };
+        return JsonNode.Parse(BausteinDatei.OhneKennung(inhalt), documentOptions: optionen) as JsonObject
+            ?? throw new JsonException("kein Objekt");
+    }
+
+    private static bool HatKommentare(byte[] inhalt)
+    {
+        var leser = new Utf8JsonReader(BausteinDatei.OhneKennung(inhalt), new JsonReaderOptions
+        {
+            CommentHandling = JsonCommentHandling.Allow,
+            AllowTrailingCommas = true,
+        });
+
+        while (leser.Read())
+        {
+            if (leser.TokenType == JsonTokenType.Comment)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // Ohne Angabe „tasten“ gelten die Pfeile: sie werden mitgeschrieben, sonst gingen sie verloren.
+    private static JsonObject Tasten(JsonObject wurzel) => Wert(wurzel, "tasten") as JsonObject
+        ?? Fuege(wurzel, "tasten", (JsonObject)Baum(Encoding.UTF8.GetBytes(BausteinDatei.Anfang))["tasten"]!.DeepClone());
+
+    private static JsonObject Objekt(JsonObject wurzel, string name) =>
+        Wert(wurzel, name) as JsonObject ?? Fuege(wurzel, name, []);
+
+    // Gelesen wird ohne Rücksicht auf Groß und Klein, also auch hier.
+    private static List<string> Namen(JsonObject objekt, string name) =>
+        objekt.Select(p => p.Key).Where(k => k.Equals(name, StringComparison.OrdinalIgnoreCase)).ToList();
+
+    private static JsonNode? Wert(JsonObject objekt, string name) =>
+        Namen(objekt, name) is [.., var letzter] ? objekt[letzter] : null;
+
+    private static void Setze(JsonObject objekt, string name, JsonNode wert)
+    {
+        foreach (var vorhanden in Namen(objekt, name))
+        {
+            objekt.Remove(vorhanden);
+        }
+
+        objekt[name] = wert;
+    }
+
+    private static JsonObject Fuege(JsonObject objekt, string name, JsonObject wert)
+    {
+        Setze(objekt, name, wert);
+        return wert;
+    }
+
+    // Die Namen unter „tasten“ bzw. „angaben“, die diese Taste meinen.
+    private static List<string> Fuer(JsonObject objekt, Kuerzel kuerzel) => objekt
+        .Select(p => p.Key)
+        .Where(k => Kuerzel.Aus(k.StartsWith(TextSchluessel, StringComparison.OrdinalIgnoreCase)
+            ? k[TextSchluessel.Length..]
+            : k) == kuerzel)
+        .ToList();
+
+    // Mit der Belegung gehen auch die Angaben ihrer Texttaste: der nächste Text dort erbt nichts.
+    private static void Entferne(JsonObject wurzel, Kuerzel kuerzel)
+    {
+        if (Wert(wurzel, "tasten") is JsonObject tasten)
+        {
+            foreach (var name in Fuer(tasten, kuerzel))
+            {
+                tasten.Remove(name);
+            }
+        }
+
+        if (Wert(wurzel, "angaben") is JsonObject angaben)
+        {
+            foreach (var name in Fuer(angaben, kuerzel)
+                .Where(n => n.StartsWith(TextSchluessel, StringComparison.OrdinalIgnoreCase)))
+            {
+                angaben.Remove(name);
+            }
+        }
+    }
+
+    private static string Schreibweise<T>(T wert)
+        where T : struct, Enum
+    {
+        var name = wert.ToString();
+        return char.ToLowerInvariant(name[0]) + name[1..];
+    }
+}

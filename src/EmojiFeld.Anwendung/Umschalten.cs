@@ -19,7 +19,8 @@ internal sealed class Umschalten(
     Feldbuehne buehne,
     Schliessen schliessen,
     ITastengriff griff,
-    IErsatzauswahl ersatz)
+    IErsatzauswahl ersatz,
+    IBausteinverzeichnis bausteine)
 {
     public Umschaltergebnis Ausfuehren()
     {
@@ -45,6 +46,10 @@ internal sealed class Umschalten(
             sitzung.Griff = true;
         }
 
+        // Geänderte Bausteine und Tasten gelten ab dem Öffnen.
+        sitzung.Bestand = bausteine.Lies();
+        sitzung.Blatt = null;
+        sitzung.Meldung = sitzung.Bestand.Hinweis;
         buehne.Oeffne();
         return Umschaltergebnis.Geoeffnet;
     }

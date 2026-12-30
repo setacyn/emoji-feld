@@ -1,4 +1,5 @@
 using EmojiFeld.Kern;
+using EmojiFeld.Kern.Bausteine;
 
 namespace EmojiFeld.Anwendung;
 
@@ -31,6 +32,18 @@ public sealed record Feldeinstellungen(
 
     /// <summary>Zeilen je Raste des Mausrads.</summary>
     public int RadZeilen { get; init; } = 2;
+
+    /// <summary>Welche Strg-Kürzel der Bausteine gelten.</summary>
+    public Kuerzelmodus Kuerzel { get; init; }
+
+    /// <summary>Nach einem langen Text schließt das Feld, damit Weitertippen im Programm landet.</summary>
+    public bool NachLangemSchliessen { get; init; } = true;
+
+    /// <summary>Ansicht „Bausteine“, Zahnrad, Tastenbild und die Knöpfe dazu.</summary>
+    public bool Bausteine { get; init; }
+
+    /// <summary>So lange Strg allein gehalten zeigt das Tastenbild; 0 schaltet das ab.</summary>
+    public TimeSpan TastenbildNach { get; init; } = TimeSpan.FromMilliseconds(300);
 }
 
 /// <summary>Der eine veränderliche Zustand, auf dem die Anwendungsfälle arbeiten.</summary>
@@ -54,4 +67,17 @@ internal sealed class Feldsitzung
     public Verlauf Verlauf { get; set; } = Verlauf.Leer;
 
     public Tastenspur Spur { get; } = new();
+
+    public Bausteinbestand Bestand { get; set; } = Bausteinbestand.Leer;
+
+    /// <summary>Gesetzt, solange statt des Rasters Vorschau, Menü oder Tastenbild zu sehen ist.</summary>
+    public Blatt? Blatt { get; set; }
+
+    /// <summary>Steht in der Fußzeile, bis die nächste Taste etwas tut.</summary>
+    public string? Meldung { get; set; }
+
+    /// <summary>Stand und Zeit der letzten Meldung des Tastengriffs, für Tasten ans Programm.</summary>
+    public Modifikatoren Modifikatoren { get; set; }
+
+    public uint Tastenzeit { get; set; }
 }

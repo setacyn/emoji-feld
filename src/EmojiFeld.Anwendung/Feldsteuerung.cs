@@ -1,10 +1,22 @@
 using EmojiFeld.Kern;
+using EmojiFeld.Kern.Bausteine;
 
 namespace EmojiFeld.Anwendung;
 
 /// <summary>Momentaufnahme für die Zustandsabfrage; enthält weder Tasten noch Text.</summary>
 public sealed record Feldstand(
-    bool Textfeld, bool Passwort, bool Offen, bool Griff, string Ansicht, int Abschnitt, int Index);
+    bool Textfeld, bool Passwort, bool Offen, bool Griff, string Ansicht, int Abschnitt, int Index)
+{
+    /// <summary>Statt des Rasters ist die Vorschau eines Textes zu sehen.</summary>
+    public bool Vorschau { get; init; }
+
+    public bool Menue { get; init; }
+
+    public bool Tastenbild { get; init; }
+
+    /// <summary>In der Fußzeile steht eine Meldung; ihr Wortlaut gehört nicht in den Zustand.</summary>
+    public bool Meldung { get; init; }
+}
 
 /// <summary>Die Ausgänge, an denen die Anwendung wirkt.</summary>
 public sealed record Feldausgaenge(
@@ -17,7 +29,12 @@ public sealed record Feldausgaenge(
     IEmojikatalog Katalog,
     IEigeneNamen EigeneNamen,
     IVerlaufspeicher Verlauf,
-    IErsatzauswahl Ersatz);
+    IErsatzauswahl Ersatz,
+    IBausteinverzeichnis Bausteine,
+    IBausteininhalt Inhalt,
+    IZielerkennung Ziel,
+    IBausteinablage Ablage,
+    IEditor Editor);
 
 /// <summary>Eingang der Anwendung: verteilt Ereignisse auf die Anwendungsfälle.</summary>
 public sealed class Feldsteuerung : IEingabeereignisse
@@ -28,6 +45,7 @@ public sealed class Feldsteuerung : IEingabeereignisse
     private readonly Feldsitzung _sitzung = new();
     private readonly Feldbuehne _buehne;
     private readonly Tastenwiederholung _wiederholung;
+    private readonly Haltefrist _strg;
     private readonly Feldbefehle _befehle;
     private readonly Umschalten _umschalten;
     private readonly TasteVerarbeiten _taste;
@@ -39,17 +57,35 @@ public sealed class Feldsteuerung : IEingabeereignisse
         _mass = mass;
         _buehne = new(ausgaenge.Zeichner, ausgaenge.Anzeige, ausgaenge.EigeneNamen, _sitzung, einstellungen);
         _wiederholung = new(uhr, einstellungen.WiederholVerzoegerung, einstellungen.WiederholAbstand);
-        var einsetzen = new Einsetzen(_sitzung, _buehne, ausgaenge.Textziel, ausgaenge.Verlauf);
+        _strg = new(uhr, einstellungen.TastenbildNach);
         var schliessen = new Schliessen(_sitzung, _buehne, _wiederholung);
+        var wege = new Bausteinwege(
+            ausgaenge.Inhalt, ausgaenge.Ziel, ausgaenge.Textziel, ausgaenge.Tastenziel, ausgaenge.Zeichner);
+        var baustein = new BausteinEinsetzen(_sitzung, _buehne, schliessen, wege, einstellungen, uhr);
+        var quellen = new Bausteinquellen(ausgaenge.Bausteine, ausgaenge.Inhalt, ausgaenge.Ablage, ausgaenge.Editor);
+        var suchen = new Suchen(_sitzung, _buehne, einstellungen);
+        var anheften = new Anheften(_sitzung, _buehne, ausgaenge.Verlauf);
+        var pflege = new Bausteinpflege(
+            _sitzung, _buehne, schliessen, new Nachzug(suchen, anheften), quellen, einstellungen);
+        var einsetzen = new Einsetzen(
+            _sitzung, _buehne, ausgaenge.Textziel, ausgaenge.Verlauf, baustein, aktion => _befehle!.Blaetter.Fuehre(aktion));
+        var vorschauen = new Vorschaubedienung(_buehne, baustein, pflege, einstellungen);
+        var tasten = new Tastenbedienung(_sitzung, _buehne, baustein, pflege, ausgaenge.Belegung, einstellungen);
+        var menues = new Menuebedienung(_sitzung, _buehne, baustein, pflege, anheften, tasten);
         _befehle = new(
             einsetzen,
             new Hautton(_sitzung, _buehne, einsetzen),
-            new Anheften(_sitzung, _buehne, ausgaenge.Verlauf),
-            new Suchen(_sitzung, _buehne, einstellungen.TrefferAnzahl),
-            schliessen);
-        _umschalten = new(_sitzung, _buehne, schliessen, ausgaenge.Tastengriff, ausgaenge.Ersatz);
+            anheften,
+            suchen,
+            schliessen,
+            baustein,
+            pflege,
+            new Blaetter(_sitzung, vorschauen, menues, tasten));
+        _umschalten = new(
+            _sitzung, _buehne, schliessen, ausgaenge.Tastengriff, ausgaenge.Ersatz, ausgaenge.Bausteine);
         _taste = new(
-            _sitzung, _buehne, _befehle, _wiederholung, ausgaenge.Tastenziel, ausgaenge.Belegung, einstellungen);
+            _sitzung, _buehne, _befehle, new Tastenuhren(_wiederholung, _strg), ausgaenge.Tastenziel, ausgaenge.Belegung,
+            einstellungen);
     }
 
     public Feldstand Stand => new(
@@ -59,10 +95,16 @@ public sealed class Feldsteuerung : IEingabeereignisse
         _sitzung.Griff,
         _sitzung.Auswahl?.Aktuell.Art.ToString() ?? string.Empty,
         _sitzung.Auswahl?.Abschnitt ?? 0,
-        _sitzung.Auswahl?.Index ?? 0);
+        _sitzung.Auswahl?.Index ?? 0)
+    {
+        Vorschau = _sitzung.Blatt is Vorschau,
+        Menue = _sitzung.Blatt is Menue,
+        Tastenbild = _sitzung.Blatt is Tastenbild,
+        Meldung = _sitzung.Meldung is not null,
+    };
 
     /// <summary>Zeit bis zum nächsten fälligen <see cref="Takt"/>.</summary>
-    public TimeSpan? Wartezeit => _buehne.Faellig ? TimeSpan.Zero : _wiederholung.Wartezeit;
+    public TimeSpan? Wartezeit => _buehne.Faellig ? TimeSpan.Zero : Frueher(_wiederholung.Wartezeit, _strg.Wartezeit);
 
     /// <summary>Lädt Katalog und Verlauf und zeichnet das erste Bild im Voraus.</summary>
     public Ergebnis<Katalog> Starte()
@@ -77,6 +119,7 @@ public sealed class Feldsteuerung : IEingabeereignisse
         var katalog = geladen.Wert.Nur(_aus.Zeichner.KannDarstellen);
         _buehne.Katalog(katalog);
         _sitzung.Verlauf = _aus.Verlauf.Lade();
+        _sitzung.Bestand = _aus.Bausteine.Lies();
         _buehne.Bereite();
         return Ergebnis<Katalog>.Gut(katalog);
     }
@@ -90,10 +133,31 @@ public sealed class Feldsteuerung : IEingabeereignisse
             _buehne.Bereite();
         }
 
+        if (_strg.Faellig() && _sitzung is { Offen: true, Blatt: null } && _sitzung.Spur.Haltung.Strg)
+        {
+            _befehle.Blaetter.OeffneTastenbild(gehalten: true);
+        }
+
         if (_wiederholung.Faellig() is { } deutung)
         {
-            _taste.Wende(deutung);
+            // Ein Baustein wiederholt sich nur, solange auch Strg gehalten ist.
+            if (deutung.Befehl == Tastenbefehl.Baustein && !_sitzung.Spur.Haltung.Strg)
+            {
+                _wiederholung.Stoppe();
+            }
+            else
+            {
+                _taste.Wende(deutung);
+            }
         }
+    }
+
+    /// <summary>Nach einem unerwarteten Fehler: Feld zu, ohne weiter zu zeichnen.</summary>
+    public void Abbrechen()
+    {
+        _strg.Stoppe();
+        _wiederholung.Stoppe();
+        _buehne.Verwirf();
     }
 
     public void TextfeldAktiviert()
@@ -119,6 +183,7 @@ public sealed class Feldsteuerung : IEingabeereignisse
     public void Modifikatoren(Modifikatoren stand)
     {
         _sitzung.Spur.Maske(stand.Gedrueckt);
+        _sitzung.Modifikatoren = stand;
         _aus.Tastenziel.Modifikatoren(stand);
     }
 
@@ -129,35 +194,22 @@ public sealed class Feldsteuerung : IEingabeereignisse
             return;
         }
 
-        var platz = _mass.Treffer(x, y, auswahl);
+        _strg.Stoppe();
 
-        switch (platz.Art)
+        if (_sitzung.Blatt is { } blatt)
         {
-            case Zielart.Ansicht:
-                _buehne.Zeige(auswahl.ZeigeAnsicht(platz.Index));
-                break;
-            case Zielart.Abschnitt:
-                _buehne.Zeige(auswahl.ZeigeAbschnitt(platz.Index));
-                break;
-            case Zielart.Eintrag:
-                _buehne.Zeige(auswahl.Waehle(platz.Index));
-
-                if (_sitzung.Spur.Haltung.Umschalt)
-                {
-                    _befehle.Hautton.Ausfuehren();
-                }
-                else
-                {
-                    _befehle.Einsetzen.Ausfuehren();
-                }
-
-                break;
+            _befehle.Blaetter.Klick(_mass.Blatttreffer(x, y, blatt));
+            return;
         }
+
+        _buehne.Raeume();
+        Klick(auswahl, _mass.Treffer(x, y, auswahl), x, y);
     }
 
     public void Rechtsklick(double x, double y)
     {
-        if (_sitzung.Auswahl is { } auswahl && _mass.Treffer(x, y, auswahl) is { Art: Zielart.Eintrag } platz)
+        if (_sitzung.Blatt is null && _sitzung.Auswahl is { } auswahl
+            && _mass.Treffer(x, y, auswahl) is { Art: Zielart.Eintrag or Zielart.Zahnrad, Index: >= 0 } platz)
         {
             _buehne.Zeige(auswahl.Waehle(platz.Index));
             _befehle.Anheften.Ausfuehren();
@@ -171,6 +223,12 @@ public sealed class Feldsteuerung : IEingabeereignisse
             return;
         }
 
+        if (_sitzung.Blatt is not null)
+        {
+            _befehle.Blaetter.Rolle(schritte);
+            return;
+        }
+
         var richtung = schritte > 0 ? Bewegung.Runter : Bewegung.Hoch;
 
         for (var i = 0; i < Math.Abs(schritte) * _radZeilen; i++)
@@ -180,6 +238,60 @@ public sealed class Feldsteuerung : IEingabeereignisse
 
         _buehne.Zeige(auswahl);
     }
+
+    private void Klick(Auswahl auswahl, Platz platz, double x, double y)
+    {
+        switch (platz.Art)
+        {
+            case Zielart.Ansicht:
+                _buehne.Zeige(auswahl.ZeigeAnsicht(platz.Index));
+                break;
+            case Zielart.Abschnitt:
+                _buehne.Zeige(auswahl.ZeigeAbschnitt(platz.Index));
+                break;
+            case Zielart.Eintrag:
+                _buehne.Zeige(auswahl.Waehle(platz.Index));
+                KlickAufEintrag(platz, x, y);
+                break;
+            case Zielart.Schliessen:
+                _befehle.Schliessen.Ausfuehren();
+                break;
+            case Zielart.Favorit:
+                _befehle.Anheften.Ausfuehren();
+                break;
+            case Zielart.Tasten:
+                _befehle.Blaetter.OeffneTastenbild(gehalten: false);
+                break;
+            case Zielart.Zahnrad:
+                if (platz.Index >= 0)
+                {
+                    _buehne.Zeige(auswahl.Waehle(platz.Index));
+                }
+
+                _befehle.Blaetter.OeffneMenue();
+                break;
+        }
+    }
+
+    // Umschalt-Klick und, mit Knöpfen, ein Klick auf das Dreieck unten rechts öffnen die Hauttöne.
+    private void KlickAufEintrag(Platz platz, double x, double y)
+    {
+        var feld = platz.Feld;
+        var aufDemDreieck = _mass.Knoepfe && x >= feld.X + feld.Breite - 12 && y >= feld.Y + feld.Hoehe - 12;
+
+        if (_sitzung.Spur.Haltung.Umschalt
+            || (aufDemDreieck && _sitzung.Auswahl?.Gewaehlt is Emoji { Toene.Count: > 0 }))
+        {
+            _befehle.Hautton.Ausfuehren();
+        }
+        else
+        {
+            _befehle.Einsetzen.Ausfuehren();
+        }
+    }
+
+    private static TimeSpan? Frueher(TimeSpan? eins, TimeSpan? zwei) =>
+        eins is null || zwei < eins ? zwei : eins;
 
     public void SkalierungGeaendert() => _buehne.NeuZeichnen();
 

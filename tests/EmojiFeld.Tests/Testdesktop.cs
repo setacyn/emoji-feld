@@ -58,14 +58,18 @@ internal sealed class Testdesktop : IDisposable
     private readonly System.Collections.Concurrent.ConcurrentBag<string?> _fehler = [];
     private readonly Process _desktop;
     private readonly bool _einbau;
+    private readonly bool _waylandProtokoll;
     private Verbindung? _eingabe;
     private uint _fake;
 
     // einbau: ohne vorgewählte Eingabemethode, mit KWins Kurzbefehlen und eigenem HOME wie ab Werk.
+    // waylandProtokoll: KWin schreibt jede Anfrage seiner Klienten ins Protokoll.
     public Testdesktop(
-        string[]? zuletzt = null, int skalierung = 1, string konfiguration = "", string belegung = "us", bool einbau = false)
+        string[]? zuletzt = null, int skalierung = 1, string konfiguration = "", string belegung = "us", bool einbau = false,
+        bool waylandProtokoll = false)
     {
         _einbau = einbau;
+        _waylandProtokoll = waylandProtokoll;
         Ordner = Directory.CreateTempSubdirectory("ef-").FullName;
 
         foreach (var (variable, unter) in new[]
@@ -78,6 +82,10 @@ internal sealed class Testdesktop : IDisposable
         }
 
         File.SetUnixFileMode(_umgebung["XDG_RUNTIME_DIR"], UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        // Eigenes HOME immer: der Dienst legt dort seinen Datenordner an.
+        Heim = Directory.CreateDirectory(Path.Combine(Ordner, "home")).FullName;
+        _umgebung["HOME"] = Heim;
+        _umgebung["SHELL"] = "/bin/bash"; // Terminals in Kate und Dolphin: eine bekannte Shell
         Schreibe("config/emoji-feld/emoji-feld.json", $$"""{ "ersatzbefehl": ["/usr/bin/touch", "{{Marke}}"], {{konfiguration}} }""");
         Schreibe("config/emoji-feld/namen.txt", "🎯 = Volltreffer\n");
         Schreibe("config/kxkbrc", $"[Layout]\nLayoutList={belegung}\nUse=true\n");
@@ -85,7 +93,6 @@ internal sealed class Testdesktop : IDisposable
             JsonSerializer.Serialize(new Dictionary<string, object> { ["zuletzt"] = zuletzt ?? [] }));
         if (einbau)
         {
-            _umgebung["HOME"] = Directory.CreateDirectory(Path.Combine(Ordner, "home")).FullName;
             _umgebung["XDG_SESSION_TYPE"] = "wayland";
             Schreibe("config/kglobalshortcutsrc",
                 "[services][org.kde.plasma.emojier.desktop]\n_launch=Meta+.\\tMeta+Ctrl+Alt+Shift+Space\n");
@@ -115,6 +122,11 @@ internal sealed class Testdesktop : IDisposable
     public string Ordner { get; }
 
     public string Marke => Path.Combine(Ordner, "ersatz-gestartet");
+
+    public string Heim { get; }
+
+    /// <summary>Der Datenordner des Dienstes in diesem Desktop.</summary>
+    public string Datenordner => Path.Combine(Heim, "Emoji-Feld");
 
     public static string Dienstdatei =>
         Environment.GetEnvironmentVariable("EMOJI_FELD_BINARY") ?? Path.Combine(AppContext.BaseDirectory, "emoji-feld");
@@ -413,6 +425,11 @@ internal sealed class Testdesktop : IDisposable
         start.Environment["KWIN_SCREENSHOT_NO_PERMISSION_CHECKS"] = "1";
         start.Environment["KDE_DEBUG"] = "1"; // kein Absturzfenster, falls doch etwas abstürzt
         start.Environment["QT_LOGGING_RULES"] = "kwin_scripting.debug=true";
+
+        if (_waylandProtokoll)
+        {
+            start.Environment["WAYLAND_DEBUG"] = "server";
+        }
         return Process.Start(start)!;
     }
 

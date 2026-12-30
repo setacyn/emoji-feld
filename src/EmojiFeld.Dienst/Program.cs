@@ -34,7 +34,8 @@ if (befehl is "dienst")
     }
     catch (Exception e)
     {
-        // Sicherheitsnetz: KWin startet die Eingabemethode neu.
+        // Nur der Start: in der Schleife fängt der Absturzschutz. Nach diesem Ende startet KWin nicht neu,
+        // Win+. führt dann zur Ersatz-Auswahl.
         Melde($"{e.GetType().Name}: {e.Message}");
         return 1;
     }
@@ -52,18 +53,20 @@ else if (befehl is not ("umschalten" or "stand" or "ende"))
 
 var antwort = Steuersocket.Sende(Pfade.Steuersocket, befehl);
 
-if (antwort.Ok)
+if (antwort.Ok && antwort.Wert != Absturzschutz.Fehlerantwort)
 {
     Console.WriteLine(antwort.Wert);
     return antwort.Wert is "ersatz-fehlt" or "unbekannt" ? 1 : 0;
 }
 
+var grund = antwort.Ok ? "Der Dienst meldet einen Fehler" : $"Dienst nicht erreichbar ({antwort.Fehler})";
+
 // Win+. soll nie ins Leere gehen.
 if (befehl == "umschalten" && Zusammenbau.Ersatz(Optionen.Lade(Pfade.Konfiguration, Melde), Melde).Oeffne())
 {
-    Melde($"Dienst nicht erreichbar, Ersatz-Auswahl gestartet ({antwort.Fehler}).");
+    Melde($"{grund}: Ersatz-Auswahl gestartet.");
     return 0;
 }
 
-Melde($"Dienst nicht erreichbar: {antwort.Fehler}");
+Melde($"{grund}.");
 return 1;

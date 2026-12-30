@@ -1,5 +1,6 @@
 using EmojiFeld.Anwendung;
 using EmojiFeld.Kern;
+using EmojiFeld.Kern.Bausteine;
 using SkiaSharp;
 using SkiaSharp.HarfBuzz;
 
@@ -9,7 +10,7 @@ namespace EmojiFeld.Zeichnen;
 public sealed class Feldzeichner : IFeldzeichner, IDisposable
 {
 
-    private static readonly string[] Ansichtsnamen = ["Start", "Emojis", "Symbole", "Kaomoji"];
+    private static readonly string[] Ansichtsnamen = ["Start", "Emojis", "Symbole", "Kaomoji", "Bausteine"];
 
     private readonly Feldmass _mass;
     private readonly Aussehen _aussehen;
@@ -19,7 +20,10 @@ public sealed class Feldzeichner : IFeldzeichner, IDisposable
     private readonly SKShaper _former;
     private readonly SKFont _emojiSchrift;
     private readonly SKFont _reiterSchrift;
-    private readonly Textsatz _satz = new();
+    private readonly Schriftbild _schrift;
+    private readonly Vorschauzeichner _vorschau;
+    private readonly Blattzeichner _blaetter;
+    private readonly Listenzeichner _liste;
 
     private Feldzeichner(Feldmass mass, SKTypeface emoji, Aussehen aussehen, bool mitSuche)
     {
@@ -31,7 +35,14 @@ public sealed class Feldzeichner : IFeldzeichner, IDisposable
         _former = new SKShaper(emoji);
         _emojiSchrift = new SKFont(emoji, mass.Zelle * aussehen.EmojiProzent / 100f);
         _reiterSchrift = new SKFont(emoji, mass.Zelle * 0.45f);
+        _schrift = new Schriftbild(aussehen);
+        _vorschau = new Vorschauzeichner(mass, _schrift);
+        _blaetter = new Blattzeichner(
+            mass, _schrift, (leinwand, pinsel, zeichen, feld) => MaleEmoji(leinwand, pinsel, zeichen, _reiterSchrift, feld));
+        _liste = new Listenzeichner(mass, _schrift);
     }
+
+    private Textsatz Satz => _schrift.Satz;
 
     private float Textgrad => _aussehen.Schriftgrad;
 
@@ -60,7 +71,31 @@ public sealed class Feldzeichner : IFeldzeichner, IDisposable
             && satz.Width < _emojiSchrift.Size * 1.8f;
     }
 
-    public Feldbild Zeichne(Auswahl auswahl, Verlauf verlauf, int skalierung)
+    public int Vorschauzeilen => _vorschau.SichtbareZeilen;
+
+    public IReadOnlyList<string> Umbreche(string text) => _vorschau.Umbreche(text);
+
+    public Feldbild Zeichne(Auswahl auswahl, Verlauf verlauf, int skalierung, string? meldung = null) =>
+        Bild(skalierung, (leinwand, pinsel) => Male(leinwand, pinsel, auswahl, verlauf, meldung));
+
+    public Feldbild ZeichneBlatt(Blatt blatt, int skalierung) => Bild(skalierung, (leinwand, pinsel) =>
+    {
+        switch (blatt)
+        {
+            case Vorschau vorschau:
+                _vorschau.Male(leinwand, pinsel, vorschau);
+                break;
+            case Menue menue:
+                _blaetter.Male(leinwand, pinsel, menue);
+                break;
+            case Tastenbild bild:
+                _blaetter.Male(leinwand, pinsel, bild);
+                break;
+        }
+    });
+
+    // Grund mit runden Ecken, darauf der Inhalt.
+    private Feldbild Bild(int skalierung, Action<SKCanvas, SKPaint> inhalt)
     {
         var info = new SKImageInfo(
             _mass.Breite * skalierung, _mass.Hoehe * skalierung, SKColorType.Bgra8888, SKAlphaType.Premul);
@@ -71,7 +106,10 @@ public sealed class Feldzeichner : IFeldzeichner, IDisposable
         {
             leinwand.Clear(SKColors.Transparent);
             leinwand.Scale(skalierung);
-            Male(leinwand, auswahl, verlauf);
+            var deckung = (byte)(255 * _aussehen.Deckkraft / 100);
+            using var pinsel = new SKPaint { IsAntialias = true, Color = _farben.Grund.WithAlpha(deckung) };
+            leinwand.DrawRoundRect(0, 0, _mass.Breite, _mass.Hoehe, _aussehen.Eckenradius, _aussehen.Eckenradius, pinsel);
+            inhalt(leinwand, pinsel);
         }
 
         bitmap.GetPixelSpan().CopyTo(pixel);
@@ -80,19 +118,16 @@ public sealed class Feldzeichner : IFeldzeichner, IDisposable
 
     public void Dispose()
     {
-        _satz.Dispose();
+        _vorschau.Dispose();
+        _schrift.Dispose();
         _reiterSchrift.Dispose();
         _emojiSchrift.Dispose();
         _former.Dispose();
         _emoji.Dispose();
     }
 
-    private void Male(SKCanvas leinwand, Auswahl auswahl, Verlauf verlauf)
+    private void Male(SKCanvas leinwand, SKPaint pinsel, Auswahl auswahl, Verlauf verlauf, string? meldung)
     {
-        var deckung = (byte)(255 * _aussehen.Deckkraft / 100);
-        using var pinsel = new SKPaint { IsAntialias = true, Color = _farben.Grund.WithAlpha(deckung) };
-        leinwand.DrawRoundRect(0, 0, _mass.Breite, _mass.Hoehe, _aussehen.Eckenradius, _aussehen.Eckenradius, pinsel);
-
         if (_mitSuche)
         {
             MaleSuchfeld(leinwand, pinsel, auswahl.Suche);
@@ -105,7 +140,19 @@ public sealed class Feldzeichner : IFeldzeichner, IDisposable
 
         pinsel.Color = _farben.Linie;
         leinwand.DrawRect(_mass.Rand, _mass.Rasterfeld.Y - 1, _mass.Rasterfeld.Breite, 1, pinsel);
-        MaleFuss(leinwand, pinsel, auswahl);
+        if (meldung is not null)
+        {
+            MaleMeldung(leinwand, pinsel, meldung);
+        }
+        else if (_mass.Knoepfe)
+        {
+            _liste.MaleFuss(leinwand, pinsel, auswahl);
+        }
+        else
+        {
+            MaleFuss(leinwand, pinsel, auswahl);
+        }
+
         MaleRollbalken(leinwand, pinsel, auswahl);
     }
 
@@ -128,11 +175,14 @@ public sealed class Feldzeichner : IFeldzeichner, IDisposable
                 break;
             case Zielart.Ueberschrift:
                 pinsel.Color = _farben.Gedaempft;
-                _satz.Zeichne(leinwand, auswahl.Aktuell.Abschnitte[platz.Index].Titel,
+                Satz.Zeichne(leinwand, auswahl.Aktuell.Abschnitte[platz.Index].Titel,
                     feld.X + 4, feld.Y + feld.Hoehe - 6, Kleingrad, pinsel);
                 break;
             case Zielart.Eintrag:
                 MaleEintrag(leinwand, pinsel, auswahl, verlauf, platz);
+                break;
+            default:
+                _liste.MaleKnopf(leinwand, pinsel, auswahl, verlauf, platz);
                 break;
         }
     }
@@ -140,12 +190,25 @@ public sealed class Feldzeichner : IFeldzeichner, IDisposable
     private void MaleEintrag(SKCanvas leinwand, SKPaint pinsel, Auswahl auswahl, Verlauf verlauf, Platz platz)
     {
         var feld = platz.Feld;
-        var eintrag = auswahl.Aktuell.Eintrag(platz.Index)!;
 
         if (platz.Index == auswahl.Index)
         {
             pinsel.Color = _farben.Markierung;
             leinwand.DrawRoundRect(feld.X + 1, feld.Y + 1, feld.Breite - 2, feld.Hoehe - 2, 6, 6, pinsel);
+        }
+
+        var gewaehlt = auswahl.Aktuell.Eintrag(platz.Index);
+
+        if (gewaehlt is Baustein baustein)
+        {
+            _liste.MaleBaustein(leinwand, pinsel, baustein, verlauf.Favoriten.Contains(baustein.Schluessel), feld);
+            return;
+        }
+
+        if (gewaehlt is not Emoji eintrag)
+        {
+            _schrift.Schreibe(leinwand, pinsel, gewaehlt!.Name, feld, Textgrad, _farben.Schrift);
+            return;
         }
 
         if (eintrag.Schrift)
@@ -193,12 +256,12 @@ public sealed class Feldzeichner : IFeldzeichner, IDisposable
         var x = feld.X + 34;
         pinsel.Color = suche.Length == 0 ? _farben.Gedaempft : _farben.Schrift;
         var grundlinie = feld.Y + (feld.Hoehe / 2f) + (Textgrad * 0.36f);
-        _satz.Zeichne(leinwand, suche.Length == 0 ? "Zum Suchen tippen" : suche, x, grundlinie, Textgrad, pinsel);
+        Satz.Zeichne(leinwand, suche.Length == 0 ? "Zum Suchen tippen" : suche, x, grundlinie, Textgrad, pinsel);
 
         if (suche.Length > 0)
         {
             pinsel.Color = _farben.Markierung;
-            leinwand.DrawRect(x + _satz.Breite(suche, Textgrad) + 1, feld.Y + 5, 1.5f, feld.Hoehe - 10, pinsel);
+            leinwand.DrawRect(x + Satz.Breite(suche, Textgrad) + 1, feld.Y + 5, 1.5f, feld.Hoehe - 10, pinsel);
         }
     }
 
@@ -206,10 +269,10 @@ public sealed class Feldzeichner : IFeldzeichner, IDisposable
     {
         var fuss = _mass.Fuss;
         var (name, hinweis) = auswahl.Gewaehlt is { } eintrag
-            ? (eintrag.Name, eintrag.Toene.Count > 0 ? "⇧⏎ Hautton · Strg+⏎ Favorit" : "Strg+⏎ Favorit")
+            ? (eintrag.Name, eintrag is Emoji { Toene.Count: > 0 } ? "⇧⏎ Hautton · Strg+⏎ Favorit" : "Strg+⏎ Favorit")
             : (auswahl.Suche.Length > 0 ? "Nichts gefunden" : "Noch nichts benutzt", "Tab: weiter");
 
-        var rechts = _satz.Breite(hinweis, Kleingrad);
+        var rechts = Satz.Breite(hinweis, Kleingrad);
 
         // In einem schmalen Feld geht der Name vor.
         if (rechts > fuss.Breite * 0.6f)
@@ -219,12 +282,20 @@ public sealed class Feldzeichner : IFeldzeichner, IDisposable
         else
         {
             pinsel.Color = _farben.Gedaempft;
-            _satz.Zeichne(leinwand, hinweis, fuss.X + fuss.Breite - rechts - 4, Fusslinie(fuss), Kleingrad, pinsel);
+            Satz.Zeichne(leinwand, hinweis, fuss.X + fuss.Breite - rechts - 4, Fusslinie(fuss), Kleingrad, pinsel);
         }
 
         pinsel.Color = _farben.Schrift;
-        _satz.Zeichne(leinwand, _satz.Gekuerzt(name, Textgrad, fuss.Breite - rechts - 20),
+        Satz.Zeichne(leinwand, Satz.Gekuerzt(name, Textgrad, fuss.Breite - rechts - 20),
             fuss.X + 4, Fusslinie(fuss), Textgrad, pinsel);
+    }
+
+    private void MaleMeldung(SKCanvas leinwand, SKPaint pinsel, string meldung)
+    {
+        var fuss = _mass.Fuss;
+        pinsel.Color = new SKColor(0xF5, 0xB9, 0x1E);
+        Satz.Zeichne(leinwand, Satz.Gekuerzt(meldung, Kleingrad, fuss.Breite - 8),
+            fuss.X + 4, Fusslinie(fuss), Kleingrad, pinsel);
     }
 
     private void MaleRollbalken(SKCanvas leinwand, SKPaint pinsel, Auswahl auswahl)
@@ -271,13 +342,13 @@ public sealed class Feldzeichner : IFeldzeichner, IDisposable
 
     // Verkleinert die Schrift, bis der Text ins Feld passt.
     private float Passend(string text, float grad, int breite) =>
-        grad * Math.Min(1, (breite - 6) / Math.Max(1, _satz.Breite(text, grad)));
+        grad * Math.Min(1, (breite - 6) / Math.Max(1, Satz.Breite(text, grad)));
 
     private void MaleMittig(SKCanvas leinwand, SKPaint pinsel, string text, Rechteck feld, float grad, SKColor farbe)
     {
         pinsel.Color = farbe;
-        var x = feld.X + ((feld.Breite - _satz.Breite(text, grad)) / 2);
-        _satz.Zeichne(leinwand, text, x, feld.Y + (feld.Hoehe / 2f) + (grad * 0.36f), grad, pinsel);
+        var x = feld.X + ((feld.Breite - Satz.Breite(text, grad)) / 2);
+        Satz.Zeichne(leinwand, text, x, feld.Y + (feld.Hoehe / 2f) + (grad * 0.36f), grad, pinsel);
     }
 
     private void MaleEmoji(SKCanvas leinwand, SKPaint pinsel, string zeichen, SKFont schrift, Rechteck feld)

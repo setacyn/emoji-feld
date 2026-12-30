@@ -28,8 +28,7 @@ public sealed class AnwendungTests
             Reihenfolge = reihenfolge,
             LeertasteVerschlucken = leertasteVerschlucken,
         };
-        var ausgaenge = new Feldausgaenge(
-            _welt, _welt, _welt, _welt, _welt, _welt, _welt, _welt, _welt, _welt);
+        var ausgaenge = _welt.Ausgaenge();
         var feld = new Feldsteuerung(ausgaenge, einstellungen, new Feldmass(40, Beispiele.Klein), _uhr);
         Assert.True(feld.Starte().Ok);
         return feld;
@@ -480,79 +479,5 @@ public sealed class AnwendungTests
         Tippe(Tastencodes.Rechts, Tastencodes.Ende, Tastencodes.Enter);
 
         Assert.Equal(["e3", "e2", "e0"], _welt.Verlauf.Zuletzt);
-    }
-
-    /// <summary>Alle Ports in einem: merkt sich, was die Anwendung nach außen tut.</summary>
-    private sealed class Attrappe : ITextziel, ITastenziel, ITastengriff, ITastenbelegung, IFeldanzeige, IFeldzeichner,
-        IEmojikatalog, IEigeneNamen, IVerlaufspeicher, IErsatzauswahl
-    {
-        public List<string> Eingesetzt { get; } = [];
-
-        public List<(int Code, bool Gedrueckt)> Weitergereicht { get; } = [];
-
-        public Dictionary<int, string> Belegung { get; } = new() { [TasteKomma] = ",", [3] = "1" };
-
-        public IReadOnlyDictionary<string, Eigenname> Namen { get; set; } = new Dictionary<string, Eigenname>();
-
-        public Modifikatoren Modifikator { get; private set; }
-
-        public int Griffe { get; private set; }
-
-        public int Ersatzstarts { get; private set; }
-
-        public int Zeichnungen { get; private set; }
-
-        public Feldbild? Sichtbar { get; private set; }
-
-        public Verlauf Verlauf { get; private set; } = Verlauf.Leer;
-
-        public int Skalierung => 1;
-
-        public void Einsetzen(string text) => Eingesetzt.Add(text);
-
-        public void Taste(uint zeit, int code, bool gedrueckt) => Weitergereicht.Add((code, gedrueckt));
-
-        public void Modifikatoren(Modifikatoren stand) => Modifikator = stand;
-
-        public void Greife() => Griffe++;
-
-        public string Zeichen(int code) => Belegung.GetValueOrDefault(code, string.Empty);
-
-        public void Zeige(Feldbild bild) => Sichtbar = bild;
-
-        public void Verbirg() => Sichtbar = null;
-
-        public bool KannDarstellen(string zeichen) => true;
-
-        public Feldbild Zeichne(Auswahl auswahl, Verlauf verlauf, int skalierung)
-        {
-            Zeichnungen++;
-            return new Feldbild(1, 1, skalierung, new byte[4]);
-        }
-
-        Ergebnis<Katalog> IEmojikatalog.Lade() => Ergebnis<Katalog>.Gut(Beispiele.Katalog());
-
-        IReadOnlyDictionary<string, Eigenname> IEigeneNamen.Lade() => Namen;
-
-        Verlauf IVerlaufspeicher.Lade() => Verlauf;
-
-        public void Speichere(Verlauf verlauf) => Verlauf = verlauf;
-
-        public bool Oeffne()
-        {
-            Ersatzstarts++;
-            return true;
-        }
-    }
-
-    private sealed class Uhr : TimeProvider
-    {
-        private long _jetzt;
-
-        public override long TimestampFrequency => 1000;
-
-        public override long GetTimestamp() => _jetzt;
-
-        public void Vor(int millisekunden) => _jetzt += millisekunden;
     }
 }
