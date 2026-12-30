@@ -44,14 +44,14 @@ public sealed class BausteinAdapterTests : IDisposable
         bestand.Tasten.Finde(Kuerzel.Aus(taste)!.Value, Kuerzelmodus.Alle);
 
     [Fact]
-    public void Der_erste_Start_legt_Ordner_Pfeile_und_zwei_Beispiele_an_nur_fuer_den_Benutzer()
+    public void Der_erste_Start_legt_Ordner_Tasten_und_zwei_Beispiele_an_nur_fuer_den_Benutzer()
     {
         Datenordner.LegeAn(Daten, _warnungen.Add);
         var verzeichnis = Verzeichnis();
         var bestand = verzeichnis.Lies();
 
         Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute, File.GetUnixFileMode(Daten));
-        Assert.Equal(["←", "↑", "→", "↓"], new[] { "links", "hoch", "rechts", "runter" }
+        Assert.Equal(["←", "↑", "→", "↓", "…"], new[] { "links", "hoch", "rechts", "runter", "." }
             .Select(t => Text(verzeichnis, Auf(bestand, t)!)));
         Assert.Equal("Viele Grüße", Text(verzeichnis, "datei:Grüße/Viele Grüße.txt"));
         Assert.Equal("[Fact]\npublic void Should_()\n{\n}", Text(verzeichnis, "datei:Beispiele.md#xUnit-Test"));
@@ -96,15 +96,25 @@ public sealed class BausteinAdapterTests : IDisposable
     }
 
     [Fact]
-    public void Ohne_bausteine_json_und_ohne_Angabe_tasten_gelten_die_Pfeile_mit_leerer_Angabe_keine()
+    public void Ohne_bausteine_json_und_ohne_Angabe_tasten_gelten_die_Tasten_ab_Werk_mit_leerer_Angabe_keine()
     {
-        Assert.Equal("taste:links", Auf(Verzeichnis().Lies(), "links"));
+        Assert.Equal(("taste:links", "taste:."), LinksUndPunkt());
 
         Schreibe("bausteine.json", """{ "verweise": [] }""");
-        Assert.Equal("taste:links", Auf(Verzeichnis().Lies(), "links"));
+        Assert.Equal(("taste:links", "taste:."), LinksUndPunkt());
+
+        // Eine vorhandene Angabe „tasten“ gilt, wie sie ist: nichts kommt hinzu.
+        Schreibe("bausteine.json", """{ "tasten": { "links": { "text": "←" } } }""");
+        Assert.Equal(("taste:links", null), LinksUndPunkt());
 
         Schreibe("bausteine.json", """{ "tasten": {} }""");
-        Assert.Null(Auf(Verzeichnis().Lies(), "links"));
+        Assert.Equal((null, null), LinksUndPunkt());
+    }
+
+    private (string?, string?) LinksUndPunkt()
+    {
+        var bestand = Verzeichnis().Lies();
+        return (Auf(bestand, "links"), Auf(bestand, "."));
     }
 
     [Fact]

@@ -113,7 +113,7 @@ internal static class Zusammenbau
         return 0;
     }
 
-    // Beim ersten Start entsteht der Datenordner mit den Pfeilen und zwei Beispielen, sofern etwas ihn nutzt.
+    // Beim ersten Start entsteht der Datenordner mit den Tasten ab Werk und zwei Beispielen, sofern etwas ihn nutzt.
     private static Bausteinverzeichnis Bausteine(Optionen optionen, Action<string> melde)
     {
         var datenordner = Pfade.Aufgeloest(optionen.Datenordner);

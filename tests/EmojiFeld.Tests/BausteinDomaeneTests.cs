@@ -44,14 +44,16 @@ public sealed class BausteinDomaeneTests
     [Fact]
     public void Die_Tafel_uebernimmt_keine_reservierten_Tasten_und_folgt_dem_Modus()
     {
-        var tafel = new Belegungstafel(new[] { "tab", "enter", ",", "umschalt+tab", "links", "g" }
+        var tafel = new Belegungstafel(new[] { "tab", "enter", ",", "umschalt+tab", "links", "g", "." }
             .Select(t => KeyValuePair.Create(Kuerzel.Aus(t)!.Value, t)));
         var links = new Kuerzel("links", false);
         var g = new Kuerzel("g", false);
+        var punkt = new Kuerzel(".", false);
 
-        Assert.Equal(2, tafel.Anzahl);
+        Assert.Equal(3, tafel.Anzahl);
         Assert.Equal(("links", "g"), (tafel.Finde(links, Kuerzelmodus.Alle), tafel.Finde(g, Kuerzelmodus.Alle)));
         Assert.Equal((null, "g"), (tafel.Finde(links, Kuerzelmodus.OhnePfeile), tafel.Finde(g, Kuerzelmodus.OhnePfeile)));
+        Assert.Equal((".", null), (tafel.Finde(punkt, Kuerzelmodus.OhnePfeile), tafel.Finde(punkt, Kuerzelmodus.Aus)));
         Assert.Null(tafel.Finde(g, Kuerzelmodus.Aus));
         Assert.Null(tafel.Finde(g with { Umschalt = true }, Kuerzelmodus.Alle));
         Assert.True(Kuerzelregeln.IstRiskant(new Kuerzel("c", true)));

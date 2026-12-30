@@ -100,7 +100,7 @@ internal sealed class Blattzeichner(Feldmass mass, Schriftbild schrift, Action<S
             { Modus: Tastenbildmodus.Belegen } =>
                 ($"Taste drücken oder anklicken für „{bild.Eintrag?.Name}“ · Esc bricht ab", Farben.Schrift),
             { Modus: Tastenbildmodus.Loesen } => ("Belegte Taste anklicken, um sie zu lösen.", Farben.Schrift),
-            _ => (bild.Legende.Length > 0 ? bild.Legende : "Noch nichts außer den Pfeilen belegt.", Farben.Gedaempft),
+            _ => (bild.Legende.Length > 0 ? bild.Legende : "Noch keine weiteren Tasten belegt.", Farben.Gedaempft),
         };
         var platz = (bild.Frage is null ? mass.Hoehe - mass.Rand : mass.Knopfzeile.Y) - zeile.Y;
         schrift.Absatz(leinwand, pinsel, text, zeile, Math.Max(1, platz / Math.Max(1, zeile.Hoehe)), farbe);

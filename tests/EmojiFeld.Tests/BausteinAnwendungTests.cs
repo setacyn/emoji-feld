@@ -139,18 +139,20 @@ public sealed class BausteinAnwendungTests
     }
 
     [Theory]
-    [InlineData(Kuerzelmodus.OhnePfeile, 1)]
-    [InlineData(Kuerzelmodus.Aus, 0)]
-    public void Kuerzel_lassen_sich_ohne_Pfeile_oder_ganz_abschalten(Kuerzelmodus modus, int eingesetzt)
+    [InlineData(Kuerzelmodus.OhnePfeile, new[] { "…", "G" })]
+    [InlineData(Kuerzelmodus.Aus, new string[0])]
+    public void Kuerzel_lassen_sich_ohne_Pfeile_oder_ganz_abschalten(Kuerzelmodus modus, string[] eingesetzt)
     {
-        Belege(("links", "←"), ("g", "G"));
+        _welt.Beschriftung[Tastencodes.Punkt] = ".";
+        Belege(("links", "←"), (".", "…"), ("g", "G"));
         _feld = Baue(modus);
         Offen();
 
+        Strg(Tastencodes.Punkt);
         Strg(TasteG);
         Strg(Tastencodes.Links);
 
-        Assert.Equal(eingesetzt, _welt.Eingesetzt.Count);
+        Assert.Equal(eingesetzt, _welt.Eingesetzt);
         Assert.False(_feld.Stand.Offen);
         Assert.Contains((Tastencodes.Links, true), _welt.Weitergereicht);
     }
