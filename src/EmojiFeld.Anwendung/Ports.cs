@@ -1,4 +1,5 @@
 using EmojiFeld.Kern;
+using EmojiFeld.Kern.Bausteine;
 
 namespace EmojiFeld.Anwendung;
 
@@ -44,7 +45,70 @@ public interface IFeldzeichner
 {
     bool KannDarstellen(string zeichen);
 
-    Feldbild Zeichne(Auswahl auswahl, Verlauf verlauf, int skalierung);
+    /// <summary>Das Raster; eine Meldung (etwa: Baustein nicht lesbar) ersetzt die Fußzeile.</summary>
+    Feldbild Zeichne(Auswahl auswahl, Verlauf verlauf, int skalierung, string? meldung = null);
+
+    /// <summary>Vorschau, Zahnrad-Menü oder Tastenbild.</summary>
+    Feldbild ZeichneBlatt(Blatt blatt, int skalierung);
+
+    /// <summary>Bricht einen Text in die Zeilen um, wie die Vorschau sie zeigt.</summary>
+    IReadOnlyList<string> Umbreche(string text);
+
+    /// <summary>So viele Zeilen zeigt die Vorschau auf einmal.</summary>
+    int Vorschauzeilen { get; }
+}
+
+/// <summary>Welche Bausteine es gibt und auf welcher Taste sie liegen.</summary>
+public interface IBausteinverzeichnis
+{
+    /// <summary>Der Bestand; dieselbe Instanz, solange sich nichts geändert hat.</summary>
+    Bausteinbestand Lies();
+}
+
+/// <summary>Der Text eines Bausteins, bei jedem Einsetzen frisch gelesen und geprüft.</summary>
+public interface IBausteininhalt
+{
+    Ergebnis<string> Lies(Baustein baustein);
+}
+
+/// <summary>
+/// Der einzige, der im Datenordner schreibt. Was er ändert, gilt beim nächsten Lesen des Verzeichnisses; eine
+/// beschädigte oder neuere „bausteine.json“ lässt er unangetastet.
+/// </summary>
+public interface IBausteinablage
+{
+    /// <summary>Der Datenordner.</summary>
+    string Ordner { get; }
+
+    Ergebnis<string> Belege(Kuerzel kuerzel, Tasteninhalt inhalt);
+
+    Ergebnis<string> Loese(IReadOnlyList<Kuerzel> tasten);
+
+    /// <summary>Zieht eine Texttaste samt ihren Angaben auf eine andere Taste; die alte wird frei.</summary>
+    Ergebnis<string> Verlege(Kuerzel von, Kuerzel nach);
+
+    Ergebnis<string> Stelle(string schluessel, Angaben angaben);
+
+    /// <summary>Hängt einen leeren Baustein an die Sammlung von <paramref name="nahe"/>, sonst an die eigene.</summary>
+    /// <returns>Der Schlüssel des neuen Bausteins.</returns>
+    Ergebnis<string> LegeAn(string name, Baustein? nahe);
+
+    /// <summary>Die Datei zum Bearbeiten; eine Vorlage wird dafür in den Ordner kopiert.</summary>
+    Ergebnis<string> Datei(Baustein baustein);
+}
+
+/// <summary>Öffnet Dateien und Ordner in fremden Programmen.</summary>
+public interface IEditor
+{
+    bool Oeffne(string datei);
+
+    bool OeffneOrdner(string ordner);
+}
+
+/// <summary>In welches Programm eingesetzt wird.</summary>
+public interface IZielerkennung
+{
+    Ziel Aktuell { get; }
 }
 
 public interface IEmojikatalog
@@ -70,6 +134,9 @@ public interface ITastenbelegung
 {
     /// <summary>Was die Taste jetzt schreiben würde; leer, wenn nichts.</summary>
     string Zeichen(int code);
+
+    /// <summary>Die Beschriftung der Taste (Grundebene, klein); leer, wenn sie keine hat.</summary>
+    string Grundzeichen(int code);
 }
 
 /// <summary>Auswahl für Programme, die kein Textfeld melden.</summary>

@@ -9,10 +9,11 @@ public enum Ansichtsart
     Kaomoji,
     Suche,
     Toene,
+    Bausteine,
 }
 
 /// <summary>Überschrift samt Einträgen; Kaomoji brauchen weniger Spalten als Emojis.</summary>
-public sealed record Abschnitt(string Titel, string Sinnbild, IReadOnlyList<Emoji> Eintraege, int Spalten);
+public sealed record Abschnitt(string Titel, string Sinnbild, IReadOnlyList<IEintrag> Eintraege, int Spalten);
 
 /// <summary>Eine Zeile des Rasters: Überschrift oder bis zu <see cref="Abschnitt.Spalten"/> Einträge ab Start.</summary>
 public readonly record struct Zeile(bool Kopf, int Abschnitt, int Start, int Anzahl)
@@ -53,7 +54,7 @@ public sealed class Ansicht
 
     public int Anzahl { get; }
 
-    public Emoji? Eintrag(int index) =>
+    public IEintrag? Eintrag(int index) =>
         index >= 0 && index < Anzahl
             ? Abschnitte[AbschnittVon(index)].Eintraege[index - Anfang(AbschnittVon(index))]
             : null;
@@ -73,14 +74,34 @@ public static class Ansichtenbau
 {
     public const int KaomojiSpalten = 3;
 
+    /// <summary>
+    /// Die festen Ansichten; dazu gegebenenfalls ein Abschnitt der Senke direkt unter den Favoriten und eine
+    /// weitere Ansicht danach.
+    /// </summary>
     public static IReadOnlyList<Ansicht> Baue(
-        Katalog katalog, Verlauf verlauf, Rastermass raster, int haeufigAnzahl, int zuletztAnzahl) =>
-    [
-        Senke(katalog, verlauf, raster, haeufigAnzahl, zuletztAnzahl),
-        Gruppen(Ansichtsart.Emojis, katalog.Emojis, raster.Spalten),
-        Gruppen(Ansichtsart.Symbole, katalog.Symbole, raster.Spalten),
-        Gruppen(Ansichtsart.Kaomoji, katalog.Kaomoji, KaomojiSpalten),
-    ];
+        Katalog katalog,
+        Verlauf verlauf,
+        Rastermass raster,
+        int haeufigAnzahl,
+        int zuletztAnzahl,
+        Abschnitt? angeheftet = null,
+        Ansicht? weitere = null)
+    {
+        List<Ansicht> ansichten =
+        [
+            Senke(katalog, verlauf, raster, haeufigAnzahl, zuletztAnzahl, angeheftet),
+            Gruppen(Ansichtsart.Emojis, katalog.Emojis, raster.Spalten),
+            Gruppen(Ansichtsart.Symbole, katalog.Symbole, raster.Spalten),
+            Gruppen(Ansichtsart.Kaomoji, katalog.Kaomoji, KaomojiSpalten),
+        ];
+
+        if (weitere is not null)
+        {
+            ansichten.Add(weitere);
+        }
+
+        return ansichten;
+    }
 
     private static Ansicht Gruppen(Ansichtsart art, IReadOnlyList<Kategorie> gruppen, int spalten) =>
         new(art, gruppen.Select(k => new Abschnitt(k.Name, k.Sinnbild, k.Emojis, spalten)).ToList());
@@ -88,7 +109,7 @@ public static class Ansichtenbau
     // „Häufig“ heißt mindestens zweimal, sonst stünde anfangs alles doppelt unter „Zuletzt“. Favoriten fehlen
     // dort aus demselben Grund; „Zuletzt“ zeigt alles.
     private static Ansicht Senke(
-        Katalog katalog, Verlauf verlauf, Rastermass raster, int haeufigAnzahl, int zuletztAnzahl)
+        Katalog katalog, Verlauf verlauf, Rastermass raster, int haeufigAnzahl, int zuletztAnzahl, Abschnitt? angeheftet)
     {
         List<Emoji> Bekannte(IEnumerable<string> zeichen) => zeichen.Select(katalog.Finde).OfType<Emoji>().ToList();
 
@@ -100,6 +121,13 @@ public static class Ansichtenbau
             new("Zuletzt", "🕘", Bekannte(verlauf.Zuletzt).Take(zuletztAnzahl).ToList(), raster.Spalten),
         ];
 
-        return new Ansicht(Ansichtsart.Senke, alle.Where(a => a.Eintraege.Count > 0).ToList());
+        var gefuellt = alle.Where(a => a.Eintraege.Count > 0).ToList();
+
+        if (angeheftet is not null)
+        {
+            gefuellt.Insert(gefuellt.Count > 0 && gefuellt[0].Titel == "Favoriten" ? 1 : 0, angeheftet);
+        }
+
+        return new Ansicht(Ansichtsart.Senke, gefuellt);
     }
 }

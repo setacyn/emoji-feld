@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 
 namespace EmojiFeld.Tests;
@@ -45,6 +46,21 @@ public sealed class ArchitekturTests
             Assert.Empty(Verweise(adapter).Intersect(fremde));
         }
     }
+
+    // Bausteine und Emojis sind zwei Domänen: gemeinsam ist ihnen nur, was das Raster braucht (IEintrag).
+    [Fact]
+    public void Bausteine_und_Emojis_kennen_einander_nicht()
+    {
+        var bausteine = Directory.GetFiles(Quelle("EmojiFeld.Kern/Bausteine"), "*.cs");
+        Assert.NotEmpty(bausteine);
+        Assert.All(bausteine, datei => Assert.DoesNotMatch("\\b(Emoji|Katalog|Verlauf|Suchindex|Eigenname)\\b", Code(datei)));
+
+        Assert.All(new[] { "Katalog", "Suchindex", "Verlauf" }, name => Assert.DoesNotMatch(
+            "Baustein", Code(Quelle($"EmojiFeld.Kern/{name}.cs"))));
+    }
+
+    // Ohne Kommentare und Zeichenketten: es zählt, was der Code benutzt.
+    private static string Code(string datei) => Regex.Replace(File.ReadAllText(datei), "//.*|\"[^\"\n]*\"", string.Empty);
 
     // Die Zwischenablage hängt an wl_data_device bzw. an Ablage-Werkzeugen; nichts davon kommt vor.
     [Fact]

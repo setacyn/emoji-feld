@@ -1,0 +1,201 @@
+using EmojiFeld.Anwendung;
+using EmojiFeld.Kern;
+using EmojiFeld.Kern.Bausteine;
+
+namespace EmojiFeld.Tests;
+
+/// <summary>Alle Ports in einem: merkt sich, was die Anwendung nach außen tut.</summary>
+internal sealed class Attrappe : ITextziel, ITastenziel, ITastengriff, ITastenbelegung, IFeldanzeige, IFeldzeichner,
+    IEmojikatalog, IEigeneNamen, IVerlaufspeicher, IErsatzauswahl, IBausteinverzeichnis, IBausteininhalt, IZielerkennung,
+    IBausteinablage, IEditor
+{
+    private const int TasteKomma = 51;
+
+    public List<string> Eingesetzt { get; } = [];
+
+    public List<(int Code, bool Gedrueckt)> Weitergereicht { get; } = [];
+
+    /// <summary>Alles, was ans Programm ging, in seiner Reihenfolge: Text, Taste, Zusatztasten.</summary>
+    public List<string> Ablauf { get; } = [];
+
+    public Dictionary<int, string> Belegung { get; } = new() { [TasteKomma] = ",", [3] = "1" };
+
+    public Dictionary<int, string> Beschriftung { get; } = new() { [34] = "g", [44] = "z", [TasteKomma] = "," };
+
+    public IReadOnlyDictionary<string, Eigenname> Namen { get; set; } = new Dictionary<string, Eigenname>();
+
+    public Modifikatoren Modifikator { get; private set; }
+
+    public int Griffe { get; private set; }
+
+    public int Ersatzstarts { get; private set; }
+
+    public int Zeichnungen { get; private set; }
+
+    public Feldbild? Sichtbar { get; private set; }
+
+    public Verlauf Verlauf { get; private set; } = Verlauf.Leer;
+
+    public Bausteinbestand Bestand { get; set; } = Bausteinbestand.Leer;
+
+    public Dictionary<string, Ergebnis<string>> Texte { get; } = [];
+
+    public Ziel Aktuell { get; set; } = new(Zieltyp.Anderes, "org.kde.kate");
+
+    /// <summary>Was zuletzt gezeichnet wurde: das Blatt, die Auswahl und die Meldung in der Fußzeile.</summary>
+    public Blatt? Blattbild { get; private set; }
+
+    public Vorschau? Vorschaubild => Blattbild as Vorschau;
+
+    public Menue? Menuebild => Blattbild as Menue;
+
+    public Tastenbild? Tastenbild => Blattbild as Tastenbild;
+
+    public Auswahl? Rasterbild { get; private set; }
+
+    /// <summary>Was die Ablage und der Editor getan haben.</summary>
+    public List<string> Getan { get; } = [];
+
+    /// <summary>Womit die Ablage scheitert, sofern gesetzt.</summary>
+    public string? Ablagefehler { get; set; }
+
+    /// <summary>Was nach dem Schreiben gilt, so wie es das Verzeichnis neu läse.</summary>
+    public Func<Bausteinbestand, Bausteinbestand> NachDemSchreiben { get; set; } = b => b;
+
+    public string? Meldung { get; private set; }
+
+    public int Skalierung => 1;
+
+    public int Vorschauzeilen => 3;
+
+    public Feldausgaenge Ausgaenge() =>
+        new(this, this, this, this, this, this, this, this, this, this, this, this, this, this, this);
+
+    public void Einsetzen(string text)
+    {
+        Eingesetzt.Add(text);
+        Ablauf.Add("text " + text);
+    }
+
+    public void Taste(uint zeit, int code, bool gedrueckt)
+    {
+        Weitergereicht.Add((code, gedrueckt));
+        Ablauf.Add($"taste {code} {(gedrueckt ? "ab" : "auf")}");
+    }
+
+    public void Modifikatoren(Modifikatoren stand)
+    {
+        Modifikator = stand;
+        Ablauf.Add($"maske {stand.Gedrueckt}");
+    }
+
+    public void Greife() => Griffe++;
+
+    public string Zeichen(int code) => Belegung.GetValueOrDefault(code, string.Empty);
+
+    public string Grundzeichen(int code) => Beschriftung.GetValueOrDefault(code, string.Empty);
+
+    public void Zeige(Feldbild bild) => Sichtbar = bild;
+
+    public void Verbirg() => Sichtbar = null;
+
+    public bool KannDarstellen(string zeichen) => true;
+
+    public Feldbild Zeichne(Auswahl auswahl, Verlauf verlauf, int skalierung, string? meldung = null)
+    {
+        Zeichnungen++;
+        (Blattbild, Rasterbild, Meldung) = (null, auswahl, meldung);
+        return new Feldbild(1, 1, skalierung, new byte[4]);
+    }
+
+    public Feldbild ZeichneBlatt(Blatt blatt, int skalierung)
+    {
+        Zeichnungen++;
+        (Blattbild, Meldung) = (blatt, null);
+        return new Feldbild(1, 1, skalierung, new byte[4]);
+    }
+
+    string IBausteinablage.Ordner => "/daten";
+
+    public Ergebnis<string> Belege(Kuerzel kuerzel, Tasteninhalt inhalt) =>
+        Schreibe($"belege {kuerzel} {inhalt.Baustein ?? "text " + inhalt.Text}");
+
+    public Ergebnis<string> Loese(IReadOnlyList<Kuerzel> tasten) => Schreibe("loese " + string.Join(' ', tasten));
+
+    public Ergebnis<string> Verlege(Kuerzel von, Kuerzel nach) => Schreibe($"verlege {von} {nach}");
+
+    public Ergebnis<string> Stelle(string schluessel, Angaben angaben) =>
+        Schreibe($"stelle {schluessel} {angaben.Einfuegen} {angaben.Sofort} {angaben.Danach}");
+
+    public Ergebnis<string> LegeAn(string name, Baustein? nahe)
+    {
+        var ergebnis = Schreibe($"lege an {name} bei {nahe?.Schluessel ?? "-"}");
+        return ergebnis.Ok ? Ergebnis<string>.Gut("datei:neu") : ergebnis;
+    }
+
+    public Ergebnis<string> Datei(Baustein baustein) => Ergebnis<string>.Gut("/daten/" + baustein.Schluessel);
+
+    bool IEditor.Oeffne(string datei)
+    {
+        Getan.Add("editor " + datei);
+        return true;
+    }
+
+    public bool OeffneOrdner(string ordner)
+    {
+        Getan.Add("ordner " + ordner);
+        return true;
+    }
+
+    private Ergebnis<string> Schreibe(string was)
+    {
+        if (Ablagefehler is not null)
+        {
+            return Ergebnis<string>.Schlecht(Ablagefehler);
+        }
+
+        Getan.Add(was);
+        Bestand = NachDemSchreiben(Bestand);
+        return Ergebnis<string>.Gut(was);
+    }
+
+    public IReadOnlyList<string> Umbreche(string text) => text.Split('\n');
+
+    Ergebnis<Katalog> IEmojikatalog.Lade() => Ergebnis<Katalog>.Gut(Beispiele.Katalog());
+
+    IReadOnlyDictionary<string, Eigenname> IEigeneNamen.Lade() => Namen;
+
+    Verlauf IVerlaufspeicher.Lade() => Verlauf;
+
+    public void Speichere(Verlauf verlauf) => Verlauf = verlauf;
+
+    public bool Oeffne()
+    {
+        Ersatzstarts++;
+        return true;
+    }
+
+    /// <summary>Womit das Lesen des Bestands unerwartet scheitert, sofern gesetzt.</summary>
+    public Exception? Lesefehler { get; set; }
+
+    Bausteinbestand IBausteinverzeichnis.Lies() => Lesefehler is null ? Bestand : throw Lesefehler;
+
+    public Ergebnis<string> Lies(Baustein baustein) =>
+        Texte.GetValueOrDefault(baustein.Schluessel) ?? Ergebnis<string>.Schlecht("nicht lesbar");
+}
+
+internal sealed class Uhr : TimeProvider
+{
+    private long _jetzt;
+
+    public override long TimestampFrequency => 1000;
+
+    public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
+
+    public override long GetTimestamp() => _jetzt;
+
+    /// <summary>29.12.2026 23:05, ein Dienstag in Kalenderwoche 53.</summary>
+    public override DateTimeOffset GetUtcNow() => new(2026, 12, 29, 23, 5, 0, TimeSpan.Zero);
+
+    public void Vor(int millisekunden) => _jetzt += millisekunden;
+}

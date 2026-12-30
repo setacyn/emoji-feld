@@ -1,4 +1,5 @@
 using System.Text;
+using EmojiFeld.Kern.Bausteine;
 
 namespace EmojiFeld.Kern;
 
@@ -31,6 +32,17 @@ public static class Tastencodes
     public const int BildRunter = 109;
     public const int MetaLinks = 125;
     public const int MetaRechts = 126;
+    public const int F1 = 59;
+    public const int F2 = 60;
+    public const int F10 = 68;
+    public const int F11 = 87;
+    public const int F12 = 88;
+    public const int Einfg = 110;
+    public const int Entf = 111;
+
+    /// <summary>Die Tasten des Ziffernblocks samt seinem Enter.</summary>
+    public static bool IstZiffernblock(int code) =>
+        code is (>= 71 and <= 83) or 55 or 98 or ZiffernblockEnter or 117 or 118 or 121;
 
     /// <summary>Tasten, die allein nichts tun: Umschalten, Strg, Alt, Meta und die Sperrtasten.</summary>
     public static bool IstHaltetaste(int code) => code is UmschaltLinks or UmschaltRechts or StrgLinks or StrgRechts
@@ -38,7 +50,11 @@ public static class Tastencodes
 }
 
 /// <summary>Welche Zusatztasten gerade gehalten werden.</summary>
-public readonly record struct Haltung(bool Umschalt, bool Strg, bool Alt, bool Meta);
+public readonly record struct Haltung(bool Umschalt, bool Strg, bool Alt, bool Meta)
+{
+    /// <summary>Wählt nur eine Zeichenebene; zusammen mit Strg gilt kein Baustein-Kürzel.</summary>
+    public bool AltGr { get; init; }
+}
 
 /// <summary>Was Buchstaben bei offenem Feld tun.</summary>
 public enum Tippmodus
@@ -70,15 +86,75 @@ public enum Tastenbefehl
 
     /// <summary>Feld schließen, die Taste erreicht das Programm nicht.</summary>
     Schliessen,
+
+    /// <summary>Den Baustein auf dieser Taste einsetzen.</summary>
+    Baustein,
+
+    /// <summary>Auf einem Blatt: Text rollen bzw. den Menüpunkt wechseln.</summary>
+    BlattBewegen,
+
+    /// <summary>Auf einem Blatt: anderer Wert (links: voriger, rechts: nächster), etwa die Einfügeart.</summary>
+    BlattWert,
+
+    /// <summary>Ein Blatt zurück.</summary>
+    BlattZurueck,
+
+    /// <summary>Das Zahnrad des gewählten Eintrags.</summary>
+    Menue,
+
+    /// <summary>Im Menü: alle Tasten des Eintrags lösen.</summary>
+    TasteLoesen,
+
+    /// <summary>Im Menü: den Text im Editor öffnen.</summary>
+    Bearbeiten,
+
+    /// <summary>Beim Belegen: diese Taste soll es sein.</summary>
+    TasteGewaehlt,
+
+    NeuerBaustein,
+    OrdnerOeffnen,
 }
 
-public readonly record struct Deutung(Tastenbefehl Befehl, Bewegung Bewegung = default, string? Zeichen = null);
+/// <summary>Was statt des Rasters zu sehen ist.</summary>
+public enum Blattart
+{
+    Keines,
+    Vorschau,
+    Menue,
+    Tastenbild,
+
+    /// <summary>Das Tastenbild wartet auf die Taste, die belegt werden soll.</summary>
+    Belegen,
+}
+
+public readonly record struct Deutung(Tastenbefehl Befehl, Bewegung Bewegung = default, string? Zeichen = null)
+{
+    /// <summary>Der Baustein auf der Taste.</summary>
+    public string? Schluessel { get; init; }
+
+    /// <summary>Beim Belegen: die gewählte Taste.</summary>
+    public Kuerzel? Kuerzel { get; init; }
+}
 
 /// <summary>Der Zustand, von dem die Bedeutung einer Taste abhängt.</summary>
 public readonly record struct Tastenlage(Haltung Haltung, Tippmodus Modus, bool SucheLeer, int Schliesstaste)
 {
     /// <summary>Die Leertaste schließt nur, statt auch ins Programm zu gehen.</summary>
     public bool LeertasteVerschlucken { get; init; }
+
+    /// <summary>Der Baustein, auf dessen Kürzel die Taste zusammen mit Strg liegt.</summary>
+    public string? Belegt { get; init; }
+
+    public Blattart Blatt { get; init; }
+
+    /// <summary>F2 gehört dem Feld (Ansicht und Kürzel der Bausteine sind an).</summary>
+    public bool Funktionen { get; init; }
+
+    /// <summary>Dazu Einfg: nur wo ein neuer Baustein entstehen kann (Ansicht „Bausteine“ und Suche).</summary>
+    public bool Anlegen { get; init; }
+
+    /// <summary>Beim Belegen: wie die gedrückte Taste heißt, falls sie sich belegen lässt.</summary>
+    public Kuerzel? Taste { get; init; }
 }
 
 /// <summary>Was eine gedrückte Taste bei offenem Feld bedeutet.</summary>
@@ -105,19 +181,68 @@ public static class Tastendeutung
             return new(Tastenbefehl.Durchreichen);
         }
 
-        if (haltung.Strg)
+        // Beim Belegen zählt jede Taste, mit oder ohne Strg.
+        if (lage.Blatt == Blattart.Belegen)
         {
-            return MitStrg(code, haltung.Umschalt);
+            return BeimBelegen(code, lage);
         }
 
-        return Ansteuerung(code, haltung.Umschalt) ?? Eingabe(code, lage, zeichen);
+        if (haltung.Strg)
+        {
+            return MitStrg(code, lage);
+        }
+
+        return AufDemBlatt(code, lage, zeichen)
+            ?? Funktionstaste(code, lage)
+            ?? Ansteuerung(code, haltung.Umschalt)
+            ?? Eingabe(code, lage, zeichen);
     }
 
-    private static Deutung MitStrg(int code, bool umschalt) => code switch
+    // Tab, Enter und Komma gehören dem Feld; danach gilt die eigene Belegung.
+    private static Deutung MitStrg(int code, Tastenlage lage) => code switch
     {
-        Tastencodes.Tab => new(umschalt ? Tastenbefehl.VorigeAnsicht : Tastenbefehl.NaechsteAnsicht),
-        Tastencodes.Enter or Tastencodes.ZiffernblockEnter => new(Tastenbefehl.Anheften),
+        Tastencodes.Tab => new(lage.Haltung.Umschalt ? Tastenbefehl.VorigeAnsicht : Tastenbefehl.NaechsteAnsicht),
+        Tastencodes.Enter or Tastencodes.ZiffernblockEnter =>
+            new(lage.Blatt == Blattart.Keines ? Tastenbefehl.Anheften : Tastenbefehl.Einsetzen),
+        _ when lage.Belegt is { } belegt && !lage.Haltung.AltGr => new(Tastenbefehl.Baustein) { Schluessel = belegt },
         _ => new(Tastenbefehl.Durchreichen),
+    };
+
+    private static Deutung BeimBelegen(int code, Tastenlage lage) => code switch
+    {
+        Tastencodes.Esc => new(Tastenbefehl.BlattZurueck),
+        Tastencodes.Enter or Tastencodes.ZiffernblockEnter => new(Tastenbefehl.Einsetzen), // bestätigt die Rückfrage
+        _ => new(Tastenbefehl.TasteGewaehlt) { Kuerzel = lage.Taste },
+    };
+
+    // Was hier nicht steht, verlässt das Blatt und wirkt wie im Raster.
+    private static Deutung? AufDemBlatt(int code, Tastenlage lage, string? zeichen) => (lage.Blatt, code) switch
+    {
+        (Blattart.Keines, _) => null,
+        (Blattart.Menue, Tastencodes.F2) => new(Tastenbefehl.BlattZurueck),
+        (_, Tastencodes.Esc) => new(Tastenbefehl.BlattZurueck),
+        (Blattart.Tastenbild, _) => null,
+        (_, Tastencodes.Enter or Tastencodes.ZiffernblockEnter) => new(Tastenbefehl.Einsetzen),
+        (_, Tastencodes.Links) => new(Tastenbefehl.BlattWert, Bewegung.Links),
+        (_, Tastencodes.Rechts) => new(Tastenbefehl.BlattWert, Bewegung.Rechts),
+        (_, Tastencodes.Hoch) => new(Tastenbefehl.BlattBewegen, Bewegung.Hoch),
+        (_, Tastencodes.Runter) => new(Tastenbefehl.BlattBewegen, Bewegung.Runter),
+        (_, Tastencodes.BildHoch) => new(Tastenbefehl.BlattBewegen, Bewegung.SeiteHoch),
+        (_, Tastencodes.BildRunter) => new(Tastenbefehl.BlattBewegen, Bewegung.SeiteRunter),
+        (_, Tastencodes.Pos1) => new(Tastenbefehl.BlattBewegen, Bewegung.Anfang),
+        (_, Tastencodes.Ende) => new(Tastenbefehl.BlattBewegen, Bewegung.Ende),
+        (Blattart.Menue, Tastencodes.Entf) => new(Tastenbefehl.TasteLoesen),
+        (Blattart.Menue, _) when zeichen is "e" or "E" => new(Tastenbefehl.Bearbeiten),
+        _ => null,
+    };
+
+    // F2 und Einfg wirken nur, wo es die Funktion gibt; sonst gehen sie ins Programm.
+    private static Deutung? Funktionstaste(int code, Tastenlage lage) => code switch
+    {
+        Tastencodes.F2 when lage.Funktionen => new(Tastenbefehl.Menue),
+        Tastencodes.Einfg when lage.Anlegen =>
+            new(lage.Haltung.Umschalt ? Tastenbefehl.OrdnerOeffnen : Tastenbefehl.NeuerBaustein),
+        _ => null,
     };
 
     private static Deutung? Ansteuerung(int code, bool umschalt) => code switch

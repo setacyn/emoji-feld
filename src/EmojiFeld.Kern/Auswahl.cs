@@ -27,7 +27,7 @@ public sealed record Auswahl
         Mass = mass;
     }
 
-    /// <summary>Die festen Ansichten: Senke, Emojis, Symbole, Kaomoji.</summary>
+    /// <summary>Die festen Ansichten: Senke, Emojis, Symbole, Kaomoji und gegebenenfalls Bausteine.</summary>
     public IReadOnlyList<Ansicht> Ansichten { get; private init; }
 
     public Rastermass Mass { get; }
@@ -47,7 +47,7 @@ public sealed record Auswahl
 
     public Ansicht Aktuell => Sonder ?? Ansichten[AnsichtIndex];
 
-    public Emoji? Gewaehlt => Aktuell.Eintrag(Index);
+    public IEintrag? Gewaehlt => Aktuell.Eintrag(Index);
 
     public int Abschnitt => Aktuell.AbschnittVon(Index);
 
@@ -174,7 +174,7 @@ public sealed record Auswahl
 
         for (var i = 0; i < ansicht.Anzahl; i++)
         {
-            if (ansicht.Eintrag(i)!.Zeichen == alt.Zeichen && ansicht.Abschnitte[ansicht.AbschnittVon(i)].Titel == titel)
+            if (ansicht.Eintrag(i)!.Schluessel == alt.Schluessel && ansicht.Abschnitte[ansicht.AbschnittVon(i)].Titel == titel)
             {
                 return neu.Waehle(i);
             }

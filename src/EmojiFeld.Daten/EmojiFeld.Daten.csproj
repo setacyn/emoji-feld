@@ -16,5 +16,6 @@
     <EmbeddedResource Include="../../daten/symbole.de.txt" LogicalName="symbole.de.txt" WithCulture="false" />
     <EmbeddedResource Include="../../daten/kaomoji.de.txt" LogicalName="kaomoji.de.txt" WithCulture="false" />
     <EmbeddedResource Include="../../daten/beliebt.txt" LogicalName="beliebt.txt" />
+    <EmbeddedResource Include="../../daten/vorlagen.md" LogicalName="vorlagen.md" WithCulture="false" />
   </ItemGroup>
 </Project>

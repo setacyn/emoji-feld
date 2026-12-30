@@ -1,4 +1,5 @@
 using EmojiFeld.Kern;
+using EmojiFeld.Kern.Bausteine;
 
 namespace EmojiFeld.Anwendung;
 
@@ -15,6 +16,7 @@ internal sealed class Feldbuehne(
 {
     private Auswahl? _naechste;
     private Feldbild? _bild;
+    private Bausteinbestand? _bestand;
     private bool _faellig;
     private Katalog _grund = new([]);
     private IReadOnlyDictionary<string, Eigenname>? _eigene;
@@ -39,13 +41,29 @@ internal sealed class Feldbuehne(
         else
         {
             sitzung.Auswahl = auswahl;
-            Male(auswahl);
+            Male();
         }
     }
 
-    private IReadOnlyList<Ansicht> Ansichten() =>
-        Ansichtenbau.Baue(
-            sitzung.Katalog, sitzung.Verlauf, einstellungen.Raster, einstellungen.HaeufigAnzahl, einstellungen.ZuletztAnzahl);
+    private IReadOnlyList<Ansicht> Ansichten()
+    {
+        var (modus, bestand) = (einstellungen.Kuerzel, sitzung.Bestand);
+        return Ansichtenbau.Baue(
+            sitzung.Katalog, sitzung.Verlauf, einstellungen.Raster, einstellungen.HaeufigAnzahl, einstellungen.ZuletztAnzahl,
+            einstellungen.Bausteine ? Bausteinansicht.Favoriten(bestand, modus, sitzung.Verlauf.Favoriten) : null,
+            einstellungen.Bausteine ? Bausteinansicht.Baue(bestand, modus) : null);
+    }
+
+    /// <summary>Nach geänderten Bausteinen: die Ansichten neu, die Auswahl bleibt nach Möglichkeit.</summary>
+    public void BaueNeu()
+    {
+        if (sitzung.Auswahl is { } auswahl)
+        {
+            sitzung.Auswahl = auswahl.MitAnsichten(Ansichten());
+            _naechste = null;
+            Male();
+        }
+    }
 
     /// <summary>Nach dem Schließen steht das Vorzeichnen noch aus.</summary>
     public bool Faellig => _faellig;
@@ -54,6 +72,7 @@ internal sealed class Feldbuehne(
     public void Bereite()
     {
         _faellig = false;
+        _bestand = sitzung.Bestand;
         UebernimmEigeneNamen();
         _naechste = Auswahl.Oeffne(Ansichten(), einstellungen.Raster);
         _bild = zeichner.Zeichne(_naechste, sitzung.Verlauf, anzeige.Skalierung);
@@ -62,14 +81,23 @@ internal sealed class Feldbuehne(
     public void Oeffne()
     {
         // Hat sich die Namensdatei seit dem Vorzeichnen geändert, gilt die neue.
+        // Dasselbe gilt für geänderte Bausteine.
         if (_faellig || _naechste is null || _bild is null || _bild.Skalierung != anzeige.Skalierung
-            || !ReferenceEquals(namen.Lade(), _eigene))
+            || !ReferenceEquals(namen.Lade(), _eigene) || !ReferenceEquals(sitzung.Bestand, _bestand))
         {
             Bereite();
         }
 
         sitzung.Auswahl = _naechste!;
-        anzeige.Zeige(_bild!);
+
+        if (sitzung.Meldung is null)
+        {
+            anzeige.Zeige(_bild!);
+        }
+        else
+        {
+            Male();
+        }
     }
 
     public void Zeige(Auswahl auswahl)
@@ -80,14 +108,14 @@ internal sealed class Feldbuehne(
         }
 
         sitzung.Auswahl = auswahl;
-        Male(auswahl);
+        Male();
     }
 
     public void NeuZeichnen()
     {
-        if (sitzung.Auswahl is { } auswahl)
+        if (sitzung.Offen)
         {
-            Male(auswahl);
+            Male();
         }
         else
         {
@@ -95,15 +123,69 @@ internal sealed class Feldbuehne(
         }
     }
 
+    /// <summary>Legt ein Blatt über das Raster.</summary>
+    public void Zeige(Blatt blatt)
+    {
+        sitzung.Meldung = null;
+        sitzung.Blatt = blatt;
+        Male();
+    }
+
+    /// <summary>Schreibt die Meldung in die Fußzeile und zeigt das Raster.</summary>
+    public void Melde(string meldung)
+    {
+        sitzung.Blatt = null;
+        sitzung.Meldung = meldung;
+        Male();
+    }
+
+    /// <summary>Nimmt Meldung und Blatt wieder weg, sofern es welche gibt.</summary>
+    public void Raeume()
+    {
+        if (sitzung.Meldung is null && sitzung.Blatt is null)
+        {
+            return;
+        }
+
+        sitzung.Meldung = null;
+        sitzung.Blatt = null;
+        Male();
+    }
+
+    /// <summary>
+    /// Nach einem unerwarteten Fehler: Feld weg, ohne vorzuzeichnen (das Zeichnen könnte der Fehler sein).
+    /// </summary>
+    public void Verwirf()
+    {
+        sitzung.Auswahl = null;
+        sitzung.Blatt = null;
+        sitzung.Meldung = null;
+        _naechste = null;
+        _bild = null;
+        _faellig = false;
+        anzeige.Verbirg();
+    }
+
     // Vorgezeichnet wird erst danach: die Taste, die das Feld schließt, soll nicht darauf warten.
     public void Verbirg()
     {
         sitzung.Auswahl = null;
+        sitzung.Blatt = null;
+        sitzung.Meldung = null;
         anzeige.Verbirg();
         _faellig = true;
     }
 
-    private void Male(Auswahl auswahl) => anzeige.Zeige(zeichner.Zeichne(auswahl, sitzung.Verlauf, anzeige.Skalierung));
+    /// <summary>Zeigt den Stand der Sitzung: ein Blatt oder das Raster.</summary>
+    public void Male()
+    {
+        if (sitzung.Auswahl is { } auswahl)
+        {
+            anzeige.Zeige(sitzung.Blatt is { } blatt
+                ? zeichner.ZeichneBlatt(blatt, anzeige.Skalierung)
+                : zeichner.Zeichne(auswahl, sitzung.Verlauf, anzeige.Skalierung, sitzung.Meldung));
+        }
+    }
 
     private void UebernimmEigeneNamen()
     {

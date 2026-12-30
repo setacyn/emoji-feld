@@ -108,6 +108,7 @@ Exec="$ZIEL/emoji-feld"
 Icon=face-smile
 NoDisplay=true
 X-KDE-Wayland-VirtualKeyboard=true
+X-KDE-Wayland-Interfaces=org_kde_plasma_window_management
 EOF
   cat >"$APPS/$KURZ" <<EOF
 [Desktop Entry]

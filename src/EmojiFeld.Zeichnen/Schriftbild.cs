@@ -1,0 +1,72 @@
+using EmojiFeld.Kern;
+using SkiaSharp;
+
+namespace EmojiFeld.Zeichnen;
+
+/// <summary>Was alle Blätter und die Liste gemeinsam zeichnen: Zeilen, Knöpfe, umbrochenen Text.</summary>
+internal sealed class Schriftbild(Aussehen aussehen) : IDisposable
+{
+    /// <summary>Für Hinweise, Rückfragen und Favoriten.</summary>
+    public static readonly SKColor Warnfarbe = new(0xF5, 0xB9, 0x1E);
+
+    public Textsatz Satz { get; } = new();
+
+    public Farbschema Farben => aussehen.Farben;
+
+    public float Textgrad => aussehen.Schriftgrad;
+
+    public float Kleingrad => aussehen.Schriftgrad * 0.88f;
+
+    public void Dispose() => Satz.Dispose();
+
+    public static float Grundlinie(Rechteck feld, float grad) => feld.Y + (feld.Hoehe / 2f) + (grad * 0.36f);
+
+    /// <summary>Links in der Zeile, bei Bedarf gekürzt.</summary>
+    /// <returns>Breite des gezeichneten Textes.</returns>
+    public float Schreibe(SKCanvas leinwand, SKPaint pinsel, string text, Rechteck zeile, float grad, SKColor farbe)
+    {
+        if (zeile.Breite <= 8)
+        {
+            return 0;
+        }
+
+        var gekuerzt = Satz.Gekuerzt(text, grad, zeile.Breite - 8);
+        pinsel.Color = farbe;
+        Satz.Zeichne(leinwand, gekuerzt, zeile.X + 4, Grundlinie(zeile, grad), grad, pinsel);
+        return Satz.Breite(gekuerzt, grad);
+    }
+
+    public void Mittig(SKCanvas leinwand, SKPaint pinsel, string text, Rechteck feld, float grad, SKColor farbe)
+    {
+        var gekuerzt = Satz.Gekuerzt(text, grad, Math.Max(1, feld.Breite - 4));
+        pinsel.Color = farbe;
+        var x = feld.X + ((feld.Breite - Satz.Breite(gekuerzt, grad)) / 2);
+        Satz.Zeichne(leinwand, gekuerzt, x, Grundlinie(feld, grad), grad, pinsel);
+    }
+
+    public void Knopf(SKCanvas leinwand, SKPaint pinsel, Rechteck feld, string text, SKColor grund)
+    {
+        pinsel.Color = grund;
+        leinwand.DrawRoundRect(feld.X, feld.Y + 1, feld.Breite, feld.Hoehe - 2, 6, 6, pinsel);
+        Mittig(leinwand, pinsel, text, feld, Textgrad, Farben.Schrift);
+    }
+
+    /// <summary>Bricht an Leerzeichen um, höchstens <paramref name="zeilen"/> Zeilen; der Rest wird gekürzt.</summary>
+    public void Absatz(SKCanvas leinwand, SKPaint pinsel, string text, Rechteck erste, int zeilen, SKColor farbe)
+    {
+        var rest = text;
+
+        for (var i = 0; i < zeilen && rest.Length > 0; i++)
+        {
+            var zeile = rest;
+
+            while (i < zeilen - 1 && Satz.Breite(zeile, Kleingrad) > erste.Breite - 8 && zeile.LastIndexOf(' ') is > 0 and var schnitt)
+            {
+                zeile = zeile[..schnitt];
+            }
+
+            rest = rest[zeile.Length..].TrimStart();
+            Schreibe(leinwand, pinsel, zeile, erste with { Y = erste.Y + (i * erste.Hoehe) }, Kleingrad, farbe);
+        }
+    }
+}

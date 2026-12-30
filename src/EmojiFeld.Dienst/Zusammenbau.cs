@@ -2,6 +2,7 @@ using System.Diagnostics;
 using EmojiFeld.Anwendung;
 using EmojiFeld.Daten;
 using EmojiFeld.Kern;
+using EmojiFeld.Kern.Bausteine;
 using EmojiFeld.Wayland;
 using EmojiFeld.Zeichnen;
 
@@ -52,6 +53,12 @@ internal static class Zusammenbau
         {
             FruehereListe = Pfade.Aufgeloest(optionen.ZuletztPfad ?? Pfade.FruehereListe),
         };
+        var bausteine = Bausteine(optionen, melde);
+        var fenster = new Fensterbeobachter(
+            verbindung,
+            new Terminalliste(optionen.Terminals, optionen.TerminalsImFenster),
+            () => methode.SchlichtesFeld);
+        IZielerkennung ziel = optionen.ErkenntZiele() ? fenster : new OhneZielerkennung();
         var ausgaenge = new Feldausgaenge(
             methode,
             methode,
@@ -62,7 +69,12 @@ internal static class Zusammenbau
             new Emojikatalog(Pfade.Aufgeloest(optionen.EmojiTestPfad)),
             new EigeneNamenDatei(Pfade.Aufgeloest(optionen.EigeneNamenPfad ?? Pfade.EigeneNamen), melde),
             verlauf,
-            Ersatz(optionen, melde));
+            Ersatz(optionen, melde),
+            bausteine,
+            bausteine,
+            ziel,
+            new Bausteinablage(bausteine, melde),
+            Editor(optionen, melde));
         var steuerung = new Feldsteuerung(ausgaenge, optionen.Einstellungen(), mass, TimeProvider.System);
         var katalog = steuerung.Starte();
 
@@ -77,6 +89,13 @@ internal static class Zusammenbau
         flaeche.Nachputzen = Optionen.NachputzenVon(optionen.Nachbild) ?? Nachputzen.Bildschirm;
         flaeche.Kopfhoehe = optionen.Verschieben ? mass.Kopfhoehe : 0; // 0: kein Griff zum Ziehen
         flaeche.Binde(steuerung);
+
+        // Abgeschaltet wird die Fensterliste gar nicht erst gebunden.
+        if (optionen.ErkenntZiele() && !fenster.Binde())
+        {
+            melde("Der Compositor bietet keine Fensterliste an: Terminals werden nicht erkannt.");
+        }
+
         methode.Binde(steuerung);
 
         if (flaeche.Nachputzen == Nachputzen.Bildschirm && !flaeche.KannBildschirmPutzen)
@@ -85,11 +104,38 @@ internal static class Zusammenbau
         }
         melde("Dienst bereit.");
 
-        schleife.Laufe(new Wachhund(Haengefrist, () => steuerung.Stand.Griff, () =>
+        var wachhund = new Wachhund(Haengefrist, () => steuerung.Stand.Griff, () =>
         {
             melde("Ereignisschleife hängt bei aktivem Tastengriff: Abbruch.");
-            Process.GetCurrentProcess().Kill();
-        }));
+            Beende();
+        });
+        schleife.Laufe(wachhund, new Absturzschutz(melde, steuerung.Abbrechen, Beende));
         return 0;
+    }
+
+    // Beim ersten Start entsteht der Datenordner mit den Tasten ab Werk und zwei Beispielen, sofern etwas ihn nutzt.
+    private static Bausteinverzeichnis Bausteine(Optionen optionen, Action<string> melde)
+    {
+        var datenordner = Pfade.Aufgeloest(optionen.Datenordner);
+
+        if (optionen.BrauchtBausteine())
+        {
+            Datenordner.LegeAn(datenordner, melde);
+        }
+
+        return new Bausteinverzeichnis(datenordner, Pfade.Aufgeloest, melde);
+    }
+
+    private static Editorstart Editor(Optionen optionen, Action<string> melde) => new(
+        optionen.Editor.Select(Pfade.Aufgeloest).ToList(),
+        optionen.OrdnerBefehl.Select(Pfade.Aufgeloest).ToList(),
+        melde);
+
+    // Per Signal: nur dann startet KWin die Eingabemethode neu.
+    private static void Beende() => Process.GetCurrentProcess().Kill();
+
+    private sealed class OhneZielerkennung : IZielerkennung
+    {
+        public Ziel Aktuell => Ziel.Unbekannt;
     }
 }

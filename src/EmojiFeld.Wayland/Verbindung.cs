@@ -19,6 +19,9 @@ public sealed class Verbindung : IDisposable
 {
     private const uint Anzeige = 1;
 
+    /// <summary>Die Puffergröße des Protokolls: eine größere Nachricht beendet die Verbindung.</summary>
+    public const int HoechsteNachricht = 4096;
+
     private readonly Socket _socket;
     private readonly Dictionary<uint, Action<ushort, Leser>> _empfaenger = [];
     private readonly Stack<uint> _frei = [];
@@ -37,6 +40,12 @@ public sealed class Verbindung : IDisposable
     }
 
     public Socket Socket => _socket;
+
+    /// <summary>
+    /// Bekommt Ausnahmen aus den Empfängern; die übrigen Nachrichten werden trotzdem verteilt. Fehler der
+    /// Verbindung selbst gehen weiter nach oben.
+    /// </summary>
+    public Action<Exception>? Fehlerfang { get; set; }
 
     /// <summary>Verbindung, die KWin seiner Eingabemethode vererbt (WAYLAND_SOCKET).</summary>
     public static Verbindung AusDeskriptor(int fd)
@@ -71,6 +80,11 @@ public sealed class Verbindung : IDisposable
     public void Sende(uint objekt, ushort opcode, Schreiber? argumente = null, SafeHandle? fd = null)
     {
         var nachricht = (argumente ?? new Schreiber()).Nachricht(objekt, opcode);
+
+        if (nachricht.Length > HoechsteNachricht)
+        {
+            throw new InvalidOperationException($"Nachricht mit {nachricht.Length} Byte ist zu groß für Wayland.");
+        }
 
         if (fd is not null)
         {
@@ -124,12 +138,24 @@ public sealed class Verbindung : IDisposable
 
             if (_empfaenger.TryGetValue(objekt, out var empfaenger))
             {
-                empfaenger((ushort)(kopf & 0xFFFF), new Leser(rumpf));
+                Verteile(empfaenger, (ushort)(kopf & 0xFFFF), rumpf);
             }
         }
 
         _puffer.AsSpan(anfang, _gefuellt - anfang).CopyTo(_puffer);
         _gefuellt -= anfang;
+    }
+
+    private void Verteile(Action<ushort, Leser> empfaenger, ushort opcode, byte[] rumpf)
+    {
+        try
+        {
+            empfaenger(opcode, new Leser(rumpf));
+        }
+        catch (Exception e) when (Fehlerfang is not null && e is not (WaylandFehler or SocketException))
+        {
+            Fehlerfang(e);
+        }
     }
 
     /// <summary>Wartet, bis der Compositor alles bisher Gesendete verarbeitet hat.</summary>

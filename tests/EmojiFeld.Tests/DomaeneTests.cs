@@ -19,7 +19,7 @@ public sealed class DomaeneTests
         Assert.Equal(["f0", "e3", "e2"], Zeichen(senke, 2));
 
         static IEnumerable<string> Zeichen(Ansicht ansicht, int abschnitt) =>
-            ansicht.Abschnitte[abschnitt].Eintraege.Select(e => e.Zeichen);
+            ansicht.Abschnitte[abschnitt].Eintraege.Select(e => e.Schluessel);
     }
 
     [Fact]
@@ -27,7 +27,7 @@ public sealed class DomaeneTests
     {
         var auswahl = Beispiele.Offen();
 
-        Assert.Equal((Ansichtsart.Emojis, "e0"), (auswahl.Aktuell.Art, auswahl.Gewaehlt!.Zeichen));
+        Assert.Equal((Ansichtsart.Emojis, "e0"), (auswahl.Aktuell.Art, auswahl.Gewaehlt!.Schluessel));
     }
 
     [Theory]
@@ -234,7 +234,7 @@ public sealed class DomaeneTests
         spur.Gedrueckt(Tastencodes.UmschaltRechts, verbraucht: false);
         spur.Gedrueckt(Tastencodes.AltGr, verbraucht: false);
 
-        Assert.Equal(new Haltung(Umschalt: true, Strg: false, Alt: false, Meta: true), spur.Haltung);
+        Assert.Equal(new Haltung(Umschalt: true, Strg: false, Alt: false, Meta: true) { AltGr = true }, spur.Haltung);
 
         spur.Leeren();
         Assert.Equal(default, spur.Haltung);

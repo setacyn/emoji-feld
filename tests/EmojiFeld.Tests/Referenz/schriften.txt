@@ -1,0 +1,5 @@
+emoji 9fd0a3d0ce84d77e3185dfbae77bd1abf3926aa49a032e354d076c4f17151f10
+ersatz DejaVu Sans 6253
+ersatz FreeSerif 13477
+ersatz Noto Sans CJK JP 65535
+grund Noto Sans 3317

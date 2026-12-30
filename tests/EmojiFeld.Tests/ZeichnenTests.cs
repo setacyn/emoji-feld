@@ -2,6 +2,7 @@ using EmojiFeld.Anwendung;
 using EmojiFeld.Daten;
 using EmojiFeld.Dienst;
 using EmojiFeld.Kern;
+using EmojiFeld.Kern.Bausteine;
 using EmojiFeld.Zeichnen;
 using SkiaSharp;
 
@@ -83,6 +84,37 @@ public sealed class ZeichnenTests(Xunit.Abstractions.ITestOutputHelper ausgabe)
             Speichere(gefunden, stamm + ".suche.png");
             Speichere(symbole, stamm + ".symbole.png");
             Speichere(kaomoji, stamm + ".kaomoji.png");
+        }
+    }
+
+    [Fact]
+    public void Die_Vorschau_bricht_um_und_zeichnet_Text_Art_Warnung_und_Knoepfe()
+    {
+        using var zeichner = Zeichner(new Optionen());
+        const string Code = "public static int Summe(IEnumerable<int> werte)\n{\n\treturn werte.Aggregate(0, (summe, wert) => summe + wert); // und noch ein langer Kommentar dahinter\n}";
+
+        var zeilen = zeichner.Umbreche(Code);
+        var spalten = zeichner.Umbreche(new string('x', 500))[0].Length; // ohne Leerzeichen: volle Breite
+        var vorschau = new Vorschau(
+            new Baustein("datei:a", "Summe", "", Herkunft.Datei), Code, Einfuegeart.Automatisch,
+            new Ziel(Zieltyp.Anderes, "org.kde.kate"), zeilen, zeichner.Vorschauzeilen);
+        var bild = zeichner.ZeichneBlatt(vorschau, 2);
+
+        Assert.InRange(spalten, 40, 80);
+        Assert.Equal("public static int Summe(IEnumerable<int> werte)", zeilen[0]);
+        Assert.StartsWith("    return ", zeilen[2]); // Tabulator als vier Leerzeichen
+        Assert.True(zeilen.Count > 4, "die lange Zeile wird nicht umbrochen");
+        Assert.Equal(Code.Replace("\t", "    ").Replace("\n", string.Empty), string.Concat(zeilen));
+        Assert.True(zeichner.Vorschauzeilen >= 10);
+        // Ohne Leerzeichen wird hart geteilt; ostasiatische Zeichen zählen doppelt.
+        Assert.Equal(2, zeichner.Umbreche(new string('x', spalten + 1)).Count);
+        Assert.Equal(2, zeichner.Umbreche(new string('漢', (spalten / 2) + 2)).Count);
+        Assert.Equal((bild.Breite * bild.Hoehe * 16, 0xFF), (bild.Pixel.Length, bild.Pixel[(bild.Breite * 4 * bild.Hoehe) + 3]));
+        Assert.NotEqual(zeichner.ZeichneBlatt(vorschau.AndereArt(2), 2).Pixel, bild.Pixel);
+
+        if (Environment.GetEnvironmentVariable("EMOJI_FELD_BILD") is { Length: > 0 } ziel)
+        {
+            Speichere(bild, Path.ChangeExtension(ziel, null) + ".vorschau.png");
         }
     }
 

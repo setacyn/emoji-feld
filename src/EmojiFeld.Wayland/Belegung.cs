@@ -13,6 +13,7 @@ internal sealed unsafe partial class Belegung : IDisposable
     private const string Bibliothek = "libxkbcommon.so.0";
     private const uint TextFassung1 = 1;
     private const int EvdevVersatz = 8;
+    private const char LateinischBis = (char)0x24F; // Ende von „Latin Extended-B“
 
     private readonly nint _kontext = KontextNeu(0);
     private nint _keymap;
@@ -68,6 +69,40 @@ internal sealed unsafe partial class Belegung : IDisposable
         return laenge is > 0 and < Platz ? System.Text.Encoding.UTF8.GetString(puffer, laenge) : string.Empty;
     }
 
+    /// <summary>
+    /// Die Beschriftung der Taste: Grundebene der gerade gewählten Belegung, klein. Schreibt diese keine
+    /// lateinischen Zeichen (etwa kyrillisch), gilt die erste Belegung.
+    /// </summary>
+    public string Grundzeichen(int code)
+    {
+        if (_zustand == 0)
+        {
+            return string.Empty;
+        }
+
+        var taste = (uint)(code + EvdevVersatz);
+        var zeichen = InEbeneNull(taste, BelegungDerTaste(_zustand, taste));
+        return zeichen.Length == 1 && zeichen[0] > LateinischBis ? InEbeneNull(taste, 0) : zeichen;
+    }
+
+    private string InEbeneNull(uint taste, uint belegung)
+    {
+        uint* symbole;
+
+        if (SymboleDerEbene(_keymap, taste, belegung, 0, &symbole) != 1)
+        {
+            return string.Empty;
+        }
+
+        const int Platz = 16;
+        var puffer = stackalloc byte[Platz];
+        var laenge = SymbolAlsUtf8(symbole[0], puffer, Platz) - 1; // die Länge zählt die Abschlussnull mit
+        var zeichen = laenge is > 0 and < Platz ? System.Text.Encoding.UTF8.GetString(puffer, laenge) : string.Empty;
+        return zeichen.Length == 1 && !char.IsControl(zeichen[0]) && !char.IsWhiteSpace(zeichen[0])
+            ? zeichen.ToLowerInvariant()
+            : string.Empty;
+    }
+
     public void Dispose()
     {
         Gib();
@@ -99,6 +134,15 @@ internal sealed unsafe partial class Belegung : IDisposable
 
     [LibraryImport(Bibliothek, EntryPoint = "xkb_state_key_get_utf8")]
     private static partial int Utf8DerTaste(nint zustand, uint taste, byte* puffer, nuint groesse);
+
+    [LibraryImport(Bibliothek, EntryPoint = "xkb_state_key_get_layout")]
+    private static partial uint BelegungDerTaste(nint zustand, uint taste);
+
+    [LibraryImport(Bibliothek, EntryPoint = "xkb_keymap_key_get_syms_by_level")]
+    private static partial int SymboleDerEbene(nint keymap, uint taste, uint belegung, uint ebene, uint** symbole);
+
+    [LibraryImport(Bibliothek, EntryPoint = "xkb_keysym_to_utf8")]
+    private static partial int SymbolAlsUtf8(uint symbol, byte* puffer, nuint groesse);
 
     [LibraryImport(Bibliothek, EntryPoint = "xkb_state_unref")]
     private static partial void ZustandFrei(nint zustand);

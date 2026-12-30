@@ -7,12 +7,12 @@ internal sealed class Hautton(Feldsitzung sitzung, Feldbuehne buehne, Einsetzen 
 {
     public void Ausfuehren()
     {
-        if (sitzung.Auswahl is not { Gewaehlt: { } eintrag } auswahl)
+        if (sitzung.Auswahl is not { } auswahl)
         {
             return;
         }
 
-        if (eintrag.Toene.Count == 0)
+        if (auswahl.Gewaehlt is not Emoji { Toene.Count: > 0 } eintrag)
         {
             einsetzen.Ausfuehren();
             return;

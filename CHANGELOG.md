@@ -2,6 +2,39 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach SemVer.
 
+## [0.4.1] – 2026-12-30
+
+### Geändert
+- Ab Werk setzt Strg+. bei offenem Feld „…“ ein, wie Strg+Pfeil die Pfeilzeichen, statt das Feld zu schließen
+  und ins Programm zu gehen. `"kuerzel": "ohnePfeile"` lässt Strg+. stehen. Eine vorhandene `bausteine.json`
+  mit `tasten` wird nicht geändert: dort kommt die Zeile `".": { "text": "…" }` von Hand oder über das Zahnrad
+  dazu.
+
+## [0.4.0] – 2026-12-30
+
+### Hinzugefügt
+- Eigene Strg-Tasten bei offenem Feld: ab Werk setzen Strg+← ↑ → ↓ die Pfeilzeichen ein. Belegbar mit Text,
+  Datei, verlinkter Datei oder Vorlage in `~/Emoji-Feld/bausteine.json`.
+- Textbausteine aus Dateien unter `~/Emoji-Feld/bausteine/` (mehrere je Datei mit `=== Name`), verlinkte
+  Dateien und eingebaute Vorlagen samt Code-Gerüsten; Platzhalter für Datum, Uhrzeit, Kalenderwoche und Cursor.
+- Lange Texte zeigen erst eine Vorschau mit Wahl der Einfügeart. In erkannten Terminals (auch in Kate und
+  Dolphin) kommen sie „wie eingefügt“ an: eine Shell mit Einfüge-Modus (bash, zsh, fish) führt nichts aus,
+  eine ohne ihn (etwa `dash`) führt die Zeilen aus.
+- Ansicht „Bausteine“ mit Suche, je Eintrag ein Zahnrad (F2: auf eine Taste legen, lösen, bearbeiten,
+  Vorschau, Einfügeart, „Danach“, Favorit), Tastenbild beim Halten von Strg oder über ⌨, neue Bausteine mit
+  Einfg bzw. „＋ Neu“, Knöpfe zum Schließen, Anheften, für das Zahnrad und das Tastenbild; Klick auf das
+  Dreieck öffnet die Hauttöne.
+- Einstellungen `bausteine`, `datenordner`, `kuerzel`, `nachLangemSchliessen`, `zielerkennung`, `terminals`,
+  `terminalsImFenster`, `tastenbildNachMs`, `editor`, `ordnerBefehl`.
+
+### Geändert
+- Bei offenem Feld setzt Strg+Pfeil jetzt das Pfeilzeichen ein, statt wortweise zu springen
+  (`"kuerzel": "ohnePfeile"` stellt das Alte her).
+- Ein Klick auf das Dreieck in der Ecke öffnet die Hauttöne, statt einzusetzen. Das Feld hat einen fünften
+  Reiter und statt des Hinweistexts unten Knöpfe (`"bausteine": false` zeigt es wie bisher).
+- Langer Text geht in Stücken an das Programm; ein unerwarteter Fehler schließt nur das Feld, statt den Dienst
+  zu beenden. Scheitert dabei das Öffnen, startet die Ersatz-Auswahl.
+
 ## [0.3.2] – 2026-12-29
 
 ### Geändert

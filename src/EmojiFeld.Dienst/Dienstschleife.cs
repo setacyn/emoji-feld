@@ -21,7 +21,11 @@ internal sealed record Standantwort(
     int Index,
     int Oeffnungen,
     double? OeffnungMs,
-    int Pid);
+    int Pid,
+    bool Vorschau,
+    bool Meldung,
+    bool Menue,
+    bool Tastenbild);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(Standantwort))]
@@ -50,32 +54,38 @@ internal sealed class Dienstschleife
         flaeche.Dargestellt += AufDargestellt;
     }
 
-    public void Laufe(Wachhund wachhund)
+    public void Laufe(Wachhund wachhund, Absturzschutz schutz)
     {
+        _wayland.Fehlerfang = schutz.Fange;
         wachhund.Starte();
 
         while (!_ende)
         {
-            var bereit = new List<Socket> { _wayland.Socket, _socket.Lauscher };
-            var ruhe = Kuerzeste(_steuerung.Wartezeit, _flaeche.Wartezeit);
-
-            wachhund.Ruht();
-            Socket.Select(bereit, null, null, (int)ruhe.TotalMicroseconds);
-            wachhund.Arbeitet();
-
-            if (bereit.Contains(_wayland.Socket))
-            {
-                _wayland.Lies();
-            }
-
-            if (bereit.Contains(_socket.Lauscher))
-            {
-                _socket.Bediene(Antworte);
-            }
-
-            _steuerung.Takt();
-            _flaeche.Takt();
+            schutz.Schuetze(() => Runde(wachhund, schutz));
         }
+    }
+
+    private void Runde(Wachhund wachhund, Absturzschutz schutz)
+    {
+        var bereit = new List<Socket> { _wayland.Socket, _socket.Lauscher };
+        var ruhe = Kuerzeste(_steuerung.Wartezeit, _flaeche.Wartezeit);
+
+        wachhund.Ruht();
+        Socket.Select(bereit, null, null, (int)ruhe.TotalMicroseconds);
+        wachhund.Arbeitet();
+
+        if (bereit.Contains(_wayland.Socket))
+        {
+            _wayland.Lies();
+        }
+
+        if (bereit.Contains(_socket.Lauscher))
+        {
+            _socket.Bediene(befehl => schutz.Beantworte(() => Antworte(befehl)));
+        }
+
+        _steuerung.Takt();
+        _flaeche.Takt();
     }
 
     private static TimeSpan Kuerzeste(params ReadOnlySpan<TimeSpan?> fristen)
@@ -140,7 +150,8 @@ internal sealed class Dienstschleife
         var antwort = new Standantwort(
             feld.Textfeld, feld.Passwort, feld.Offen, feld.Griff, _flaeche.Abgebildet, _flaeche.Frei,
             _flaeche.Nachputzen.ToString().ToLowerInvariant(), feld.Ansicht, feld.Abschnitt, feld.Index,
-            _oeffnungen, _oeffnungMs, Environment.ProcessId);
+            _oeffnungen, _oeffnungMs, Environment.ProcessId, feld.Vorschau, feld.Meldung,
+            feld.Menue, feld.Tastenbild);
 
         return JsonSerializer.Serialize(antwort, StandJson.Default.Standantwort);
     }
