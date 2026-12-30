@@ -12,7 +12,8 @@ internal sealed record Feldbefehle(
     Schliessen Schliessen,
     BausteinEinsetzen Baustein,
     Bausteinpflege Pflege,
-    Blaetter Blaetter);
+    Blaetter Blaetter,
+    Groessenwahl Groesse);
 
 /// <summary>Die Uhren der Tasten: Wiederholung beim Halten und Strg allein für das Tastenbild.</summary>
 internal sealed record Tastenuhren(Tastenwiederholung Wiederholung, Haltefrist Strg);
@@ -89,6 +90,13 @@ internal sealed class TasteVerarbeiten(
                 return false;
             case Tastenbefehl.OrdnerOeffnen:
                 befehle.Pflege.OeffneOrdner();
+                return false;
+            // Die Größe lässt Blatt und Meldung stehen, soweit sie noch passen.
+            case Tastenbefehl.Groesser or Tastenbefehl.Kleiner:
+                befehle.Groesse.Zoome(deutung.Befehl == Tastenbefehl.Groesser ? 1 : -1);
+                return false;
+            case Tastenbefehl.Standardgroesse:
+                befehle.Groesse.Standard();
                 return false;
             case Tastenbefehl.BlattBewegen or Tastenbefehl.BlattWert or Tastenbefehl.BlattZurueck
                 or Tastenbefehl.TasteGewaehlt or Tastenbefehl.TasteLoesen or Tastenbefehl.Bearbeiten:
@@ -174,6 +182,9 @@ internal sealed class TasteVerarbeiten(
             Anlegen = funktionen && auswahl.Aktuell.Art is Ansichtsart.Bausteine or Ansichtsart.Suche,
             Belegt = haltung.Strg ? Belegt(code, haltung.Umschalt) : null,
             Taste = blatt == Blattart.Belegen ? Taste(code, haltung.Umschalt) : null,
+            Groessentaste = einstellungen.GroesseAenderbar && haltung.Strg
+                ? Tastendeutung.Groessentaste(code, belegung.Grundzeichen(code))
+                : null,
         };
         // Im Menü zählt „e“ auch ohne Suche.
         var zeichen = einstellungen.Tippen == Tippmodus.Suchen || blatt == Blattart.Menue ? belegung.Zeichen(code) : null;

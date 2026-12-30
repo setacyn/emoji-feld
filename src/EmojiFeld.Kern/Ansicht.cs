@@ -54,6 +54,14 @@ public sealed class Ansicht
 
     public int Anzahl { get; }
 
+    /// <summary>
+    /// Dieselben Einträge in derselben Reihenfolge, neu umbrochen: Abschnitte in voller Rasterbreite bekommen die
+    /// neue Spaltenzahl, Kaomoji und Bausteine behalten ihre eigene.
+    /// </summary>
+    public Ansicht MitSpalten(int bisher, int neu) => bisher == neu
+        ? this
+        : new(Art, Abschnitte.Select(a => a.Spalten == bisher ? a with { Spalten = neu } : a).ToList());
+
     public IEintrag? Eintrag(int index) =>
         index >= 0 && index < Anzahl
             ? Abschnitte[AbschnittVon(index)].Eintraege[index - Anfang(AbschnittVon(index))]

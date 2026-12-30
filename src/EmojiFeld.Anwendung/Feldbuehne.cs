@@ -49,7 +49,7 @@ internal sealed class Feldbuehne(
     {
         var (modus, bestand) = (einstellungen.Kuerzel, sitzung.Bestand);
         return Ansichtenbau.Baue(
-            sitzung.Katalog, sitzung.Verlauf, einstellungen.Raster, einstellungen.HaeufigAnzahl, einstellungen.ZuletztAnzahl,
+            sitzung.Katalog, sitzung.Verlauf, sitzung.Mass.Raster, einstellungen.HaeufigAnzahl, einstellungen.ZuletztAnzahl,
             einstellungen.Bausteine ? Bausteinansicht.Favoriten(bestand, modus, sitzung.Verlauf.Favoriten) : null,
             einstellungen.Bausteine ? Bausteinansicht.Baue(bestand, modus) : null);
     }
@@ -65,6 +65,31 @@ internal sealed class Feldbuehne(
         }
     }
 
+    /// <summary>
+    /// Neue Maße: ab jetzt wird so gezeichnet. Ein offenes Feld bleibt, wie es ist, nur neu umbrochen; ändert sich
+    /// das Raster, weicht das Blatt, weil sein Text dafür umbrochen war.
+    /// </summary>
+    public void Bemesse(Feldmass mass)
+    {
+        if (mass == sitzung.Mass)
+        {
+            return;
+        }
+
+        var neuesRaster = mass.Raster != sitzung.Mass.Raster;
+        sitzung.Mass = mass;
+        zeichner.Mass = mass;
+        _naechste = null;
+
+        if (neuesRaster)
+        {
+            sitzung.Blatt = null;
+            sitzung.Auswahl = sitzung.Auswahl?.MitRaster(mass.Raster);
+        }
+
+        Male();
+    }
+
     /// <summary>Nach dem Schließen steht das Vorzeichnen noch aus.</summary>
     public bool Faellig => _faellig;
 
@@ -74,7 +99,7 @@ internal sealed class Feldbuehne(
         _faellig = false;
         _bestand = sitzung.Bestand;
         UebernimmEigeneNamen();
-        _naechste = Auswahl.Oeffne(Ansichten(), einstellungen.Raster);
+        _naechste = Auswahl.Oeffne(Ansichten(), sitzung.Mass.Raster);
         _bild = zeichner.Zeichne(_naechste, sitzung.Verlauf, anzeige.Skalierung);
     }
 

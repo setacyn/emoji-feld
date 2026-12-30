@@ -25,6 +25,18 @@ public sealed class DesktopTheoryAttribute : TheoryAttribute
     public DesktopTheoryAttribute() => Skip = new DesktopFactAttribute().Skip;
 }
 
+/// <summary>Braucht zusätzlich spectacle, um mitten in einem Zug auf den Bildschirm zu sehen.</summary>
+public sealed class SchirmfotoFactAttribute : DesktopFactAttribute
+{
+    public SchirmfotoFactAttribute()
+    {
+        if (!File.Exists("/usr/bin/spectacle"))
+        {
+            Skip = "spectacle ist nicht installiert";
+        }
+    }
+}
+
 /// <summary>Braucht zusätzlich den veröffentlichten Ordner (EMOJI_FELD_BINARY) für das Einbauskript.</summary>
 public sealed class EinbauFactAttribute : DesktopFactAttribute
 {
@@ -227,6 +239,39 @@ internal sealed class Testdesktop : IDisposable
         Thread.Sleep(200);
     }
 
+    /// <summary>Zwei Klicks so dicht wie von Hand; <see cref="Klicke"/> wartet dafür zu lange.</summary>
+    public void Doppelklicke(double x, double y)
+    {
+        _eingabe!.Sende(_fake, 9, new Schreiber().Fix(x).Fix(y));
+        _eingabe.Rundreise();
+        Thread.Sleep(150);
+
+        foreach (var zustand in new uint[] { 1, 0, 1, 0 })
+        {
+            _eingabe.Sende(_fake, 2, new Schreiber().U(0x110).U(zustand));
+            _eingabe.Rundreise();
+            Thread.Sleep(60);
+        }
+
+        Thread.Sleep(300);
+    }
+
+    /// <summary>Setzt die Maus, ohne zu klicken.</summary>
+    public void Maus(double x, double y)
+    {
+        _eingabe!.Sende(_fake, 9, new Schreiber().Fix(x).Fix(y));
+        _eingabe.Rundreise();
+        Thread.Sleep(150);
+    }
+
+    /// <summary>Drückt oder löst die linke Taste, um mitten in einem Zug nachzusehen.</summary>
+    public void Maustaste(bool gedrueckt)
+    {
+        _eingabe!.Sende(_fake, 2, new Schreiber().U(0x110).U(gedrueckt ? 1u : 0u));
+        _eingabe.Rundreise();
+        Thread.Sleep(150);
+    }
+
     /// <summary>Drückt links bei (x, y), führt die Maus in Schritten um (wegX, wegY) und lässt los.</summary>
     public void Ziehe(double x, double y, double wegX, double wegY)
     {
@@ -254,6 +299,49 @@ internal sealed class Testdesktop : IDisposable
 
         Taste(0);
         Thread.Sleep(500);
+    }
+
+    /// <summary>
+    /// Wie <see cref="Ziehe"/>, aber die Maus bewegt sich wie eine echte: um Wege, nicht an Orte. Nur so meldet
+    /// KWin eine relative Bewegung, an der das Ziehen am Größengriff hängt.
+    /// </summary>
+    public void ZieheWege(double x, double y, double wegX, double wegY, Action? mittendrin = null, int schritte = 8)
+    {
+        void Sende(ushort opcode, Schreiber argumente)
+        {
+            _eingabe!.Sende(_fake, opcode, argumente);
+            _eingabe.Rundreise();
+            Thread.Sleep(120);
+        }
+
+        Sende(9, new Schreiber().Fix(x).Fix(y));
+        Sende(2, new Schreiber().U(0x110).U(1));
+
+        for (var schritt = 0; schritt < schritte; schritt++)
+        {
+            Sende(1, new Schreiber().Fix(wegX / schritte).Fix(wegY / schritte));
+        }
+
+        mittendrin?.Invoke();
+        Sende(2, new Schreiber().U(0x110).U(0));
+        Thread.Sleep(500);
+    }
+
+    /// <summary>Dreht das Mausrad über (x, y) um so viele Rasten; negativ: vom Körper weg.</summary>
+    public void Rad(double x, double y, int rasten)
+    {
+        _eingabe!.Sende(_fake, 9, new Schreiber().Fix(x).Fix(y));
+        _eingabe.Rundreise();
+        Thread.Sleep(150);
+
+        for (var i = 0; i < Math.Abs(rasten); i++)
+        {
+            _eingabe.Sende(_fake, 3, new Schreiber().U(0).Fix(15 * Math.Sign(rasten)));
+            _eingabe.Rundreise();
+            Thread.Sleep(150);
+        }
+
+        Thread.Sleep(200);
     }
 
     /// <summary>Lage des Eingabe-Panels laut KWin (x, y, Breite, Höhe).</summary>

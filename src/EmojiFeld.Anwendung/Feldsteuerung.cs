@@ -34,15 +34,17 @@ public sealed record Feldausgaenge(
     IBausteininhalt Inhalt,
     IZielerkennung Ziel,
     IBausteinablage Ablage,
-    IEditor Editor);
+    IEditor Editor,
+    IGroessenspeicher Groesse);
 
 /// <summary>Eingang der Anwendung: verteilt Ereignisse auf die Anwendungsfälle.</summary>
 public sealed class Feldsteuerung : IEingabeereignisse
 {
     private readonly int _radZeilen;
     private readonly Feldausgaenge _aus;
-    private readonly Feldmass _mass;
-    private readonly Feldsitzung _sitzung = new();
+    private readonly bool _groesseAenderbar;
+    private readonly Feldsitzung _sitzung;
+    private readonly Groessenwahl _groesse;
     private readonly Feldbuehne _buehne;
     private readonly Tastenwiederholung _wiederholung;
     private readonly Haltefrist _strg;
@@ -54,7 +56,9 @@ public sealed class Feldsteuerung : IEingabeereignisse
     {
         _aus = ausgaenge;
         _radZeilen = einstellungen.RadZeilen;
-        _mass = mass;
+        _groesseAenderbar = einstellungen.GroesseAenderbar;
+        var standard = mass with { Raster = einstellungen.Raster };
+        _sitzung = new() { Mass = standard };
         _buehne = new(ausgaenge.Zeichner, ausgaenge.Anzeige, ausgaenge.EigeneNamen, _sitzung, einstellungen);
         _wiederholung = new(uhr, einstellungen.WiederholVerzoegerung, einstellungen.WiederholAbstand);
         _strg = new(uhr, einstellungen.TastenbildNach);
@@ -63,6 +67,8 @@ public sealed class Feldsteuerung : IEingabeereignisse
             ausgaenge.Inhalt, ausgaenge.Ziel, ausgaenge.Textziel, ausgaenge.Tastenziel, ausgaenge.Zeichner);
         var baustein = new BausteinEinsetzen(_sitzung, _buehne, schliessen, wege, einstellungen, uhr);
         var quellen = new Bausteinquellen(ausgaenge.Bausteine, ausgaenge.Inhalt, ausgaenge.Ablage, ausgaenge.Editor);
+        _groesse = new(
+            _sitzung, _buehne, ausgaenge.Groesse, ausgaenge.Anzeige, standard, _groesseAenderbar, uhr);
         var suchen = new Suchen(_sitzung, _buehne, einstellungen);
         var anheften = new Anheften(_sitzung, _buehne, ausgaenge.Verlauf);
         var pflege = new Bausteinpflege(
@@ -80,9 +86,10 @@ public sealed class Feldsteuerung : IEingabeereignisse
             schliessen,
             baustein,
             pflege,
-            new Blaetter(_sitzung, vorschauen, menues, tasten));
+            new Blaetter(_sitzung, vorschauen, menues, tasten),
+            _groesse);
         _umschalten = new(
-            _sitzung, _buehne, schliessen, ausgaenge.Tastengriff, ausgaenge.Ersatz, ausgaenge.Bausteine);
+            _sitzung, _buehne, schliessen, _groesse, ausgaenge.Tastengriff, ausgaenge.Ersatz, ausgaenge.Bausteine);
         _taste = new(
             _sitzung, _buehne, _befehle, new Tastenuhren(_wiederholung, _strg), ausgaenge.Tastenziel, ausgaenge.Belegung,
             einstellungen);
@@ -120,6 +127,7 @@ public sealed class Feldsteuerung : IEingabeereignisse
         _buehne.Katalog(katalog);
         _sitzung.Verlauf = _aus.Verlauf.Lade();
         _sitzung.Bestand = _aus.Bausteine.Lies();
+        _groesse.Lade();
         _buehne.Bereite();
         return Ergebnis<Katalog>.Gut(katalog);
     }
@@ -187,8 +195,30 @@ public sealed class Feldsteuerung : IEingabeereignisse
         _aus.Tastenziel.Modifikatoren(stand);
     }
 
+    // Die Maus meldet Bildpunkte des gezeigten Feldes, die Maße gelten bei 100 %.
+    private (double X, double Y) Ohnezoom(double x, double y) =>
+        (x * 100 / _sitzung.Mass.Zoom, y * 100 / _sitzung.Mass.Zoom);
+
+    public bool Groessengriff(double x, double y)
+    {
+        (x, y) = Ohnezoom(x, y);
+        return _groesse.Trifft(x, y);
+    }
+
+    public bool GreifeGroesse(double x, double y)
+    {
+        _strg.Stoppe();
+        return Groessengriff(x, y) && _groesse.Greife();
+    }
+
+    public void ZieheGroesse(double wegX, double wegY) => _groesse.Ziehe(wegX, wegY);
+
+    public void LasseGroesse() => _groesse.Lasse();
+
     public void Klick(double x, double y)
     {
+        (x, y) = Ohnezoom(x, y);
+
         if (_sitzung.Auswahl is not { } auswahl)
         {
             return;
@@ -198,18 +228,20 @@ public sealed class Feldsteuerung : IEingabeereignisse
 
         if (_sitzung.Blatt is { } blatt)
         {
-            _befehle.Blaetter.Klick(_mass.Blatttreffer(x, y, blatt));
+            _befehle.Blaetter.Klick(_sitzung.Mass.Blatttreffer(x, y, blatt));
             return;
         }
 
         _buehne.Raeume();
-        Klick(auswahl, _mass.Treffer(x, y, auswahl), x, y);
+        Klick(auswahl, _sitzung.Mass.Treffer(x, y, auswahl), x, y);
     }
 
     public void Rechtsklick(double x, double y)
     {
+        (x, y) = Ohnezoom(x, y);
+
         if (_sitzung.Blatt is null && _sitzung.Auswahl is { } auswahl
-            && _mass.Treffer(x, y, auswahl) is { Art: Zielart.Eintrag or Zielart.Zahnrad, Index: >= 0 } platz)
+            && _sitzung.Mass.Treffer(x, y, auswahl) is { Art: Zielart.Eintrag or Zielart.Zahnrad, Index: >= 0 } platz)
         {
             _buehne.Zeige(auswahl.Waehle(platz.Index));
             _befehle.Anheften.Ausfuehren();
@@ -220,6 +252,13 @@ public sealed class Feldsteuerung : IEingabeereignisse
     {
         if (_sitzung.Auswahl is not { } auswahl)
         {
+            return;
+        }
+
+        if (_groesseAenderbar && _sitzung.Spur.Haltung.Strg)
+        {
+            _strg.Stoppe(); // wer zoomt, will danach kein Tastenbild
+            _groesse.Zoome(-schritte); // Rad vom Körper weg: größer
             return;
         }
 
@@ -277,7 +316,7 @@ public sealed class Feldsteuerung : IEingabeereignisse
     private void KlickAufEintrag(Platz platz, double x, double y)
     {
         var feld = platz.Feld;
-        var aufDemDreieck = _mass.Knoepfe && x >= feld.X + feld.Breite - 12 && y >= feld.Y + feld.Hoehe - 12;
+        var aufDemDreieck = _sitzung.Mass.Knoepfe && x >= feld.X + feld.Breite - 12 && y >= feld.Y + feld.Hoehe - 12;
 
         if (_sitzung.Spur.Haltung.Umschalt
             || (aufDemDreieck && _sitzung.Auswahl?.Gewaehlt is Emoji { Toene.Count: > 0 }))

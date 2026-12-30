@@ -12,7 +12,6 @@ public sealed class Feldzeichner : IFeldzeichner, IDisposable
 
     private static readonly string[] Ansichtsnamen = ["Start", "Emojis", "Symbole", "Kaomoji", "Bausteine"];
 
-    private readonly Feldmass _mass;
     private readonly Aussehen _aussehen;
     private readonly Farbschema _farben;
     private readonly bool _mitSuche;
@@ -27,7 +26,7 @@ public sealed class Feldzeichner : IFeldzeichner, IDisposable
 
     private Feldzeichner(Feldmass mass, SKTypeface emoji, Aussehen aussehen, bool mitSuche)
     {
-        _mass = mass;
+        Mass = mass;
         _emoji = emoji;
         _aussehen = aussehen;
         _farben = aussehen.Farben;
@@ -36,11 +35,14 @@ public sealed class Feldzeichner : IFeldzeichner, IDisposable
         _emojiSchrift = new SKFont(emoji, mass.Zelle * aussehen.EmojiProzent / 100f);
         _reiterSchrift = new SKFont(emoji, mass.Zelle * 0.45f);
         _schrift = new Schriftbild(aussehen);
-        _vorschau = new Vorschauzeichner(mass, _schrift);
+        _vorschau = new Vorschauzeichner(() => Mass, _schrift);
         _blaetter = new Blattzeichner(
-            mass, _schrift, (leinwand, pinsel, zeichen, feld) => MaleEmoji(leinwand, pinsel, zeichen, _reiterSchrift, feld));
-        _liste = new Listenzeichner(mass, _schrift);
+            () => Mass, _schrift, (leinwand, pinsel, zeichen, feld) => MaleEmoji(leinwand, pinsel, zeichen, _reiterSchrift, feld));
+        _liste = new Listenzeichner(() => Mass, _schrift);
     }
+
+    // Die Zellengröße ist fest; Spalten, Zeilen und Zoom ändern sich zur Laufzeit.
+    public Feldmass Mass { get; set; }
 
     private Textsatz Satz => _schrift.Satz;
 
@@ -97,23 +99,25 @@ public sealed class Feldzeichner : IFeldzeichner, IDisposable
     // Grund mit runden Ecken, darauf der Inhalt.
     private Feldbild Bild(int skalierung, Action<SKCanvas, SKPaint> inhalt)
     {
+        var aussen = Mass.Aussen;
         var info = new SKImageInfo(
-            _mass.Breite * skalierung, _mass.Hoehe * skalierung, SKColorType.Bgra8888, SKAlphaType.Premul);
+            aussen.Breite * skalierung, aussen.Hoehe * skalierung, SKColorType.Bgra8888, SKAlphaType.Premul);
         var pixel = new byte[info.BytesSize];
 
         using var bitmap = new SKBitmap(info);
         using (var leinwand = new SKCanvas(bitmap))
         {
             leinwand.Clear(SKColors.Transparent);
-            leinwand.Scale(skalierung);
+            // Bei 100 % genau die Skalierung; sonst füllt das Feld auch den gerundeten Rand.
+            leinwand.Scale(info.Width / (float)Mass.Breite, info.Height / (float)Mass.Hoehe);
             var deckung = (byte)(255 * _aussehen.Deckkraft / 100);
             using var pinsel = new SKPaint { IsAntialias = true, Color = _farben.Grund.WithAlpha(deckung) };
-            leinwand.DrawRoundRect(0, 0, _mass.Breite, _mass.Hoehe, _aussehen.Eckenradius, _aussehen.Eckenradius, pinsel);
+            leinwand.DrawRoundRect(0, 0, Mass.Breite, Mass.Hoehe, _aussehen.Eckenradius, _aussehen.Eckenradius, pinsel);
             inhalt(leinwand, pinsel);
         }
 
         bitmap.GetPixelSpan().CopyTo(pixel);
-        return new Feldbild(_mass.Breite, _mass.Hoehe, skalierung, pixel);
+        return new Feldbild(aussen.Breite, aussen.Hoehe, skalierung, pixel) { Zoom = Mass.Zoom };
     }
 
     public void Dispose()
@@ -133,18 +137,18 @@ public sealed class Feldzeichner : IFeldzeichner, IDisposable
             MaleSuchfeld(leinwand, pinsel, auswahl.Suche);
         }
 
-        foreach (var platz in _mass.Ordne(auswahl))
+        foreach (var platz in Mass.Ordne(auswahl))
         {
             MalePlatz(leinwand, pinsel, auswahl, verlauf, platz);
         }
 
         pinsel.Color = _farben.Linie;
-        leinwand.DrawRect(_mass.Rand, _mass.Rasterfeld.Y - 1, _mass.Rasterfeld.Breite, 1, pinsel);
+        leinwand.DrawRect(Mass.Rand, Mass.Rasterfeld.Y - 1, Mass.Rasterfeld.Breite, 1, pinsel);
         if (meldung is not null)
         {
             MaleMeldung(leinwand, pinsel, meldung);
         }
-        else if (_mass.Knoepfe)
+        else if (Mass.Knoepfe)
         {
             _liste.MaleFuss(leinwand, pinsel, auswahl);
         }
@@ -154,6 +158,25 @@ public sealed class Feldzeichner : IFeldzeichner, IDisposable
         }
 
         MaleRollbalken(leinwand, pinsel, auswahl);
+        MaleGriff(leinwand, pinsel);
+    }
+
+    // Drei schräge Striche in der Ecke unten rechts.
+    private void MaleGriff(SKCanvas leinwand, SKPaint pinsel)
+    {
+        if (!Mass.Griff || !Mass.Knoepfe)
+        {
+            return;
+        }
+
+        pinsel.Color = _farben.Gedaempft;
+        pinsel.StrokeWidth = 1.2f;
+        var (rechts, unten) = (Mass.Breite - 3f, Mass.Hoehe - 3f);
+
+        foreach (var laenge in (ReadOnlySpan<float>)[3f, 6.5f, 10f])
+        {
+            leinwand.DrawLine(rechts - laenge, unten, rechts, unten - laenge, pinsel);
+        }
     }
 
     private void MalePlatz(SKCanvas leinwand, SKPaint pinsel, Auswahl auswahl, Verlauf verlauf, Platz platz)
@@ -213,7 +236,7 @@ public sealed class Feldzeichner : IFeldzeichner, IDisposable
 
         if (eintrag.Schrift)
         {
-            var grad = eintrag.Zeichen.Length > 2 ? Textgrad : _mass.Zelle * 0.5f;
+            var grad = eintrag.Zeichen.Length > 2 ? Textgrad : Mass.Zelle * 0.5f;
             MaleMittig(leinwand, pinsel, eintrag.Zeichen, feld, Passend(eintrag.Zeichen, grad, feld.Breite), _farben.Schrift);
         }
         else
@@ -248,7 +271,7 @@ public sealed class Feldzeichner : IFeldzeichner, IDisposable
 
     private void MaleSuchfeld(SKCanvas leinwand, SKPaint pinsel, string suche)
     {
-        var feld = _mass.Suchfeld;
+        var feld = Mass.Suchfeld;
         pinsel.Color = _farben.Mulde;
         leinwand.DrawRoundRect(feld.X, feld.Y, feld.Breite, feld.Hoehe, 6, 6, pinsel);
         MaleEmoji(leinwand, pinsel, "🔍", _reiterSchrift, new Rechteck(feld.X, feld.Y, 30, feld.Hoehe));
@@ -267,7 +290,7 @@ public sealed class Feldzeichner : IFeldzeichner, IDisposable
 
     private void MaleFuss(SKCanvas leinwand, SKPaint pinsel, Auswahl auswahl)
     {
-        var fuss = _mass.Fuss;
+        var fuss = Mass.Fuss;
         var (name, hinweis) = auswahl.Gewaehlt is { } eintrag
             ? (eintrag.Name, eintrag is Emoji { Toene.Count: > 0 } ? "⇧⏎ Hautton · Strg+⏎ Favorit" : "Strg+⏎ Favorit")
             : (auswahl.Suche.Length > 0 ? "Nichts gefunden" : "Noch nichts benutzt", "Tab: weiter");
@@ -292,7 +315,7 @@ public sealed class Feldzeichner : IFeldzeichner, IDisposable
 
     private void MaleMeldung(SKCanvas leinwand, SKPaint pinsel, string meldung)
     {
-        var fuss = _mass.Fuss;
+        var fuss = Mass.Fuss;
         pinsel.Color = new SKColor(0xF5, 0xB9, 0x1E);
         Satz.Zeichne(leinwand, Satz.Gekuerzt(meldung, Kleingrad, fuss.Breite - 8),
             fuss.X + 4, Fusslinie(fuss), Kleingrad, pinsel);
@@ -301,19 +324,19 @@ public sealed class Feldzeichner : IFeldzeichner, IDisposable
     private void MaleRollbalken(SKCanvas leinwand, SKPaint pinsel, Auswahl auswahl)
     {
         var zeilen = auswahl.Aktuell.Zeilen;
-        var gesamt = zeilen.Sum(z => z.Hoehe) * _mass.Zelle / 2f;
-        var raster = _mass.Rasterfeld;
+        var gesamt = zeilen.Sum(z => z.Hoehe) * Mass.Zelle / 2f;
+        var raster = Mass.Rasterfeld;
 
         if (gesamt <= raster.Hoehe)
         {
             return;
         }
 
-        var davor = zeilen.Take(auswahl.ErsteZeile).Sum(z => z.Hoehe) * _mass.Zelle / 2f;
+        var davor = zeilen.Take(auswahl.ErsteZeile).Sum(z => z.Hoehe) * Mass.Zelle / 2f;
         var laenge = Math.Max(12, raster.Hoehe * raster.Hoehe / gesamt);
         var oben = raster.Y + ((raster.Hoehe - laenge) * Math.Min(1, davor / (gesamt - raster.Hoehe)));
         pinsel.Color = _farben.Linie;
-        leinwand.DrawRoundRect(_mass.Breite - 5, oben, 3, laenge, 1.5f, 1.5f, pinsel);
+        leinwand.DrawRoundRect(Mass.Breite - 5, oben, 3, laenge, 1.5f, 1.5f, pinsel);
     }
 
     private void Unterstreiche(SKCanvas leinwand, SKPaint pinsel, Rechteck feld, bool aktiv)
@@ -334,7 +357,7 @@ public sealed class Feldzeichner : IFeldzeichner, IDisposable
         }
         else
         {
-            MaleMittig(leinwand, pinsel, sinnbild, feld, _mass.Zelle * 0.4f, _farben.Schrift);
+            MaleMittig(leinwand, pinsel, sinnbild, feld, Mass.Zelle * 0.4f, _farben.Schrift);
         }
     }
 

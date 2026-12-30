@@ -5,18 +5,20 @@ using SkiaSharp;
 namespace EmojiFeld.Zeichnen;
 
 /// <summary>Die Vorschau eines langen Textes: Name, Text, Einfügeart, Knöpfe.</summary>
-internal sealed class Vorschauzeichner(Feldmass mass, Schriftbild schrift) : IDisposable
+internal sealed class Vorschauzeichner(Func<Feldmass> masse, Schriftbild schrift) : IDisposable
 {
+    private Feldmass Mass => masse();
+
     private const string Festbreite = "Noto Sans Mono";
 
     private readonly Textsatz _fest = new(Festbreite);
 
     private float Zeilenhoehe => MathF.Ceiling(schrift.Kleingrad * 1.45f);
 
-    public int SichtbareZeilen => Math.Max(1, (int)((mass.Textfeld.Hoehe - 8) / Zeilenhoehe));
+    public int SichtbareZeilen => Math.Max(1, (int)((Mass.Textfeld.Hoehe - 8) / Zeilenhoehe));
 
     public IReadOnlyList<string> Umbreche(string text) =>
-        Umbruch.In(text, (int)((mass.Textfeld.Breite - 18) / Math.Max(1, _fest.Breite("M", schrift.Kleingrad))));
+        Umbruch.In(text, (int)((Mass.Textfeld.Breite - 18) / Math.Max(1, _fest.Breite("M", schrift.Kleingrad))));
 
     public void Male(SKCanvas leinwand, SKPaint pinsel, Vorschau vorschau)
     {
@@ -27,16 +29,16 @@ internal sealed class Vorschauzeichner(Feldmass mass, Schriftbild schrift) : IDi
 
         if (vorschau.WarntVorShell)
         {
-            schrift.Schreibe(leinwand, pinsel, "In einer Shell wird jede Zeile ausgeführt.", mass.Warnzeile,
+            schrift.Schreibe(leinwand, pinsel, "In einer Shell wird jede Zeile ausgeführt.", Mass.Warnzeile,
                 schrift.Kleingrad, Schriftbild.Warnfarbe);
         }
         else if (vorschau.KlammertMehrzeilig)
         {
             schrift.Schreibe(leinwand, pinsel, "Ohne Einfüge-Modus (etwa dash) führt eine Shell die Zeilen aus.",
-                mass.Warnzeile, schrift.Kleingrad, farben.Gedaempft);
+                Mass.Warnzeile, schrift.Kleingrad, farben.Gedaempft);
         }
 
-        foreach (var platz in mass.Vorschauplaetze())
+        foreach (var platz in Mass.Vorschauplaetze())
         {
             var (text, grund) = platz.Art switch
             {
@@ -57,7 +59,7 @@ internal sealed class Vorschauzeichner(Feldmass mass, Schriftbild schrift) : IDi
 
     private void MaleKopf(SKCanvas leinwand, SKPaint pinsel, Vorschau vorschau)
     {
-        var kopf = mass.Vorschaukopf;
+        var kopf = Mass.Vorschaukopf;
         var umfang = vorschau.Umfang;
         var rechts = (int)schrift.Satz.Breite(umfang, schrift.Kleingrad) + 8;
         schrift.Schreibe(leinwand, pinsel, umfang, kopf with { X = kopf.X + kopf.Breite - rechts, Breite = rechts + 8 },
@@ -68,7 +70,7 @@ internal sealed class Vorschauzeichner(Feldmass mass, Schriftbild schrift) : IDi
 
     private void MaleText(SKCanvas leinwand, SKPaint pinsel, Vorschau vorschau)
     {
-        var feld = mass.Textfeld;
+        var feld = Mass.Textfeld;
         pinsel.Color = schrift.Farben.Mulde;
         leinwand.DrawRoundRect(feld.X, feld.Y, feld.Breite, feld.Hoehe, 6, 6, pinsel);
         pinsel.Color = schrift.Farben.Schrift;
@@ -102,7 +104,7 @@ internal sealed class Vorschauzeichner(Feldmass mass, Schriftbild schrift) : IDi
 
     private void MaleArt(SKCanvas leinwand, SKPaint pinsel, Vorschau vorschau)
     {
-        var zeile = mass.Artzeile;
+        var zeile = Mass.Artzeile;
         var art = vorschau.Art == Einfuegeart.Automatisch
             ? "automatisch: " + Menue.Artname(vorschau.Wirksam)
             : Menue.Artname(vorschau.Art);

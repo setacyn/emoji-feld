@@ -5,8 +5,10 @@ using SkiaSharp;
 namespace EmojiFeld.Zeichnen;
 
 /// <summary>Was die Bausteine zum Raster beitragen: ihre Zeilen, die Knöpfe und die Fußzeile dazu.</summary>
-internal sealed class Listenzeichner(Feldmass mass, Schriftbild schrift)
+internal sealed class Listenzeichner(Func<Feldmass> masse, Schriftbild schrift)
 {
+    private Feldmass Mass => masse();
+
     private Farbschema Farben => schrift.Farben;
 
     /// <summary>Name, Taste, Umfang; rechts bleibt Platz für das Zahnrad.</summary>
@@ -60,7 +62,7 @@ internal sealed class Listenzeichner(Feldmass mass, Schriftbild schrift)
     /// </summary>
     public void MaleFuss(SKCanvas leinwand, SKPaint pinsel, Auswahl auswahl)
     {
-        var fuss = mass.Fuss;
+        var fuss = Mass.Fuss;
         var text = auswahl.Gewaehlt switch
         {
             Baustein { Grund: { } grund } => grund,
@@ -68,7 +70,7 @@ internal sealed class Listenzeichner(Feldmass mass, Schriftbild schrift)
             { } eintrag => eintrag.Name,
             null => auswahl.Suche.Length > 0 ? "Nichts gefunden" : "Noch nichts benutzt",
         };
-        var links = mass.Fussknoepfe().Min(p => p.Feld.X) - fuss.X - 6;
+        var links = Mass.Fussknoepfe().Min(p => p.Feld.X) - fuss.X - 6;
         schrift.Schreibe(leinwand, pinsel, text, fuss with { Breite = links }, schrift.Textgrad, Farben.Schrift);
     }
 

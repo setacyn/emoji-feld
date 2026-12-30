@@ -342,7 +342,7 @@ public sealed class IntegrationTests(ITestOutputHelper ausgabe)
     [DesktopFact]
     public void Ziehen_an_der_Kopfleiste_verschiebt_das_Feld_und_es_bleibt_bedienbar()
     {
-        using var desktop = new Testdesktop(DreiEmojis, konfiguration: "\"verschieben\": true");
+        using var desktop = new Testdesktop(DreiEmojis); // ab Werk an
         var dialog = desktop.MitTextfeld("kdialog", "--inputbox", "Probe");
         Oeffne(desktop);
         var vorher = desktop.Panel();
@@ -376,10 +376,49 @@ public sealed class IntegrationTests(ITestOutputHelper ausgabe)
         Assert.Equal("🎯", Testdesktop.Inhalt(dialog));
     }
 
-    [DesktopFact]
-    public void Ab_Werk_haengt_das_Feld_am_Textcursor_laeuft_mit_und_laesst_sich_nicht_ziehen()
+    // Das Panel am Textcursor kann nicht wandern: beim ersten Zug läuft darum sein Bild mit.
+    [SchirmfotoFact]
+    public void Schon_beim_ersten_Zug_ist_zu_sehen_wohin_das_Feld_wandert()
     {
         using var desktop = new Testdesktop(DreiEmojis);
+        desktop.MitTextfeld("kdialog", "--inputbox", "Probe");
+        Oeffne(desktop);
+        var p = desktop.Panel();
+        var datei = Path.Combine(desktop.Ordner, "schirm.png");
+
+        SkiaSharp.SKColor Punkt(double x, double y)
+        {
+            File.Delete(datei);
+            desktop.Ausgabe("spectacle", "--background", "--nonotify", "--fullscreen", "--output", datei);
+            desktop.Warte(() => File.Exists(datei) && new FileInfo(datei).Length > 0, "kein Bildschirmfoto", 5000);
+            using var bild = SkiaSharp.SKBitmap.Decode(datei);
+            return bild.GetPixel((int)x, (int)y);
+        }
+
+        var grund = Punkt(p.X + 3, p.Y + 200); // der linke Rand des Feldes
+        desktop.Maus(p.X + 100, p.Y + 20);
+        desktop.Maustaste(true);
+
+        foreach (var schritt in new[] { 1, 2 })
+        {
+            desktop.Maus(p.X + 100 - (schritt * 120), p.Y + 20 - (schritt * 80));
+        }
+
+        Thread.Sleep(300);
+        Assert.Equal(grund, Punkt(p.X - 240 + 3, p.Y - 160 + 200)); // dorthin ist es schon gewandert
+        Assert.NotEqual(grund, Punkt(p.X + p.Breite - 20, p.Y + p.Hoehe - 30)); // die alte Stelle ist frei
+        desktop.Maustaste(false);
+
+        desktop.Warte(() => desktop.Ist("frei"), "Das Feld wurde nicht frei", 3000);
+        var frei = FreiesFeld(desktop);
+        Assert.InRange(frei.X - p.X, -242, -238);
+        Assert.InRange(frei.Y - p.Y, -162, -158);
+    }
+
+    [DesktopFact]
+    public void Ohne_verschieben_haengt_das_Feld_am_Textcursor_laeuft_mit_und_laesst_sich_nicht_ziehen()
+    {
+        using var desktop = new Testdesktop(DreiEmojis, konfiguration: "\"verschieben\": false");
         var dialog = desktop.MitTextfeld("kdialog", "--inputbox", "Probe");
         Oeffne(desktop);
         var vorher = desktop.Panel();

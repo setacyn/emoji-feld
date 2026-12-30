@@ -39,6 +39,9 @@ public static class Tastencodes
     public const int F12 = 88;
     public const int Einfg = 110;
     public const int Entf = 111;
+    public const int ZiffernblockMinus = 74;
+    public const int ZiffernblockPlus = 78;
+    public const int ZiffernblockNull = 82;
 
     /// <summary>Die Tasten des Ziffernblocks samt seinem Enter.</summary>
     public static bool IstZiffernblock(int code) =>
@@ -113,6 +116,15 @@ public enum Tastenbefehl
 
     NeuerBaustein,
     OrdnerOeffnen,
+
+    /// <summary>Alles größer (Zoom).</summary>
+    Groesser,
+
+    /// <summary>Alles kleiner (Zoom).</summary>
+    Kleiner,
+
+    /// <summary>Zurück zur Größe aus der Konfiguration.</summary>
+    Standardgroesse,
 }
 
 /// <summary>Was statt des Rasters zu sehen ist.</summary>
@@ -155,11 +167,26 @@ public readonly record struct Tastenlage(Haltung Haltung, Tippmodus Modus, bool 
 
     /// <summary>Beim Belegen: wie die gedrückte Taste heißt, falls sie sich belegen lässt.</summary>
     public Kuerzel? Taste { get; init; }
+
+    /// <summary>Was die Taste zusammen mit Strg an der Größe ändert; nichts, wenn sie das nicht tut.</summary>
+    public Tastenbefehl? Groessentaste { get; init; }
 }
 
 /// <summary>Was eine gedrückte Taste bei offenem Feld bedeutet.</summary>
 public static class Tastendeutung
 {
+    /// <summary>
+    /// Plus, Minus und Null, auf der Haupttastatur nach ihrer Beschriftung. „=“ zählt wie Plus: auf US-Tastaturen
+    /// teilen sich beide eine Taste.
+    /// </summary>
+    public static Tastenbefehl? Groessentaste(int code, string beschriftung) => (code, beschriftung) switch
+    {
+        (Tastencodes.ZiffernblockPlus, _) or (_, "+" or "=") => Tastenbefehl.Groesser,
+        (Tastencodes.ZiffernblockMinus, _) or (_, "-") => Tastenbefehl.Kleiner,
+        (Tastencodes.ZiffernblockNull, _) or (_, "0") => Tastenbefehl.Standardgroesse,
+        _ => null,
+    };
+
     // zeichen: was die Taste in der aktuellen Belegung schreibt; nur für die Suche gebraucht.
     public static Deutung Deute(int code, Tastenlage lage, string? zeichen = null)
     {
@@ -198,13 +225,14 @@ public static class Tastendeutung
             ?? Eingabe(code, lage, zeichen);
     }
 
-    // Tab, Enter und Komma gehören dem Feld; danach gilt die eigene Belegung.
+    // Tab, Enter und Komma gehören dem Feld; danach gilt die eigene Belegung, sie geht der Größe vor.
     private static Deutung MitStrg(int code, Tastenlage lage) => code switch
     {
         Tastencodes.Tab => new(lage.Haltung.Umschalt ? Tastenbefehl.VorigeAnsicht : Tastenbefehl.NaechsteAnsicht),
         Tastencodes.Enter or Tastencodes.ZiffernblockEnter =>
             new(lage.Blatt == Blattart.Keines ? Tastenbefehl.Anheften : Tastenbefehl.Einsetzen),
         _ when lage.Belegt is { } belegt && !lage.Haltung.AltGr => new(Tastenbefehl.Baustein) { Schluessel = belegt },
+        _ when lage.Groessentaste is { } groesse && !lage.Haltung.AltGr => new(groesse),
         _ => new(Tastenbefehl.Durchreichen),
     };
 
