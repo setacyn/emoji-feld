@@ -176,7 +176,7 @@ public sealed class GroesseAnwendungTests
         _welt.Beschriftung[TasteGleich] = "=";
     }
 
-    private Feldsteuerung Baue(bool aenderbar = true, Kuerzelmodus kuerzel = Kuerzelmodus.Alle)
+    private Feldsteuerung Baue(bool aenderbar = true, Kuerzelmodus kuerzel = Kuerzelmodus.Alle, Feldmass? mass = null)
     {
         var einstellungen = new Feldeinstellungen(
             Beispiele.Klein, 5, 3, TimeSpan.FromMilliseconds(400), TimeSpan.FromMilliseconds(40), Tastencodes.Punkt,
@@ -186,7 +186,7 @@ public sealed class GroesseAnwendungTests
             Kuerzel = kuerzel,
             Bausteine = true,
         };
-        var feld = new Feldsteuerung(_welt.Ausgaenge(), einstellungen, Mass, _uhr);
+        var feld = new Feldsteuerung(_welt.Ausgaenge(), einstellungen, mass ?? Mass, _uhr);
         Assert.True(feld.Starte().Ok);
         feld.TextfeldAktiviert();
         feld.Umschalten();
@@ -376,6 +376,55 @@ public sealed class GroesseAnwendungTests
 
         Assert.True(feld.GreifeGroesse(x, y));
         Assert.Equal(150, _welt.Mass.Zoom);
+    }
+
+    [Fact]
+    public void Nach_einem_Zug_stellt_der_Doppelklick_den_Standard_wieder_her()
+    {
+        var feld = Baue();
+        var (x, y) = Griff(_welt.Mass);
+        feld.GreifeGroesse(x, y);
+        feld.ZieheGroesse(2 * 40, 0);
+        feld.LasseGroesse();
+
+        (x, y) = Griff(_welt.Mass);
+        Assert.True(feld.GreifeGroesse(x, y));
+        feld.LasseGroesse();
+        _uhr.Vor(200);
+
+        Assert.False(feld.GreifeGroesse(x, y));
+        Assert.Equal((Mass.Raster, new Groesse()), (_welt.Mass.Raster, _welt.Gemerkt));
+    }
+
+    [Fact]
+    public void Hin_und_zurueck_gezogen_ist_kein_Klick()
+    {
+        _welt.Gemerkt = new Groesse(Zoom: 150);
+        var feld = Baue();
+        var (x, y) = Griff(_welt.Mass);
+        feld.GreifeGroesse(x, y);
+        feld.ZieheGroesse(2 * 60, 0);
+        feld.ZieheGroesse(0, 0);
+        feld.LasseGroesse();
+        _uhr.Vor(300);
+
+        Assert.True(feld.GreifeGroesse(x, y));
+        Assert.Equal((150, new Groesse(Zoom: 150)), (_welt.Mass.Zoom, _welt.Gemerkt));
+    }
+
+    [Fact]
+    public void Eine_Groessentaste_laesst_das_per_Knopf_geoeffnete_Tastenbild_stehen()
+    {
+        var mass = Mass with { Knoepfe = true };
+        _welt.Mass = mass;
+        var feld = Baue(mass: mass);
+        var knopf = mass.Ordne(_welt.Rasterbild!).First(p => p.Art == Zielart.Tasten).Feld;
+        feld.Klick(knopf.X + (knopf.Breite / 2.0), knopf.Y + (knopf.Hoehe / 2.0));
+        Assert.True(feld.Stand.Tastenbild);
+
+        Strg(feld, TasteGleich);
+
+        Assert.Equal((110, true), (_welt.Mass.Zoom, feld.Stand.Tastenbild));
     }
 
     private static void HalteStrgBisZumTastenbild(Feldsteuerung feld, Uhr uhr)

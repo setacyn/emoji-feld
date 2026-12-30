@@ -2,6 +2,13 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach SemVer.
 
+## [0.4.3] – 2026-12-30
+
+### Hinzugefügt
+- Acht Vorlagen für Arbeitsaufträge in der Gruppe „Prompts“: Erst Konzept, Zweiter Blick, Review-Auftrag, Stand
+  fortschreiben, Weiter, wo wir waren, Am Stück, Übergabe (Gerüst) und Notizkopf (mit Datum, Uhrzeit und Cursor).
+  Eigene Bausteine einer Gruppe „Prompts“ stehen in derselben Gruppe davor.
+
 ## [0.4.2] – 2026-12-30
 
 ### Hinzugefügt
