@@ -266,6 +266,18 @@ public sealed class EingabemethodeTests : IDisposable
         public void SkalierungGeaendert()
         {
         }
+
+        public bool Groessengriff(double x, double y) => false;
+
+        public bool GreifeGroesse(double x, double y) => false;
+
+        public void ZieheGroesse(double wegX, double wegY)
+        {
+        }
+
+        public void LasseGroesse()
+        {
+        }
     }
 
     // Beide Enden der Verbindung; die Gegenseite spielt den Compositor.

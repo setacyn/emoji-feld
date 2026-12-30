@@ -5,16 +5,18 @@ using SkiaSharp;
 namespace EmojiFeld.Zeichnen;
 
 /// <summary>Das Zahnrad-Menü und das Tastenbild.</summary>
-/// <param name="mass">Die Aufteilung des Feldes.</param>
+/// <param name="masse">Die Aufteilung des Feldes, wie sie gerade gilt.</param>
 /// <param name="schrift">Text und Knöpfe.</param>
 /// <param name="emoji">Zeichnet ein Farb-Emoji mittig in ein Feld.</param>
-internal sealed class Blattzeichner(Feldmass mass, Schriftbild schrift, Action<SKCanvas, SKPaint, string, Rechteck> emoji)
+internal sealed class Blattzeichner(Func<Feldmass> masse, Schriftbild schrift, Action<SKCanvas, SKPaint, string, Rechteck> emoji)
 {
+    private Feldmass Mass => masse();
+
     private Farbschema Farben => schrift.Farben;
 
     public void Male(SKCanvas leinwand, SKPaint pinsel, Menue menue)
     {
-        var kopf = mass.Vorschaukopf;
+        var kopf = Mass.Vorschaukopf;
 
         if (menue.Eintrag is Emoji { Schrift: false } farbig)
         {
@@ -28,7 +30,7 @@ internal sealed class Blattzeichner(Feldmass mass, Schriftbild schrift, Action<S
             schrift.Schreibe(leinwand, pinsel, titel, kopf, schrift.Textgrad, Farben.Schrift);
         }
 
-        foreach (var platz in mass.Menueplaetze(menue))
+        foreach (var platz in Mass.Menueplaetze(menue))
         {
             if (platz.Index == menue.Index)
             {
@@ -43,9 +45,9 @@ internal sealed class Blattzeichner(Feldmass mass, Schriftbild schrift, Action<S
 
     public void Male(SKCanvas leinwand, SKPaint pinsel, Tastenbild bild)
     {
-        schrift.Schreibe(leinwand, pinsel, "Strg +", mass.Vorschaukopf, schrift.Textgrad, Farben.Gedaempft);
+        schrift.Schreibe(leinwand, pinsel, "Strg +", Mass.Vorschaukopf, schrift.Textgrad, Farben.Gedaempft);
 
-        foreach (var platz in mass.Tastenplaetze(bild))
+        foreach (var platz in Mass.Tastenplaetze(bild))
         {
             switch (platz.Art)
             {
@@ -92,7 +94,7 @@ internal sealed class Blattzeichner(Feldmass mass, Schriftbild schrift, Action<S
     private void MaleText(SKCanvas leinwand, SKPaint pinsel, Tastenbild bild)
     {
         var zeile = new Rechteck(
-            mass.Rand, mass.Tastenoben + (4 * mass.Tastenhoehe) + 6, mass.Raster.Spalten * mass.Zelle, mass.Fusszeile - 6);
+            Mass.Rand, Mass.Tastenoben + (4 * Mass.Tastenhoehe) + 6, Mass.Raster.Spalten * Mass.Zelle, Mass.Fusszeile - 6);
         var (text, farbe) = bild switch
         {
             { Frage: { } frage } => (frage.Text, Schriftbild.Warnfarbe),
@@ -102,7 +104,7 @@ internal sealed class Blattzeichner(Feldmass mass, Schriftbild schrift, Action<S
             { Modus: Tastenbildmodus.Loesen } => ("Belegte Taste anklicken, um sie zu lösen.", Farben.Schrift),
             _ => (bild.Legende.Length > 0 ? bild.Legende : "Noch keine weiteren Tasten belegt.", Farben.Gedaempft),
         };
-        var platz = (bild.Frage is null ? mass.Hoehe - mass.Rand : mass.Knopfzeile.Y) - zeile.Y;
+        var platz = (bild.Frage is null ? Mass.Hoehe - Mass.Rand : Mass.Knopfzeile.Y) - zeile.Y;
         schrift.Absatz(leinwand, pinsel, text, zeile, Math.Max(1, platz / Math.Max(1, zeile.Hoehe)), farbe);
     }
 }

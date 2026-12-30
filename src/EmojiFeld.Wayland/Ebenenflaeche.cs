@@ -96,6 +96,13 @@ internal sealed class Ebenenflaeche
         verbindung.Sende(Flaeche, 6);
     }
 
+    /// <summary>Neue Größe und Lage; gilt mit dem nächsten Bild der Fläche.</summary>
+    public void Bemesse(int breite, int hoehe, int oben, int links)
+    {
+        _zubehoer.Verbindung.Sende(_ebene, 0, new Schreiber().I(breite).I(hoehe));
+        _zubehoer.Verbindung.Sende(_ebene, 3, new Schreiber().I(oben).I(0).I(0).I(links));
+    }
+
     /// <summary>Bildet die Fläche durchsichtig ab; ruft fertig, wenn das Bild dargestellt ist.</summary>
     public void FuelleDurchsichtig(Action? fertig = null)
     {

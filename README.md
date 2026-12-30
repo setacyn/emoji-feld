@@ -11,7 +11,8 @@ setzen eigene Strg-Tasten Zeichen und Textbausteine ein. Ohne Zwischenablage.
 Das Programm ist eine **eigene Eingabemethode**: KWin startet es als Dienst, der die Textfelder gemeldet
 bekommt und Text einsetzen kann.
 
-Das Feld hängt am Textcursor und läuft beim Schreiben mit, auch in die nächste Zeile. Solange es offen
+Das Feld hängt am Textcursor und läuft beim Schreiben mit, auch in die nächste Zeile. An der Kopfleiste lässt
+es sich für dieses Mal wegziehen, an der Ecke unten rechts [größer ziehen](#größe). Solange es offen
 ist, wird nichts umsortiert: Einträge und Auswahl bleiben, wo sie sind; die neue Ordnung gilt beim nächsten
 Öffnen. Mit `"reihenfolge": "sofort"` ordnet sich die Start-Ansicht nach jedem Einsetzen neu.
 
@@ -49,12 +50,29 @@ ist, wird nichts umsortiert: Einträge und Auswahl bleiben, wo sie sind; die neu
 | Einfg / Umschalt+Einfg (in „Bausteine“ und Suche) | neuer Baustein / Datenordner öffnen |
 | Satzzeichen, unbelegte Strg-Kürzel, Alt-Kürzel, andere Tasten | Feld zu, die Taste geht ins Programm |
 | Mausrad | rollen |
-| Ziehen an der Kopfleiste (nur mit `"verschieben": true`) | Feld verschieben; es bleibt dort bis zum Schließen |
+| Ziehen an der Kopfleiste (abschaltbar: `"verschieben": false`) | Feld verschieben; es bleibt dort bis zum Schließen |
+| Ziehen an der Ecke unten rechts | mehr oder weniger Spalten und Zeilen ([Größe](#größe)) |
+| Strg+Mausrad, Strg+Plus / Minus | alles größer oder kleiner |
+| Doppelklick auf die Ecke, Strg+0 | Standardgröße |
 | Fokuswechsel | Feld zu |
 | Passwortfeld | Feld öffnet nicht, keine Taste wird gelesen |
 | Programm ohne Textfeld (X11) | die Ersatz-Auswahl startet |
 
 Mit `"tippen": "durchreichen"` gibt es keine Suche: Jedes Zeichen schließt das Feld und geht ins Programm.
+
+## Größe
+
+| du willst | Maus | Tasten |
+|---|---|---|
+| mehr Platz (Spalten und Zeilen) | Ecke unten rechts ziehen | |
+| alles größer oder kleiner (70 bis 200 %) | Strg+Mausrad | Strg+Plus / Minus |
+| Standard | Doppelklick auf die Ecke | Strg+0 |
+
+Die Größe wird in `~/.local/state/emoji-feld/groesse.json` gemerkt. Standard sind die Maße aus der
+Konfiguration; „Standard“ entfernt nur diese Datei. Kleiner, als Liste, Vorschau und Tastenbild lesbar
+brauchen, wird das Feld nicht, und nicht größer als der Bildschirm. Liegt ein Baustein auf Strg+Plus, Strg+Minus
+oder Strg+0, gewinnt der Baustein. Mit `"groesseAenderbar": false` gibt es keinen Griff, die Tasten gehen wie
+jedes unbelegte Kürzel ins Programm, und es gelten die Maße aus der Konfiguration.
 
 ## Eigene Namen und Stichwörter
 
@@ -281,13 +299,14 @@ Ohne Befehl läuft der Dienst (nur, wenn KWin ihn mit `WAYLAND_SOCKET` startet).
   "wiederholAbstandMs": 40,
   "schliesstaste": 52,                       // Tastencode, schließt zusammen mit Meta (52 = Punkt)
   "nachbild": "bildschirm",                  // oder "puffer", "aus"
-  "verschieben": false,                      // true: an der Kopfleiste mit der Maus ziehen
+  "verschieben": true,                       // an der Kopfleiste mit der Maus ziehen; false: bleibt am Cursor
+  "groesseAenderbar": true,                  // Ecke ziehen, Strg+Mausrad, Strg+Plus/Minus/0
 
   // Tasten und Bausteine
   "datenordner": "~/Emoji-Feld",             // eigene Bausteine und ihre Tasten
-  "kuerzel": "alle",                         // "ohnePfeile": Strg+Pfeil springt wie gewohnt; "aus": keine Strg-Kürzel
+  "kuerzel": "alle",                         // "ohnePfeile": Strg+Pfeil springt wie gewohnt; "aus": keine Baustein-Kürzel
   "nachLangemSchliessen": true,              // false: auch nach langem Text bleibt das Feld offen
-  "bausteine": true,                         // false: ohne Ansicht und Knöpfe; mit "kuerzel": "aus" dazu wie 0.3
+  "bausteine": true,                         // false: ohne Ansicht und Knöpfe (auch der Griff ist unsichtbar, zieht aber)
   "tastenbildNachMs": 300,                   // so lange Strg halten zeigt das Tastenbild; 0: nie
   "editor": ["xdg-open"],                    // „Text bearbeiten“; der Pfad wird angehängt
   "ordnerBefehl": ["xdg-open"],              // „Ordner öffnen“
@@ -337,7 +356,7 @@ der nächsten Anmeldung.
 | `EmojiFeld.Anwendung` | Anwendungsfälle und alle Ports | Kern |
 | `EmojiFeld.Wayland` | eigener schmaler Wayland-Client: Eingabemethode, Fläche, Maus | Anwendung, Kern |
 | `EmojiFeld.Zeichnen` | Feldbild mit SkiaSharp und HarfBuzz | Anwendung, Kern |
-| `EmojiFeld.Daten` | Katalog (Unicode + CLDR), Verlaufsdatei, eigene Namen, Bausteine und Vorlagen, Ersatzbefehl | Anwendung, Kern |
+| `EmojiFeld.Daten` | Katalog (Unicode + CLDR), Verlaufs- und Größendatei, eigene Namen, Bausteine und Vorlagen, Ersatzbefehl | Anwendung, Kern |
 | `EmojiFeld.Dienst` | Zusammenbau, Optionen, Steuersocket, Befehlszeile | alle |
 
 Die Richtung erzwingt `ArchitekturTests.cs`.
@@ -378,7 +397,7 @@ Das Programm kann Tasten sehen. Darum:
 - KWin hat nur einen Platz für die Eingabemethode: Bildschirmtastatur oder fcitx laufen nicht gleichzeitig.
 - X11-Programme melden kein Textfeld; für sie gibt es nur die Ersatz-Auswahl.
 - Ein Klick in dasselbe Textfeld schließt das Feld nicht; das Protokoll meldet ihn nicht.
-- Verschieben (`"verschieben": true`) ist nur mit einem Bildschirm geprüft.
+- Verschieben und die Grenze „nicht größer als der Bildschirm“ sind nur mit einem Bildschirm geprüft.
 
 ## Lizenz
 

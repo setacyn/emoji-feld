@@ -18,6 +18,7 @@ internal sealed class Umschalten(
     Feldsitzung sitzung,
     Feldbuehne buehne,
     Schliessen schliessen,
+    Groessenwahl groesse,
     ITastengriff griff,
     IErsatzauswahl ersatz,
     IBausteinverzeichnis bausteine)
@@ -50,6 +51,7 @@ internal sealed class Umschalten(
         sitzung.Bestand = bausteine.Lies();
         sitzung.Blatt = null;
         sitzung.Meldung = sitzung.Bestand.Hinweis;
+        groesse.BeimOeffnen();
         buehne.Oeffne();
         return Umschaltergebnis.Geoeffnet;
     }
