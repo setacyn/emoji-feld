@@ -25,6 +25,20 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
   geteilt.
 - Nach einem Fensterwechsel mit gehaltener Zusatztaste meldete das Einsetzen mit `{cursor}` dem Programm die Taste
   weiter als gehalten.
+- `einbau.sh einbauen` meldete bei einem Update unter Last Erfolg, obwohl noch die alte Fassung lief, oder der
+  Dienst blieb aus. Erfolg gilt jetzt erst, wenn ein neuer Dienst aus der neuen Datei antwortet; sonst schaltet
+  das Skript bis zu dreimal um und nennt dann den nächsten Schritt.
+- `einbau.sh zurueck` ohne vorherigen Einbau (auch ein zweites Mal) hob eine fremde Eingabemethode auf.
+- Wurde unter dem verschobenen Feld der Bildschirm abgeschaltet oder abgezogen, endete der Dienst. Das Feld kommt
+  jetzt an den Textcursor zurück.
+- Nach dem Aus- und Wiedereinschalten eines Bildschirms ließ sich das Feld dort bis zum Neustart des Dienstes
+  nicht verschieben.
+- `emoji-feld einsetzen` mit `{cursor}` bei geschlossenem Feld schaltete die Feststelltaste im Programm aus.
+- Sehr viele Zusatzzeichen an einem Zeichen hielten das Einsetzen so lange auf, dass der Dienst beendet wurde und
+  nur ein Teil des Textes ankam.
+- „Taste lösen“ aus der Suche und danach eine Pfeiltaste schloss das Feld mit einer Fehlermeldung.
+- Ein leerer Pfad oder `null` in einem Befehl der Konfiguration verhinderte den Start des Dienstes; jetzt gilt
+  dafür die Vorgabe, mit einer Meldung.
 
 ## [0.4.3] – 2026-12-30
 

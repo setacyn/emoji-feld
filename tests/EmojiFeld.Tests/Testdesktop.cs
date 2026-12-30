@@ -59,7 +59,7 @@ public sealed class EinbauFactAttribute : DesktopFactAttribute
 /// </summary>
 internal sealed class Testdesktop : IDisposable
 {
-    private static readonly string[] Fremd = 
+    private static readonly string[] Fremd =
         ["WAYLAND_DISPLAY", "WAYLAND_SOCKET", "DISPLAY", "XAUTHORITY", "DBUS_SESSION_BUS_ADDRESS", "GTK_IM_MODULE",
             "QT_IM_MODULE", "XMODIFIERS", "XKB_DEFAULT_LAYOUT", "XKB_DEFAULT_VARIANT", "XKB_DEFAULT_MODEL",
             "XKB_DEFAULT_OPTIONS"];
@@ -78,9 +78,11 @@ internal sealed class Testdesktop : IDisposable
     // einbau: ohne vorgewählte Eingabemethode, mit KWins Kurzbefehlen und eigenem HOME wie ab Werk.
     // waylandProtokoll: KWin schreibt jede Anfrage seiner Klienten ins Protokoll.
     // rechtepruefung: KWin prüft die Rechte wie am echten Desktop; nur die Test-Eingabe bekommt ihren Eintrag.
+    // ausgaenge: Zahl der virtuellen Bildschirme nebeneinander.
     public Testdesktop(
         string[]? zuletzt = null, int skalierung = 1, string konfiguration = "", string belegung = "us", bool einbau = false,
-        bool waylandProtokoll = false, Dictionary<string, int>? haeufigkeit = null, bool rechtepruefung = false)
+        bool waylandProtokoll = false, Dictionary<string, int>? haeufigkeit = null, bool rechtepruefung = false,
+        int ausgaenge = 1)
     {
         _einbau = einbau;
         _waylandProtokoll = waylandProtokoll;
@@ -132,7 +134,7 @@ internal sealed class Testdesktop : IDisposable
             mv "$1.neu" "$1"
             i=0; while [ ! -e "$1.fertig" ] && [ $i -lt 600 ]; do sleep 0.2; i=$((i+1)); done
             """);
-        _desktop = StarteDesktop(skalierung);
+        _desktop = StarteDesktop(skalierung, ausgaenge);
 
         try
         {
@@ -220,6 +222,14 @@ internal sealed class Testdesktop : IDisposable
     // Kurzläufer: der Aufrufer gibt den Prozess selbst wieder frei.
     private Process Rufe(string programm, string plattform, params string[] argumente)
     {
+        var prozess = Process.Start(Startangaben(programm, plattform, argumente))!;
+        prozess.ErrorDataReceived += (_, e) => _fehler.Add(e.Data);
+        prozess.BeginErrorReadLine();
+        return prozess;
+    }
+
+    private ProcessStartInfo Startangaben(string programm, string plattform, params string[] argumente)
+    {
         var start = new ProcessStartInfo(programm, argumente) { RedirectStandardOutput = true, RedirectStandardError = true };
         Setze(start);
 
@@ -230,10 +240,7 @@ internal sealed class Testdesktop : IDisposable
 
         start.Environment["QT_QPA_PLATFORM"] = plattform;
         start.Environment["GDK_BACKEND"] = plattform == "xcb" ? "x11" : "wayland";
-        var prozess = Process.Start(start)!;
-        prozess.ErrorDataReceived += (_, e) => _fehler.Add(e.Data);
-        prozess.BeginErrorReadLine();
-        return prozess;
+        return start;
     }
 
     /// <summary>Startet ein Programm mit Textfeld und wartet, bis es sich beim Dienst gemeldet hat.</summary>
@@ -255,6 +262,52 @@ internal sealed class Testdesktop : IDisposable
         Assert.True(prozess.WaitForExit(60_000), "Skript hängt");
         Assert.True(prozess.ExitCode == 0, $"Skript {pfad} endete mit {prozess.ExitCode}: {ausgabe}\n--- Fehlerausgabe ---\n{string.Join('\n', _fehler)}\n--- kwin.log ---\n{Ende(Protokoll)}");
         return ausgabe.Trim();
+    }
+
+    /// <summary>Wie <see cref="Skript"/>, ohne Erfolg zu verlangen: mit Endwert und Fehlerausgabe.</summary>
+    public (int Endwert, string Ausgabe, string Fehler) Versuche(string pfad, params string[] argumente)
+    {
+        using var prozess = Process.Start(Startangaben("/bin/bash", "wayland", [pfad, .. argumente]))!;
+        var fehler = prozess.StandardError.ReadToEndAsync();
+        var ausgabe = prozess.StandardOutput.ReadToEndAsync();
+        Assert.True(prozess.WaitForExit(60_000), "Skript hängt");
+        return (prozess.ExitCode, ausgabe.Result.Trim(), fehler.Result.Trim());
+    }
+
+    /// <summary>
+    /// Ein Skript für <see cref="Versuche"/>, das das folgende ausführt, als verschluckte KWin neue Wahlen: die
+    /// ersten <paramref name="schreibvorgaenge"/> Änderungen der Eingabemethode wirken nicht.
+    /// </summary>
+    public string VerschluckteWahl(int schreibvorgaenge) => Schreibe($"verschluckt-{schreibvorgaenge}.sh", $$"""
+        #!/bin/bash
+        uebrig={{schreibvorgaenge}}
+        kwriteconfig6() {
+          if [ "$uebrig" -gt 0 ]; then uebrig=$((uebrig - 1)); return 0; fi
+          command kwriteconfig6 "$@"
+        }
+        source "$1" "${@:2}"
+        """);
+
+    /// <summary>Schaltet den n-ten Bildschirm ab oder an, so wie es die Bildschirmeinstellungen tun.</summary>
+    public void Ausgang(int nummer, bool an)
+    {
+        using var verbindung = Verbindung.Zu(Path.Combine(_umgebung["XDG_RUNTIME_DIR"], "ef-test"));
+        var geraete = verbindung.Angebote.Where(a => a.Schnittstelle == "kde_output_device_v2").ToList()
+            .Select(g => verbindung.Binde(g, 2)).ToList();
+        var verwaltung = verbindung.Binde("kde_output_management_v2", 2);
+        verbindung.Rundreise();
+        bool? angewendet = null;
+        var aenderung = verbindung.Neu((opcode, _) => angewendet = opcode switch { 0 => true, 1 => false, _ => angewendet });
+        verbindung.Sende(verwaltung, 0, new Schreiber().U(aenderung)); // create_configuration
+        verbindung.Sende(aenderung, 0, new Schreiber().U(geraete[nummer]).I(an ? 1 : 0)); // enable
+        verbindung.Sende(aenderung, 5); // apply
+        Warte(() =>
+        {
+            verbindung.Rundreise();
+            return angewendet is not null;
+        }, "KWin antwortet nicht auf die Bildschirmeinstellung", 5000);
+        Assert.True(angewendet, "KWin lehnt die Bildschirmeinstellung ab");
+        Thread.Sleep(1000);
     }
 
     public void Druecke(int code, bool gedrueckt)
@@ -536,7 +589,7 @@ internal sealed class Testdesktop : IDisposable
         return pfad;
     }
 
-    private Process StarteDesktop(int skalierung)
+    private Process StarteDesktop(int skalierung, int ausgaenge)
     {
         var sitzungsdatei = Path.Combine(Ordner, "sitzung.env");
         var bus = Schreibe("bus.conf", $"""
@@ -553,7 +606,7 @@ internal sealed class Testdesktop : IDisposable
             </busconfig>
             """);
         var kwin = $"ulimit -c 0; exec timeout 120 dbus-run-session --config-file='{bus}' -- " +
-                   $"kwin_wayland --virtual --width {1280 * skalierung} " +
+                   $"kwin_wayland --virtual --output-count {ausgaenge} --width {1280 * skalierung} " +
                    $"--height {800 * skalierung} --scale {skalierung} --socket ef-test --xwayland --no-lockscreen " +
                    (_einbau ? "--no-kactivities " : "--no-global-shortcuts --no-kactivities --inputmethod \"$1\" ") +
                    "--exit-with-session \"$2\" > \"$3\" 2>&1";

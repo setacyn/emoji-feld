@@ -399,11 +399,24 @@ public sealed class BausteinAnwendungTests
         _feld.TextfeldAktiviert();
         _welt.Ablauf.Clear();
 
+        Offen();
         Assert.Equal(Einsetzausgang.Eingesetzt, _feld.Einsetzen("g"));
 
         Assert.Equal(new Modifikatoren(0, 0, 2, 1), _welt.Modifikator);
         Assert.All(_welt.Ablauf.Where(a => a.StartsWith("maske ", StringComparison.Ordinal)),
             a => Assert.Equal("maske 0", a));
+    }
+
+    // Ohne Griff ist der Stand unbekannt (oder veraltet): ihn zu schreiben, schaltete die Feststelltaste um.
+    [Fact]
+    public void Ohne_Tastengriff_fasst_das_Zurueckgehen_die_Sperrtasten_nicht_an()
+    {
+        Belege(new Angaben { Platzhalter = true }, Herkunft.Datei, ("g", "x{cursor}y"));
+        _feld.TextfeldAktiviert();
+
+        Assert.Equal(Einsetzausgang.Eingesetzt, _feld.Einsetzen("g"));
+
+        Assert.Equal(["text xy", $"taste {Tastencodes.Links} ab", $"taste {Tastencodes.Links} auf"], _welt.Ablauf);
     }
 
     [Fact]

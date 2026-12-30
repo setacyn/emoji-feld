@@ -41,6 +41,12 @@ public sealed class Verbindung : IDisposable
 
     public Socket Socket => _socket;
 
+    /// <summary>Ein Angebot ist nach der ersten Abfrage der Registry hinzugekommen.</summary>
+    public event Action<Angebot>? Angeboten;
+
+    /// <summary>Der Compositor hat ein Angebot zurückgezogen, etwa eine abgeschaltete Ausgabe.</summary>
+    public event Action<Angebot>? Zurueckgezogen;
+
     /// <summary>
     /// Bekommt Ausnahmen aus den Empfängern; die übrigen Nachrichten werden trotzdem verteilt. Fehler der
     /// Verbindung selbst gehen weiter nach oben.
@@ -216,11 +222,24 @@ public sealed class Verbindung : IDisposable
         _socket.Dispose();
     }
 
+    // global(0), global_remove(1)
     private void AufRegistry(ushort opcode, Leser leser)
     {
         if (opcode == 0)
         {
-            _angebote.Add(new Angebot(leser.U(), leser.S(), leser.U()));
+            var angebot = new Angebot(leser.U(), leser.S(), leser.U());
+            _angebote.Add(angebot);
+            Angeboten?.Invoke(angebot);
+        }
+        else if (opcode == 1)
+        {
+            var nummer = leser.U();
+
+            if (_angebote.Find(a => a.Nummer == nummer) is { } weg)
+            {
+                _angebote.Remove(weg);
+                Zurueckgezogen?.Invoke(weg);
+            }
         }
     }
 

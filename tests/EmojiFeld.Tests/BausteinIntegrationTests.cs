@@ -401,6 +401,33 @@ public sealed class BausteinIntegrationTests(ITestOutputHelper ausgabe)
     }
 
     [DesktopFact]
+    public void Einsetzen_von_aussen_mit_Cursormarke_laesst_die_Feststelltaste_an()
+    {
+        const int Feststellen = 58;
+        const int TasteA = 30;
+        using var desktop = new Testdesktop();
+        Bausteine(desktop, """{ "tasten": { "g": {"text":"x{cursor}y"} } }""");
+        var dialog = desktop.MitTextfeld("kdialog", "--inputbox", "Probe");
+
+        desktop.Tippe(Feststellen, TasteA);
+        Assert.Equal("eingesetzt", desktop.Feld("einsetzen taste:g"));
+        Thread.Sleep(300);
+        desktop.Tippe(TasteA, Tastencodes.Enter);
+
+        Assert.Equal("AxAy", Testdesktop.Inhalt(dialog));
+    }
+
+    [DesktopFact]
+    public void Leere_Pfade_und_null_in_der_Konfiguration_halten_den_Dienst_nicht_auf()
+    {
+        // Der Konstruktor wartet, bis der Dienst antwortet.
+        using var desktop = new Testdesktop(
+            konfiguration: "\"eigeneNamenPfad\": \"\", \"emojiTestPfad\": \"\", \"verlaufPfad\": \"\", \"ordnerBefehl\": [null]");
+
+        Assert.StartsWith("{", desktop.Feld("stand"));
+    }
+
+    [DesktopFact]
     public void Halten_wiederholt_ein_einzelnes_Zeichen_einen_langen_Baustein_nicht()
     {
         using var desktop = new Testdesktop();

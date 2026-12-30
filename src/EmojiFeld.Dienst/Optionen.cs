@@ -341,13 +341,46 @@ internal sealed class Optionen
             TastenbildNachMs = Zwischen(TastenbildNachMs, 100, 5000, vorgabe.TastenbildNachMs, nameof(TastenbildNachMs), warne);
         }
 
-        Editor ??= vorgabe.Editor;
-        OrdnerBefehl ??= vorgabe.OrdnerBefehl;
+        Editor = Befehl(Editor, vorgabe.Editor, nameof(Editor), warne);
+        OrdnerBefehl = Befehl(OrdnerBefehl, vorgabe.OrdnerBefehl, nameof(OrdnerBefehl), warne);
+        Ersatzbefehl = Befehl(Ersatzbefehl, vorgabe.Ersatzbefehl, nameof(Ersatzbefehl), warne);
         Terminals ??= vorgabe.Terminals;
         TerminalsImFenster ??= vorgabe.TerminalsImFenster;
-        EmojiTestPfad ??= vorgabe.EmojiTestPfad;
-        EmojiSchriftPfad ??= vorgabe.EmojiSchriftPfad;
-        Ersatzbefehl ??= vorgabe.Ersatzbefehl;
+        EmojiTestPfad = Pfadangabe(EmojiTestPfad, nameof(EmojiTestPfad), warne) ?? vorgabe.EmojiTestPfad;
+        EmojiSchriftPfad = Pfadangabe(EmojiSchriftPfad, nameof(EmojiSchriftPfad), warne) ?? vorgabe.EmojiSchriftPfad;
+        VerlaufPfad = Pfadangabe(VerlaufPfad, nameof(VerlaufPfad), warne);
+        ZuletztPfad = Pfadangabe(ZuletztPfad, nameof(ZuletztPfad), warne);
+        EigeneNamenPfad = Pfadangabe(EigeneNamenPfad, nameof(EigeneNamenPfad), warne);
+        StartbestandPfad = Pfadangabe(StartbestandPfad, nameof(StartbestandPfad), warne);
+    }
+
+    // Ein leerer Pfad ist keiner: dann gilt wie ohne Angabe die Vorgabe.
+    private static string? Pfadangabe(string? wert, string name, Action<string> warne)
+    {
+        if (wert is null || !string.IsNullOrWhiteSpace(wert))
+        {
+            return wert;
+        }
+
+        warne($"{name} ist leer, es gilt die Vorgabe.");
+        return null;
+    }
+
+    // Ein leerer Befehl schaltet ab. Ohne Programmnamen oder mit „null“ darin ließe er sich nie starten.
+    private static string[] Befehl(string[]? wert, string[] vorgabe, string name, Action<string> warne)
+    {
+        if (wert is null)
+        {
+            return vorgabe;
+        }
+
+        if (wert.Length == 0 || (!string.IsNullOrWhiteSpace(wert[0]) && wert.All(teil => teil is not null)))
+        {
+            return wert;
+        }
+
+        warne($"{name} nennt kein Programm oder enthält „null“, es gilt die Vorgabe.");
+        return vorgabe;
     }
 
     private static int Zwischen(int wert, int von, int bis, int vorgabe, string name, Action<string> warne)
