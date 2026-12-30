@@ -144,6 +144,29 @@ public sealed class BausteinOberflaecheTests
         Assert.All(abschnitte, a => Assert.Equal(1, a.Spalten));
     }
 
+    [Theory]
+    [InlineData("Prompts", new[] { "Prompts", "Vorlagen" }, new[] { "datei:eigener", "vorlage:prompt" })]
+    [InlineData("Anderes", new[] { "Anderes", "Prompts", "Vorlagen" }, new[] { "vorlage:prompt" })]
+    public void Mitgelieferte_Prompts_stehen_als_Gruppe_bei_den_eigenen_und_nicht_unter_Vorlagen(
+        string eigeneGruppe, string[] titel, string[] unterPrompts)
+    {
+        // Die Vorlagen kommen wie im Verzeichnis zuerst; das Eigene steht in der Gruppe trotzdem vorn.
+        Baustein[] bausteine =
+        [
+            new("vorlage:datum", "Datum", "Datum und Zeit", Herkunft.Vorlage),
+            new("vorlage:prompt", "Erst Konzept", "Prompts", Herkunft.Vorlage),
+            new("datei:eigener", "Eigener", eigeneGruppe, Herkunft.Datei),
+        ];
+        var bestand = new Bausteinbestand(bausteine.ToDictionary(b => b.Schluessel), Belegungstafel.Leer);
+
+        var abschnitte = Bausteinansicht.Baue(bestand, Kuerzelmodus.Alle).Abschnitte;
+
+        Assert.Equal([.. titel, ""], abschnitte.Select(a => a.Titel));
+        Assert.Equal(unterPrompts, abschnitte.Single(a => a.Titel == "Prompts").Eintraege.Select(e => e.Schluessel));
+        Assert.Equal(["vorlage:datum"],
+            abschnitte.Single(a => a.Titel == "Vorlagen").Eintraege.Select(e => e.Schluessel));
+    }
+
     [Fact]
     public void Enter_auf_einem_Baustein_setzt_ihn_ein_und_zaehlt_ihn_nicht()
     {

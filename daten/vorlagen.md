@@ -103,3 +103,38 @@ public void Should_{cursor}()
 set -euo pipefail
 
 {cursor}
+
+=== prompt-erst-konzept | Erst Konzept | Prompts
+Bitte zuerst ein Konzept: mindestens drei tragfähige Wege, bewertet, mit deiner Empfehlung. Gebaut wird erst nach meinem Wort.
+Maßstab: hexagonal, SOLID, Clean Code.
+
+=== prompt-zweiter-blick | Zweiter Blick | Prompts
+Bevor du abschließt, sieh einmal ohne Auftrag hin: Was ist dir begegnet, das niemand wollte (ein Widerspruch, eine fragile
+Stelle, eine Annahme, die nicht trägt)? Nenne es und sag, was du damit tust.
+
+=== prompt-review-auftrag | Review-Auftrag | Prompts
+Bitte prüfe den Stand auf Korrektheit, Architektur (hexagonal, SOLID, Clean Code), Sicherheit und Testgüte. Je Befund:
+Schwere, Fundstelle, Begründung, Vorschlag. Nichts ändern.
+
+=== prompt-stand-fortschreiben | Stand fortschreiben | Prompts
+Bitte schreib den Stand fort: was fertig ist (mit Beleg), was offen ist, nächster Schritt. Auch Abgebrochenes.
+
+=== prompt-weiter | Weiter, wo wir waren | Prompts
+Lies zuerst den letzten Stand (PROGRESS oder Übergabe) und mach beim nächsten offenen Schritt weiter.
+
+=== prompt-am-stueck | Am Stück | Prompts
+Arbeite die Aufgabe am Stück zu Ende, nicht an Zwischenwerten anhalten. Den Stand hältst du laufend fest.
+
+=== prompt-uebergabe | Übergabe (Gerüst) | Prompts
+## Kontext
+## Auftrag (exakt, mit erwartetem Ergebnis)
+## Quellen (Pfade, je Aussage belegt oder vermutet)
+## Arbeitsbereich und Zielcode
+## Gates (mindestens drei, prüfbar)
+## Grenzen
+## Gelerntes
+## Verworfene Wege
+## Rückfall
+
+=== prompt-notizkopf | Notizkopf | Prompts
+## {datum} {uhrzeit} · {cursor}

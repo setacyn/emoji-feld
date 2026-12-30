@@ -81,7 +81,7 @@ public sealed class BausteinAdapterTests : IDisposable
         var verzeichnis = Verzeichnis();
         var vorlagen = verzeichnis.Lies().Bausteine.Values.Where(b => b.Herkunft == Herkunft.Vorlage).ToList();
 
-        Assert.True(vorlagen.Count >= 23);
+        Assert.True(vorlagen.Count >= 31);
         Assert.All(vorlagen, v => Assert.True(verzeichnis.Lies(v).Ok, v.Schluessel));
         Assert.All(vorlagen, v => Assert.True(Regex.Count(Text(verzeichnis, v.Schluessel), "\\{cursor\\}") <= 1, v.Name));
         Assert.Equal("- [ ] ", Text(verzeichnis, "vorlage:kaestchen"));
@@ -91,8 +91,18 @@ public sealed class BausteinAdapterTests : IDisposable
         Assert.Equal(
             "try\n{\n    {cursor}\n}\ncatch (Exception ex)\n{\n    logger.LogError(ex, \"Operation failed\");\n    throw;\n}",
             Text(verzeichnis, "vorlage:try-catch"));
-        Assert.Equal(["Code", "Datum und Zeit", "Grüße", "Markdown", "Zeichen"],
+        Assert.Equal(["Code", "Datum und Zeit", "Grüße", "Markdown", "Prompts", "Zeichen"],
             vorlagen.Select(v => v.Kategorie).Distinct().Order(StringComparer.Ordinal));
+        Assert.Equal(
+            [
+                "prompt-erst-konzept", "prompt-zweiter-blick", "prompt-review-auftrag", "prompt-stand-fortschreiben",
+                "prompt-weiter", "prompt-am-stueck", "prompt-uebergabe", "prompt-notizkopf",
+            ],
+            vorlagen.Where(v => v.Kategorie == "Prompts").Select(v => v.Schluessel["vorlage:".Length..]));
+        Assert.True(vorlagen.Single(v => v.Schluessel == "vorlage:prompt-notizkopf").MitPlatzhaltern);
+        Assert.Equal("## {datum} {uhrzeit} · {cursor}", Text(verzeichnis, "vorlage:prompt-notizkopf"));
+        var ansicht = Bausteinansicht.Baue(verzeichnis.Lies(), Kuerzelmodus.Alle);
+        Assert.Equal(8, ansicht.Abschnitte.Single(a => a.Titel == "Prompts").Eintraege.Count);
     }
 
     [Fact]
