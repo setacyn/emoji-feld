@@ -78,6 +78,10 @@ internal sealed class Testdesktop : IDisposable
         }
 
         File.SetUnixFileMode(_umgebung["XDG_RUNTIME_DIR"], UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        // Eigenes HOME immer: der Dienst legt dort seinen Datenordner an.
+        Heim = Directory.CreateDirectory(Path.Combine(Ordner, "home")).FullName;
+        _umgebung["HOME"] = Heim;
+        _umgebung["SHELL"] = "/bin/bash"; // Terminals in Kate und Dolphin: eine bekannte Shell
         Schreibe("config/emoji-feld/emoji-feld.json", $$"""{ "ersatzbefehl": ["/usr/bin/touch", "{{Marke}}"], {{konfiguration}} }""");
         Schreibe("config/emoji-feld/namen.txt", "🎯 = Volltreffer\n");
         Schreibe("config/kxkbrc", $"[Layout]\nLayoutList={belegung}\nUse=true\n");
@@ -85,7 +89,6 @@ internal sealed class Testdesktop : IDisposable
             JsonSerializer.Serialize(new Dictionary<string, object> { ["zuletzt"] = zuletzt ?? [] }));
         if (einbau)
         {
-            _umgebung["HOME"] = Directory.CreateDirectory(Path.Combine(Ordner, "home")).FullName;
             _umgebung["XDG_SESSION_TYPE"] = "wayland";
             Schreibe("config/kglobalshortcutsrc",
                 "[services][org.kde.plasma.emojier.desktop]\n_launch=Meta+.\\tMeta+Ctrl+Alt+Shift+Space\n");
@@ -115,6 +118,11 @@ internal sealed class Testdesktop : IDisposable
     public string Ordner { get; }
 
     public string Marke => Path.Combine(Ordner, "ersatz-gestartet");
+
+    public string Heim { get; }
+
+    /// <summary>Der Datenordner des Dienstes in diesem Desktop.</summary>
+    public string Datenordner => Path.Combine(Heim, "Emoji-Feld");
 
     public static string Dienstdatei =>
         Environment.GetEnvironmentVariable("EMOJI_FELD_BINARY") ?? Path.Combine(AppContext.BaseDirectory, "emoji-feld");

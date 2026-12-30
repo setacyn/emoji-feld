@@ -1,7 +1,7 @@
 namespace EmojiFeld.Kern;
 
 /// <summary>Ein Eintrag des Feldes: Emoji, Symbol oder Kaomoji.</summary>
-public sealed record Emoji(string Zeichen, string Name)
+public sealed record Emoji(string Zeichen, string Name) : IEintrag
 {
     /// <summary>Weitere Suchwörter, deutsch und englisch.</summary>
     public IReadOnlyList<string> Woerter { get; init; } = [];

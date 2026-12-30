@@ -8,9 +8,9 @@ namespace EmojiFeld.Zeichnen;
 /// Setzt Schrift mit Ersatzschriften: Jedes Zeichen, das die Grundschrift nicht kennt, bekommt eine, die es
 /// kennt (Sonderzeichen, Kaomoji).
 /// </summary>
-internal sealed class Textsatz : IDisposable
+internal sealed class Textsatz(string grundschrift = "Noto Sans") : IDisposable
 {
-    private readonly SKTypeface _grund = SKTypeface.FromFamilyName("Noto Sans") ?? SKTypeface.Default;
+    private readonly SKTypeface _grund = SKTypeface.FromFamilyName(grundschrift) ?? SKTypeface.Default;
     private readonly Dictionary<int, SKTypeface> _ersatz = [];
     private readonly Dictionary<SKTypeface, SKShaper> _former = [];
 

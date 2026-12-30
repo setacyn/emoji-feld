@@ -1,4 +1,5 @@
 using EmojiFeld.Kern;
+using EmojiFeld.Kern.Bausteine;
 
 namespace EmojiFeld.Anwendung;
 
@@ -8,7 +9,13 @@ internal sealed record Feldbefehle(
     Hautton Hautton,
     Anheften Anheften,
     Suchen Suchen,
-    Schliessen Schliessen);
+    Schliessen Schliessen,
+    BausteinEinsetzen Baustein,
+    Bausteinpflege Pflege,
+    Blaetter Blaetter);
+
+/// <summary>Die Uhren der Tasten: Wiederholung beim Halten und Strg allein für das Tastenbild.</summary>
+internal sealed record Tastenuhren(Tastenwiederholung Wiederholung, Haltefrist Strg);
 
 /// <summary>
 /// Entscheidet für jede abgefangene Taste, ob das Feld sie verbraucht oder das Programm sie bekommt.
@@ -18,19 +25,25 @@ internal sealed class TasteVerarbeiten(
     Feldsitzung sitzung,
     Feldbuehne buehne,
     Feldbefehle befehle,
-    Tastenwiederholung wiederholung,
+    Tastenuhren uhren,
     ITastenziel ziel,
     ITastenbelegung belegung,
     Feldeinstellungen einstellungen)
 {
+    // F2, Einfg und das Tastenbild gibt es nur mit Ansicht „Bausteine“ und eingeschalteten Kürzeln.
+    private bool Funktionen => einstellungen.Bausteine && einstellungen.Kuerzel != Kuerzelmodus.Aus;
+
     public void Ausfuehren(uint zeit, int code, bool gedrueckt)
     {
+        sitzung.Tastenzeit = zeit;
+
         if (!gedrueckt)
         {
             Loslassen(zeit, code);
             return;
         }
 
+        BeachteStrg(code);
         var deutung = Deute(code);
         var verbraucht = deutung.Befehl is not (Tastenbefehl.Durchreichen or Tastenbefehl.Haltetaste);
         sitzung.Spur.Gedrueckt(code, verbraucht);
@@ -47,43 +60,71 @@ internal sealed class TasteVerarbeiten(
             return;
         }
 
-        wiederholung.Stoppe();
-        Wende(deutung);
+        uhren.Wiederholung.Stoppe();
 
-        if (deutung.Befehl is Tastenbefehl.Bewegen or Tastenbefehl.Schreiben or Tastenbefehl.Loeschen)
+        if (Wende(deutung))
         {
-            wiederholung.Starte(code, deutung);
+            uhren.Wiederholung.Starte(code, deutung);
         }
     }
 
     /// <summary>Führt einen Befehl des Feldes aus (auch als Tastenwiederholung).</summary>
-    public void Wende(Deutung deutung)
+    /// <returns>Ob das Halten der Taste ihn wiederholen darf.</returns>
+    public bool Wende(Deutung deutung)
     {
-        if (sitzung.Auswahl is not { } auswahl)
+        if (sitzung.Auswahl is null)
         {
-            return;
+            return false;
         }
+
+        switch (deutung.Befehl)
+        {
+            case Tastenbefehl.Baustein:
+                return befehle.Baustein.Ausfuehren(deutung.Schluessel!);
+            case Tastenbefehl.Menue:
+                befehle.Blaetter.OeffneMenue();
+                return false;
+            case Tastenbefehl.NeuerBaustein:
+                befehle.Blaetter.NeuerBaustein();
+                return false;
+            case Tastenbefehl.OrdnerOeffnen:
+                befehle.Pflege.OeffneOrdner();
+                return false;
+            case Tastenbefehl.BlattBewegen or Tastenbefehl.BlattWert or Tastenbefehl.BlattZurueck
+                or Tastenbefehl.TasteGewaehlt or Tastenbefehl.TasteLoesen or Tastenbefehl.Bearbeiten:
+                return befehle.Blaetter.Wende(deutung);
+            case Tastenbefehl.Einsetzen when sitzung.Blatt is not null:
+                return befehle.Blaetter.Wende(deutung);
+            default:
+                buehne.Raeume(); // jeder andere Befehl verlässt Blatt und Meldung
+                return Raster(deutung);
+        }
+    }
+
+    private bool Raster(Deutung deutung)
+    {
+        var auswahl = sitzung.Auswahl!;
 
         switch (deutung.Befehl)
         {
             case Tastenbefehl.Bewegen:
                 buehne.Zeige(auswahl.Bewege(deutung.Bewegung));
-                break;
+                return true;
             case Tastenbefehl.NaechsterAbschnitt:
                 buehne.Zeige(auswahl.WechsleAbschnitt(1));
-                break;
+                return false;
             case Tastenbefehl.VorigerAbschnitt:
                 buehne.Zeige(auswahl.WechsleAbschnitt(-1));
-                break;
+                return false;
             case Tastenbefehl.NaechsteAnsicht:
                 buehne.Zeige(auswahl.WechsleAnsicht(1));
-                break;
+                return false;
             case Tastenbefehl.VorigeAnsicht:
                 buehne.Zeige(auswahl.WechsleAnsicht(-1));
-                break;
+                return false;
             default:
                 Befehl(deutung, auswahl);
-                break;
+                return deutung.Befehl is Tastenbefehl.Schreiben or Tastenbefehl.Loeschen;
         }
     }
 
@@ -122,19 +163,67 @@ internal sealed class TasteVerarbeiten(
             return new Deutung(Tastenbefehl.Durchreichen);
         }
 
-        var lage = new Tastenlage(
-            sitzung.Spur.Haltung, einstellungen.Tippen, auswahl.Suche.Length == 0, einstellungen.Schliesstaste)
+        var haltung = sitzung.Spur.Haltung;
+        var blatt = Blaetter.Art(sitzung.Blatt);
+        var funktionen = Funktionen;
+        var lage = new Tastenlage(haltung, einstellungen.Tippen, auswahl.Suche.Length == 0, einstellungen.Schliesstaste)
         {
             LeertasteVerschlucken = einstellungen.LeertasteVerschlucken,
+            Blatt = blatt,
+            Funktionen = funktionen,
+            Anlegen = funktionen && auswahl.Aktuell.Art is Ansichtsart.Bausteine or Ansichtsart.Suche,
+            Belegt = haltung.Strg ? Belegt(code, haltung.Umschalt) : null,
+            Taste = blatt == Blattart.Belegen ? Taste(code, haltung.Umschalt) : null,
         };
-        var zeichen = einstellungen.Tippen == Tippmodus.Suchen ? belegung.Zeichen(code) : null;
+        // Im Menü zählt „e“ auch ohne Suche.
+        var zeichen = einstellungen.Tippen == Tippmodus.Suchen || blatt == Blattart.Menue ? belegung.Zeichen(code) : null;
 
         return Tastendeutung.Deute(code, lage, zeichen);
     }
 
+    // Die Beschriftung der Taste wird nur gefragt, wenn Strg gehalten ist und Kürzel gelten.
+    private string? Belegt(int code, bool umschalt) =>
+        einstellungen.Kuerzel != Kuerzelmodus.Aus && Taste(code, umschalt) is { } taste
+            ? sitzung.Bestand.Tasten.Finde(taste, einstellungen.Kuerzel)
+            : null;
+
+    private Kuerzel? Taste(int code, bool umschalt)
+    {
+        if (Tastennamen.NichtBelegbar(code))
+        {
+            return null;
+        }
+
+        var name = Tastennamen.Fest(code) ?? belegung.Grundzeichen(code);
+        return name.Length == 0 ? null : new Kuerzel(name, umschalt);
+    }
+
+    // Strg allein gehalten zeigt nach der Frist das Tastenbild; jede andere Taste bricht das ab.
+    private void BeachteStrg(int code)
+    {
+        if (code is Tastencodes.StrgLinks or Tastencodes.StrgRechts && sitzung is { Offen: true, Blatt: null } && Funktionen)
+        {
+            uhren.Strg.Starte();
+        }
+        else
+        {
+            uhren.Strg.Stoppe();
+        }
+    }
+
     private void Loslassen(uint zeit, int code)
     {
-        wiederholung.Stoppe(code);
+        uhren.Wiederholung.Stoppe(code);
+
+        if (code is Tastencodes.StrgLinks or Tastencodes.StrgRechts)
+        {
+            uhren.Strg.Stoppe();
+
+            if (sitzung.Blatt is Tastenbild { Gehalten: true })
+            {
+                buehne.Raeume();
+            }
+        }
 
         if (!sitzung.Spur.Losgelassen(code))
         {

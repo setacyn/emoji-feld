@@ -1,0 +1,140 @@
+using EmojiFeld.Kern;
+using EmojiFeld.Kern.Bausteine;
+
+namespace EmojiFeld.Anwendung;
+
+/// <summary>Das Zahnrad eines Eintrags.</summary>
+internal sealed class Menuebedienung(
+    Feldsitzung sitzung,
+    Feldbuehne buehne,
+    BausteinEinsetzen einsetzen,
+    Bausteinpflege pflege,
+    Anheften anheften,
+    Tastenbedienung tasten)
+{
+    public void Oeffne(IEintrag? eintrag, Menuewahl? vorwahl = null)
+    {
+        if (eintrag is null or Aktion)
+        {
+            return;
+        }
+
+        // Was das Menü zeigt und speichert, ist der Stand des Bestands, nicht der einer früher gebauten Liste.
+        if (eintrag is Baustein alt)
+        {
+            eintrag = sitzung.Bestand.Finde(alt.Schluessel) ?? alt;
+        }
+
+        var menue = Menue.Fuer(
+            eintrag, pflege.TastenVon(eintrag).Count > 0, sitzung.Verlauf.Favoriten.Contains(eintrag.Schluessel));
+        var index = menue.Punkte.ToList().FindIndex(p => p.Wahl == vorwahl);
+        buehne.Zeige(menue with { Index = Math.Max(0, index) });
+    }
+
+    /// <summary>Neu anlegen oder den Datenordner öffnen.</summary>
+    public void Fuehre(Aktion aktion)
+    {
+        if (aktion == Aktion.Ordner)
+        {
+            pflege.OeffneOrdner();
+        }
+        else
+        {
+            NeuerBaustein();
+        }
+    }
+
+    /// <summary>Legt an und zeigt gleich das Zahnrad, „Text bearbeiten“ vorgewählt.</summary>
+    public void NeuerBaustein()
+    {
+        if (pflege.Neu() is { } neu)
+        {
+            Oeffne(neu, Menuewahl.Bearbeiten);
+        }
+    }
+
+    public void Wende(Menue menue, Deutung deutung)
+    {
+        switch (deutung.Befehl)
+        {
+            case Tastenbefehl.BlattZurueck:
+                buehne.Raeume();
+                break;
+            case Tastenbefehl.BlattBewegen when deutung.Bewegung is Bewegung.Hoch or Bewegung.Runter:
+                Rolle(menue, deutung.Bewegung == Bewegung.Hoch ? -1 : 1);
+                break;
+            case Tastenbefehl.BlattWert when menue.Gewaehlt.Wahl
+                is Menuewahl.Art or Menuewahl.Danach or Menuewahl.Sofort or Menuewahl.Favorit:
+                Waehle(menue, deutung.Bewegung == Bewegung.Links ? -1 : 1);
+                break;
+            case Tastenbefehl.Einsetzen:
+                Waehle(menue, 1);
+                break;
+            case Tastenbefehl.TasteLoesen:
+                pflege.Loese(pflege.TastenVon(menue.Eintrag));
+                break;
+            case Tastenbefehl.Bearbeiten when menue.Eintrag is Baustein baustein:
+                pflege.Bearbeite(baustein);
+                break;
+        }
+    }
+
+    public void Rolle(Menue menue, int schritte)
+    {
+        var neu = menue.Bewege(Math.Sign(schritte));
+
+        if (neu != menue)
+        {
+            buehne.Zeige(neu);
+        }
+    }
+
+    /// <summary>Führt den gewählten Punkt aus; Werte wechseln um <paramref name="schritt"/>.</summary>
+    public void Waehle(Menue menue, int schritt)
+    {
+        var wahl = menue.Gewaehlt.Wahl;
+
+        switch (wahl)
+        {
+            case Menuewahl.TasteLegen:
+                tasten.Belege(menue.Eintrag);
+                break;
+            case Menuewahl.TasteLoesen:
+                pflege.Loese(pflege.TastenVon(menue.Eintrag));
+                break;
+            case Menuewahl.Favorit:
+                anheften.Ausfuehren(menue.Eintrag);
+                Oeffne(menue.Eintrag, wahl);
+                break;
+            case Menuewahl.Bearbeiten when menue.Eintrag is Baustein baustein:
+                pflege.Bearbeite(baustein);
+                break;
+            case Menuewahl.Vorschau when menue.Eintrag is Baustein baustein:
+                einsetzen.Zeige(baustein);
+                break;
+            default:
+                if (menue.Eintrag is Baustein geaendert
+                    && pflege.Aendere(geaendert, Weiter(geaendert.Angaben, wahl, schritt)) is { } neu)
+                {
+                    Oeffne(neu, wahl);
+                }
+
+                break;
+        }
+    }
+
+    private static Angaben Weiter(Angaben angaben, Menuewahl wahl, int schritt) => wahl switch
+    {
+        Menuewahl.Art => angaben with { Einfuegen = Naechster(angaben.Einfuegen, schritt) },
+        Menuewahl.Danach => angaben with { Danach = Naechster(angaben.Danach, schritt) },
+        Menuewahl.Sofort => angaben with { Sofort = !angaben.Sofort },
+        _ => angaben,
+    };
+
+    private static T Naechster<T>(T wert, int schritt)
+        where T : struct, Enum
+    {
+        var alle = Enum.GetValues<T>();
+        return alle[(Array.IndexOf(alle, wert) + Math.Sign(schritt) + alle.Length) % alle.Length];
+    }
+}

@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using EmojiFeld.Anwendung;
 using EmojiFeld.Kern;
+using EmojiFeld.Kern.Bausteine;
 using EmojiFeld.Wayland;
 using EmojiFeld.Zeichnen;
 using SkiaSharp;
@@ -103,6 +104,45 @@ internal sealed class Optionen
     /// <summary>Programm und Argumente für Fenster ohne Textfeld; leer schaltet den Ersatz ab.</summary>
     public string[] Ersatzbefehl { get; set; } = ["plasma-emojier"];
 
+    /// <summary>Hier liegen eigene Bausteine und ihre Tasten.</summary>
+    public string Datenordner { get; set; } = "~/Emoji-Feld";
+
+    /// <summary>Ansicht „Bausteine“, Zahnrad, Tastenbild und die Knöpfe dazu; false: das Feld sieht aus wie 0.3.</summary>
+    public bool Bausteine { get; set; } = true;
+
+    /// <summary>Womit „Text bearbeiten“ Dateien öffnet; der Pfad wird angehängt.</summary>
+    public string[] Editor { get; set; } = ["xdg-open"];
+
+    /// <summary>Womit „Ordner öffnen“ den Datenordner zeigt.</summary>
+    public string[] OrdnerBefehl { get; set; } = ["xdg-open"];
+
+    /// <summary>So lange Strg allein gehalten zeigt das Tastenbild; 0 schaltet das ab.</summary>
+    public int TastenbildNachMs { get; set; } = 300;
+
+    /// <summary>„alle“, „ohnePfeile“ oder „aus“: welche Strg-Kürzel der Bausteine gelten.</summary>
+    public string Kuerzel { get; set; } = "alle";
+
+    /// <summary>Nach einem langen Text das Feld schließen.</summary>
+    public bool NachLangemSchliessen { get; set; } = true;
+
+    /// <summary>
+    /// Ein Terminal am aktiven Fenster erkennen. Aus: die Fensterliste (sie enthält Titel) wird nicht
+    /// angefragt.
+    /// </summary>
+    public bool Zielerkennung { get; set; } = true;
+
+    /// <summary>
+    /// Programme mit eingebettetem Terminal: dort ist ein Feld ohne Hinweise (Inhaltstyp 0/0) ein Terminal.
+    /// </summary>
+    public string[] TerminalsImFenster { get; set; } = ["org.kde.kate", "org.kde.dolphin"];
+
+    /// <summary>Anwendungskennungen der Terminals.</summary>
+    public string[] Terminals { get; set; } =
+    [
+        "org.kde.konsole", "org.kde.yakuake", "kitty", "Alacritty", "foot", "org.wezfurlong.wezterm",
+        "com.mitchellh.ghostty", "org.gnome.Console", "org.gnome.Ptyxis",
+    ];
+
     public static Optionen Lade(string pfad, Action<string> warne)
     {
         var optionen = new Optionen();
@@ -132,6 +172,12 @@ internal sealed class Optionen
         _ => null,
     };
 
+    /// <summary>Ohne Ansicht und ohne Kürzel braucht es weder Datenordner noch Fensterliste.</summary>
+    public bool BrauchtBausteine() => Bausteine || KuerzelWert() != Kuerzelmodus.Aus;
+
+    public Kuerzelmodus KuerzelWert() => Enum.TryParse<Kuerzelmodus>(Kuerzel, ignoreCase: true, out var wert)
+        && Enum.IsDefined(wert) ? wert : Kuerzelmodus.Alle;
+
     public Reihenfolge ReihenfolgeWert() =>
         string.Equals(Reihenfolge, "sofort", StringComparison.OrdinalIgnoreCase)
             ? Anwendung.Reihenfolge.Sofort
@@ -144,6 +190,7 @@ internal sealed class Optionen
         Suchzeile = SuchzeilePx,
         Abschnittsleiste = AbschnittsleistePx,
         Fusszeile = FusszeilePx,
+        Knoepfe = Bausteine,
     };
 
     /// <summary>Aussehen: die Farben des Systems, sofern nicht einzeln angegeben.</summary>
@@ -192,6 +239,10 @@ internal sealed class Optionen
         LeertasteVerschlucken = LeertasteVerschlucken,
         TrefferAnzahl = TrefferAnzahl,
         RadZeilen = RadZeilen,
+        Kuerzel = KuerzelWert(),
+        NachLangemSchliessen = NachLangemSchliessen,
+        Bausteine = Bausteine,
+        TastenbildNach = TimeSpan.FromMilliseconds(TastenbildNachMs),
     };
 
     private void Begrenze(Action<string> warne)
@@ -234,6 +285,28 @@ internal sealed class Optionen
             Nachbild = vorgabe.Nachbild;
         }
 
+        if (Kuerzel is null || !(Kuerzel.Equals("alle", StringComparison.OrdinalIgnoreCase)
+            || Kuerzel.Equals("ohnePfeile", StringComparison.OrdinalIgnoreCase)
+            || Kuerzel.Equals("aus", StringComparison.OrdinalIgnoreCase)))
+        {
+            warne($"Kuerzel = {Kuerzel} ist weder „alle“, „ohnePfeile“ noch „aus“, es gilt „{vorgabe.Kuerzel}“.");
+            Kuerzel = vorgabe.Kuerzel;
+        }
+
+        if (string.IsNullOrWhiteSpace(Datenordner))
+        {
+            Datenordner = vorgabe.Datenordner;
+        }
+
+        if (TastenbildNachMs != 0)
+        {
+            TastenbildNachMs = Zwischen(TastenbildNachMs, 100, 5000, vorgabe.TastenbildNachMs, nameof(TastenbildNachMs), warne);
+        }
+
+        Editor ??= vorgabe.Editor;
+        OrdnerBefehl ??= vorgabe.OrdnerBefehl;
+        Terminals ??= vorgabe.Terminals;
+        TerminalsImFenster ??= vorgabe.TerminalsImFenster;
         EmojiTestPfad ??= vorgabe.EmojiTestPfad;
         EmojiSchriftPfad ??= vorgabe.EmojiSchriftPfad;
         Ersatzbefehl ??= vorgabe.Ersatzbefehl;

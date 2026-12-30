@@ -78,21 +78,8 @@ public sealed class VerlaufDatei(string pfad, string? startbestandPfad, Action<s
 
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(pfad))!);
-            var neben = pfad + ".neu";
-
-            using (var datei = new FileStream(neben, FileMode.Create, FileAccess.Write))
-            {
-                JsonSerializer.Serialize(datei, inhalt, VerlaufJson.Default.Verlaufsinhalt);
-                datei.Flush(flushToDisk: true);
-            }
-
-            if (File.Exists(pfad))
-            {
-                File.Copy(pfad, Vorher, overwrite: true);
-            }
-
-            File.Move(neben, pfad, overwrite: true);
+            SichereDatei.Schreibe(
+                pfad, datei => JsonSerializer.Serialize(datei, inhalt, VerlaufJson.Default.Verlaufsinhalt));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {

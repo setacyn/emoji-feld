@@ -1,5 +1,3 @@
-using System.Text;
-
 namespace EmojiFeld.Kern;
 
 /// <summary>
@@ -8,8 +6,6 @@ namespace EmojiFeld.Kern;
 /// </summary>
 public sealed class Suchindex
 {
-    private static readonly char[] Trenner = [' ', '-', ':', ',', '(', ')', '/', '.', '„', '“'];
-
     private readonly List<Eintrag> _eintraege;
 
     public Suchindex(Katalog katalog)
@@ -17,10 +13,10 @@ public sealed class Suchindex
         _eintraege = katalog.Alle
             .Select(e => new Eintrag(
                 e,
-                e.Eigene.Select(Falte).ToArray(),
-                Falte(e.Name),
+                e.Eigene.Select(Faltung.Von).ToArray(),
+                Faltung.Von(e.Name),
                 Worte([e.Name]),
-                e.Woerter.Select(Falte).ToArray(),
+                e.Woerter.Select(Faltung.Von).ToArray(),
                 Worte(e.Woerter)))
             .ToList();
     }
@@ -31,7 +27,7 @@ public sealed class Suchindex
     /// </summary>
     public IReadOnlyList<Emoji> Finde(string suche, Verlauf verlauf, int hoechstens)
     {
-        var gesucht = Falte(suche);
+        var gesucht = Faltung.Von(suche);
 
         if (gesucht.Length == 0)
         {
@@ -49,29 +45,8 @@ public sealed class Suchindex
             .ToList();
     }
 
-    public static string Falte(string text)
-    {
-        var ergebnis = new StringBuilder(text.Length);
-
-        foreach (var zeichen in text.ToLowerInvariant())
-        {
-            _ = zeichen switch
-            {
-                'ä' => ergebnis.Append("ae"),
-                'ö' => ergebnis.Append("oe"),
-                'ü' => ergebnis.Append("ue"),
-                'ß' => ergebnis.Append("ss"),
-                'é' or 'è' or 'ê' => ergebnis.Append('e'),
-                'á' or 'à' or 'â' => ergebnis.Append('a'),
-                _ => ergebnis.Append(zeichen),
-            };
-        }
-
-        return ergebnis.ToString();
-    }
-
     private static string[] Worte(IEnumerable<string> texte) =>
-        texte.SelectMany(t => Falte(t).Split(Trenner, StringSplitOptions.RemoveEmptyEntries)).ToArray();
+        texte.SelectMany(t => Faltung.Von(t).Split(Faltung.Trenner, StringSplitOptions.RemoveEmptyEntries)).ToArray();
 
     // Ein benutztes oder geläufiges Emoji, dessen Name passt, kommt gleich nach den eigenen Namen: so steht
     // bei „herz“ das rote Herz vor der Spielkartenfarbe, die genau „Herz“ heißt.

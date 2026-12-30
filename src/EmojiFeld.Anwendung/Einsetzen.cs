@@ -1,17 +1,38 @@
 using EmojiFeld.Kern;
+using EmojiFeld.Kern.Bausteine;
 
 namespace EmojiFeld.Anwendung;
 
-/// <summary>Setzt den gewählten Eintrag ein und merkt ihn sich; das Feld bleibt offen.</summary>
-internal sealed class Einsetzen(Feldsitzung sitzung, Feldbuehne buehne, ITextziel textziel, IVerlaufspeicher speicher)
+/// <summary>
+/// Der gewählte Eintrag: ein Zeichen wird eingesetzt und gemerkt (das Feld bleibt offen), ein Baustein nach
+/// seinen Regeln eingesetzt, eine Aktion ausgeführt.
+/// </summary>
+internal sealed class Einsetzen(
+    Feldsitzung sitzung,
+    Feldbuehne buehne,
+    ITextziel textziel,
+    IVerlaufspeicher speicher,
+    BausteinEinsetzen bausteine,
+    Action<Aktion> aktion)
 {
     public void Ausfuehren()
     {
-        if (sitzung.Auswahl is not { Gewaehlt: { } eintrag } auswahl)
+        switch (sitzung.Auswahl?.Gewaehlt)
         {
-            return;
+            case Emoji eintrag:
+                Zeichen(sitzung.Auswahl, eintrag);
+                break;
+            case Baustein baustein:
+                bausteine.Ausfuehren(baustein.Schluessel);
+                break;
+            case Aktion gewaehlt:
+                aktion(gewaehlt);
+                break;
         }
+    }
 
+    private void Zeichen(Auswahl auswahl, Emoji eintrag)
+    {
         var text = sitzung.Verlauf.Fassung(eintrag);
         textziel.Einsetzen(text);
         sitzung.Verlauf = sitzung.Verlauf.Benutzt(eintrag.Schluessel);

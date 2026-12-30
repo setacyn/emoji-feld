@@ -11,6 +11,7 @@ public sealed class Tastenspur
     private const uint StrgBit = 4;
     private const uint AltBit = 8;
     private const uint MetaBit = 64;
+    private const uint AltGrBit = 128;
 
     private readonly HashSet<int> _verbraucht = [];
     private readonly HashSet<int> _gehalten = [];
@@ -21,7 +22,10 @@ public sealed class Tastenspur
         Haelt(Tastencodes.UmschaltLinks, Tastencodes.UmschaltRechts, UmschaltBit),
         Haelt(Tastencodes.StrgLinks, Tastencodes.StrgRechts, StrgBit),
         Haelt(Tastencodes.AltLinks, Tastencodes.AltLinks, AltBit), // AltGr wählt nur eine Zeichenebene
-        Haelt(Tastencodes.MetaLinks, Tastencodes.MetaRechts, MetaBit));
+        Haelt(Tastencodes.MetaLinks, Tastencodes.MetaRechts, MetaBit))
+    {
+        AltGr = Haelt(Tastencodes.AltGr, Tastencodes.AltGr, AltGrBit),
+    };
 
     public void Maske(uint gedrueckt) => _maske = gedrueckt;
 

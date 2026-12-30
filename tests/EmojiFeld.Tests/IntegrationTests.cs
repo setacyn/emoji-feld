@@ -384,7 +384,7 @@ public sealed class IntegrationTests(ITestOutputHelper ausgabe)
         Oeffne(desktop);
         var vorher = desktop.Panel();
 
-        desktop.Ziehe(vorher.X + 100, vorher.Y + 20, -250, -150);
+        desktop.Ziehe(vorher.X + 40, vorher.Y + 20, -250, -150); // auf dem Reiter „Start“
         Assert.False(desktop.Ist("frei"));
         Assert.Equal(vorher, desktop.Panel());
 

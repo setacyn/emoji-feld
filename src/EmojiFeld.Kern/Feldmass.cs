@@ -1,3 +1,5 @@
+using EmojiFeld.Kern.Bausteine;
+
 namespace EmojiFeld.Kern;
 
 public readonly record struct Rechteck(int X, int Y, int Breite, int Hoehe)
@@ -12,6 +14,21 @@ public enum Zielart
     Abschnitt,
     Ueberschrift,
     Eintrag,
+
+    // Knöpfe im Feld. Zahnrad: Index des Eintrags, -1 meint den gewählten.
+    Schliessen,
+    Favorit,
+    Zahnrad,
+    Tasten,
+
+    // Auf den Blättern. Punkt: Index im Menü; Kappe: Tastencode.
+    Art,
+    Einsetzen,
+    Zurueck,
+    Bearbeiten,
+    Punkt,
+    Kappe,
+    Loesen,
 }
 
 // Index je Art: Ansicht, Abschnitt (Reiter und Überschrift) oder Eintrag der Ansicht.
@@ -33,6 +50,9 @@ public sealed record Feldmass(int Zelle, Rastermass Raster)
 
     public int Fusszeile { get; init; } = 28;
 
+    /// <summary>Zeigt die Knöpfe zum Schließen, Anheften, für das Zahnrad und das Tastenbild.</summary>
+    public bool Knoepfe { get; init; }
+
     public int Breite => (2 * Rand) + (Raster.Spalten * Zelle);
 
     public int Hoehe => Rasterfeld.Y + Rasterfeld.Hoehe + Fusszeile + Rand;
@@ -46,6 +66,106 @@ public sealed record Feldmass(int Zelle, Rastermass Raster)
         Rand, Rand + Ansichtsleiste + Suchzeile + Abschnittsleiste, Raster.Spalten * Zelle, Raster.Zeilen * Zelle);
 
     public Rechteck Fuss => new(Rand, Rasterfeld.Y + Rasterfeld.Hoehe, Raster.Spalten * Zelle, Fusszeile);
+
+    /// <summary>Vorschau: Name und Umfang oben.</summary>
+    public Rechteck Vorschaukopf => new(Rand, Rand, Raster.Spalten * Zelle, Ansichtsleiste);
+
+    /// <summary>Vorschau: die Knöpfe unten.</summary>
+    public Rechteck Knopfzeile => new(Rand, Hoehe - Rand - Fusszeile, Raster.Spalten * Zelle, Fusszeile);
+
+    /// <summary>Vorschau: der Hinweis auf eine Shell, über den Knöpfen.</summary>
+    public Rechteck Warnzeile => Knopfzeile with { Y = Knopfzeile.Y - Fusszeile };
+
+    /// <summary>Vorschau: die Einfügeart.</summary>
+    public Rechteck Artzeile => Warnzeile with { Y = Warnzeile.Y - Fusszeile };
+
+    /// <summary>Vorschau: der Text selbst, zwischen Kopf und Einfügeart.</summary>
+    public Rechteck Textfeld
+    {
+        get
+        {
+            var oben = Vorschaukopf.Y + Vorschaukopf.Hoehe + 2;
+            return new(Rand, oben, Raster.Spalten * Zelle, Math.Max(0, Artzeile.Y - 4 - oben));
+        }
+    }
+
+    /// <summary>Was auf einem Blatt anklickbar ist.</summary>
+    public IEnumerable<Platz> Blattplaetze(Blatt blatt) => blatt switch
+    {
+        Vorschau => Vorschauplaetze(),
+        Menue menue => Menueplaetze(menue),
+        Tastenbild bild => Tastenplaetze(bild),
+        _ => [],
+    };
+
+    public Platz Blatttreffer(double x, double y, Blatt blatt) =>
+        Blattplaetze(blatt).LastOrDefault(p => p.Feld.Enthaelt(x, y));
+
+    /// <summary>Menü: eine Zeile je Punkt unter dem Namen; bei kleinem Feld rücken sie zusammen.</summary>
+    public IEnumerable<Platz> Menueplaetze(Menue menue)
+    {
+        var oben = Vorschaukopf.Y + Vorschaukopf.Hoehe + 4;
+        var hoehe = Math.Min(Fusszeile + 6, (Hoehe - Rand - oben) / Math.Max(1, menue.Punkte.Count));
+
+        return menue.Punkte.Select((_, i) =>
+            new Platz(Zielart.Punkt, i, new(Rand, oben + (i * hoehe), Raster.Spalten * Zelle, hoehe)));
+    }
+
+    /// <summary>Breite einer Taste im Tastenbild.</summary>
+    public double Tastenbreite => Raster.Spalten * Zelle / Tastenbild.Spalten;
+
+    /// <summary>Höhe einer Tastenreihe.</summary>
+    public int Tastenhoehe => (int)Math.Min(Tastenbreite * 1.35, (Hoehe - (2 * Rand) - Ansichtsleiste - (3 * Fusszeile)) / 4.0);
+
+    /// <summary>Oberkante der Tasten.</summary>
+    public int Tastenoben => Vorschaukopf.Y + Vorschaukopf.Hoehe + 4;
+
+    public IEnumerable<Platz> Tastenplaetze(Tastenbild bild)
+    {
+        foreach (var kappe in bild.Kappen)
+        {
+            yield return new(Zielart.Kappe, kappe.Code, new(
+                Rand + (int)(kappe.Spalte * Tastenbreite),
+                Tastenoben + (kappe.Reihe * Tastenhoehe),
+                (int)Tastenbreite,
+                Tastenhoehe));
+        }
+
+        var kopf = Vorschaukopf;
+        var zu = new Rechteck(kopf.X + kopf.Breite - kopf.Hoehe, kopf.Y, kopf.Hoehe, kopf.Hoehe);
+        yield return new(Zielart.Zurueck, 0, zu);
+
+        if (bild.Modus != Tastenbildmodus.Belegen)
+        {
+            var breite = Math.Min(80, kopf.Breite / 3);
+            yield return new(Zielart.Loesen, 0, zu with { X = zu.X - breite - 6, Breite = breite, Y = zu.Y + 2, Hoehe = zu.Hoehe - 4 });
+        }
+
+        if (bild.Frage is not null)
+        {
+            var knoepfe = Knopfzeile;
+            var breite = Math.Min(170, (knoepfe.Breite - 8) / 2);
+            yield return new(Zielart.Einsetzen, 0, knoepfe with { Breite = breite });
+            yield return new(Zielart.Zurueck, 1, knoepfe with { X = knoepfe.X + breite + 8, Breite = breite });
+        }
+    }
+
+    /// <summary>Was in der Vorschau anklickbar ist.</summary>
+    public IEnumerable<Platz> Vorschauplaetze()
+    {
+        var knoepfe = Knopfzeile;
+        var anzahl = Knoepfe ? 3 : 2;
+        var breite = Math.Min(170, (knoepfe.Breite - (8 * (anzahl - 1))) / anzahl);
+        yield return new(Zielart.Art, 0, Artzeile);
+        yield return new(Zielart.Einsetzen, 0, knoepfe with { Breite = breite });
+
+        if (Knoepfe)
+        {
+            yield return new(Zielart.Bearbeiten, 0, knoepfe with { X = knoepfe.X + breite + 8, Breite = breite });
+        }
+
+        yield return new(Zielart.Zurueck, 0, knoepfe with { X = knoepfe.X + ((anzahl - 1) * (breite + 8)), Breite = breite });
+    }
 
     /// <summary>Alles, was im Feld anklickbar ist oder überschrieben wird, an seinem Ort.</summary>
     public IEnumerable<Platz> Ordne(Auswahl auswahl)
@@ -70,10 +190,41 @@ public sealed record Feldmass(int Zelle, Rastermass Raster)
         {
             yield return platz;
         }
+
+        if (!Knoepfe)
+        {
+            yield break;
+        }
+
+        var suche = Suchfeld;
+        yield return new(Zielart.Schliessen, 0, new(suche.X + suche.Breite - suche.Hoehe, suche.Y, suche.Hoehe, suche.Hoehe));
+
+        foreach (var platz in Fussknoepfe())
+        {
+            yield return platz;
+        }
     }
 
+    // Die Knöpfe liegen über den Einträgen und gehen ihnen vor.
     public Platz Treffer(double x, double y, Auswahl auswahl) =>
-        Ordne(auswahl).FirstOrDefault(p => p.Feld.Enthaelt(x, y));
+        Ordne(auswahl).LastOrDefault(p => p.Feld.Enthaelt(x, y));
+
+    /// <summary>Rechts in der Fußzeile: Favorit, Zahnrad, Tastenbild.</summary>
+    public IEnumerable<Platz> Fussknoepfe()
+    {
+        var fuss = Fuss;
+        var (schmal, breit) = (Math.Min(30, fuss.Breite / 6), Math.Min(52, fuss.Breite / 4));
+        var x = fuss.X + fuss.Breite - schmal;
+        var tasten = new Rechteck(x, fuss.Y + 2, schmal, fuss.Hoehe - 4);
+        var zahnrad = tasten with { X = x - breit - 2, Breite = breit };
+
+        return
+        [
+            new(Zielart.Favorit, 0, tasten with { X = zahnrad.X - schmal - 2 }),
+            new(Zielart.Zahnrad, -1, zahnrad),
+            new(Zielart.Tasten, 0, tasten),
+        ];
+    }
 
     private IEnumerable<Platz> Zeilenplaetze(Auswahl auswahl)
     {
@@ -99,7 +250,14 @@ public sealed record Feldmass(int Zelle, Rastermass Raster)
 
                 for (var i = 0; i < zeile.Anzahl; i++)
                 {
-                    yield return new(Zielart.Eintrag, zeile.Start + i, new(raster.X + (i * breite), y, breite, hoehe));
+                    var feld = new Rechteck(raster.X + (i * breite), y, breite, hoehe);
+                    yield return new(Zielart.Eintrag, zeile.Start + i, feld);
+
+                    if (Knoepfe && auswahl.Aktuell.Eintrag(zeile.Start + i) is Baustein)
+                    {
+                        var zahnrad = Math.Min(hoehe, breite / 4);
+                        yield return new(Zielart.Zahnrad, zeile.Start + i, feld with { X = feld.X + feld.Breite - zahnrad, Breite = zahnrad });
+                    }
                 }
             }
 
