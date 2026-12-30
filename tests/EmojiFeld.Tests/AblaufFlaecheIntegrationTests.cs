@@ -142,11 +142,11 @@ public sealed class AblaufFlaecheIntegrationTests
         Assert.Matches("^x+$", beimEnde);
     }
 
-    [DesktopFact(Skip = "Offen: drei getippte Buchstaben, der Wachhund beendet den Dienst (ungekürzter Auszug)")]
+    [DesktopFact]
     public void Ein_Ablauf_mit_langem_ersten_Schritt_haelt_den_Dienst_nicht_auf()
     {
         using var desktop = new Testdesktop();
-        Datei(desktop, "bausteine/zzz.ablauf", $"text \"{new string('x', 6000)}\"\n");
+        Datei(desktop, "bausteine/zzz.ablauf", $"text \"{new string('x', 65_000)}\"\n");
         desktop.MitTextfeld("kdialog", "--inputbox", "Probe");
         var vorher = desktop.Stand().GetProperty("pid").GetInt32();
         Assert.Equal("geoeffnet", desktop.Feld("umschalten"));

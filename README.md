@@ -266,9 +266,10 @@ Windows-Taste (`meta+`) und Mausklicks gibt es nicht.
 | Freigabe zurücknehmen | ⚙ → „Freigabe zurücknehmen“ | F2 |
 
 **Freigabe.** Nichts läuft von selbst, und kein Ablauf läuft ungesehen: Vor dem ersten Start zeigt das Feld
-jeden Schritt in Worten, mit hervorgehobenem Enter, Strg, Alt und „endlos“. Bestätigen geht nur mit Enter oder
-dem Knopf, frühestens nach einer halben Sekunde und erst, wenn das Ende der Liste zu sehen war; die Taste, die
-die Vorschau geöffnet hat, bestätigt nicht. Die Freigabe gilt für genau diesen Inhalt **und dieses Programm**
+jeden Schritt in Worten, mit hervorgehobenem Enter, Strg, Alt und „endlos“. Was nicht zu sehen wäre (etwa ein
+geschütztes Leerzeichen), steht mit seiner Nummer da: `‹U+00A0›`. Bestätigen geht nur mit Enter oder dem Knopf,
+frühestens nach einer halben Sekunde und erst, wenn das Ende der Liste zu sehen war; die Taste, die die Vorschau
+geöffnet hat, bestätigt nicht. Die Freigabe gilt für genau diesen Inhalt **und dieses Programm**
 (sein Terminal zählt eigens). Jede Änderung oder ein anderes Programm: neue Vorschau. Ist das Programm nicht
 bekannt (`"zielerkennung": false` oder keine Fensterliste), kommt die Vorschau jedes Mal. Freigaben stehen in
 `~/.local/state/emoji-feld/freigaben.json` (nur für dich lesbar), nie im Datenordner: Eine weitergegebene Datei

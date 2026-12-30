@@ -59,7 +59,7 @@ public sealed class AblaufGrenzTests : IDisposable
         Assert.Equal(auszug, baustein.Auszug);
     }
 
-    [Fact(Skip = "Offen: ungekürzter Auszug; die Fußzeile kürzt Zeichen für Zeichen, der Wachhund beendet den Dienst")]
+    [Fact]
     public void Der_Auszug_eines_langen_ersten_Schritts_ist_gekuerzt_wie_bei_Texten()
     {
         Schreibe("a.ablauf", $"text \"{new string('x', 20_000)}\"");
@@ -338,7 +338,7 @@ public sealed class AblaufGrenzTests : IDisposable
     public void Hinter_ungewoehnlichen_Zeichen_bleibt_das_Ende_des_Schritts_zu_lesen(string zeichen, int mal) =>
         EndeIstZuLesen(string.Concat(Enumerable.Repeat(zeichen, mal)));
 
-    [Fact(Skip = "Offen: eine per U+200D verkettete Folge ist ein Zeichen, wird nie umbrochen und rechts beschnitten")]
+    [Fact]
     public void Eine_lange_verbundene_Zeichenkette_wird_nicht_rechts_abgeschnitten()
     {
         using var zeichner = Feldzeichner.Aus(Vorgaben.Mass(), Vorgaben.EmojiSchriftPfad).Wert!;
@@ -361,7 +361,7 @@ public sealed class AblaufGrenzTests : IDisposable
     public void Unsichtbare_Formatzeichen_werden_in_der_Vorschau_benannt(string zeichen, string name) =>
         Assert.Contains("‹" + name + "›", Beschrieben(zeichen), StringComparison.Ordinal);
 
-    [Theory(Skip = "Offen: unsichtbare Zeichen außerhalb der Klasse „Format“ stehen unbenannt in der Vorschau")]
+    [Theory]
     [InlineData("\u034F", "U+034F")]
     [InlineData("\u115F", "U+115F")]
     [InlineData("\u3164", "U+3164")]
@@ -370,11 +370,71 @@ public sealed class AblaufGrenzTests : IDisposable
     public void Auch_andere_unsichtbare_Zeichen_werden_benannt(string zeichen, string name) =>
         Assert.Contains("‹" + name + "›", Beschrieben(zeichen), StringComparison.Ordinal);
 
+    // Jedes Zeichen, für das Unicode keine Darstellung vorsieht, nicht nur die bekannten Beispiele.
+    [Fact]
+    public void Kein_ignorierbares_Zeichen_bleibt_unbenannt()
+    {
+        var ignorierbare = Enumerable.Range(0, 0x110000).Where(Rune.IsValid).Select(c => new Rune(c))
+            .Where(Unsichtbares.IstIgnorierbar).ToList();
+
+        Assert.Equal(4174, ignorierbare.Count);
+        Assert.All(ignorierbare, r => Assert.Equal($"a‹U+{r.Value:X4}›b", Unsichtbares.Benenne($"a{r}b")));
+    }
+
+    [Theory]
+    [InlineData("a\u00A0b", "a‹U+00A0›b")] // sieht wie ein Leerzeichen aus, trennt in der Konsole aber nicht
+    [InlineData("a\u2003\u202F\u3000b", "a‹U+2003›‹U+202F›‹U+3000›b")]
+    [InlineData("a\u200Db", "a‹U+200D›b")]
+    [InlineData("😀\u200D", "😀‹U+200D›")]
+    [InlineData("\u200D😀", "‹U+200D›😀")]
+    [InlineData("😀\u200D\u200D😀", "😀‹U+200D›‹U+200D›😀")]
+    [InlineData("a\uFE0F", "a‹U+FE0F›")]
+    [InlineData("❤\uFE0F\uFE0F", "❤\uFE0F‹U+FE0F›")]
+    [InlineData("x\u0301\u0302\u0303\u0304\u0305\u0306", "x\u0301\u0302\u0303\u0304‹U+0305›\u0306")]
+    [InlineData("a b é ß € \u05D0 \u0915\u094D\u0937", "a b é ß € \u05D0 \u0915\u094D\u0937")]
+    public void Nur_was_zu_sehen_ist_steht_ohne_Namen_da(string text, string gezeigt) =>
+        Assert.Equal(gezeigt, Unsichtbares.Benenne(text));
+
+    [Theory]
+    [InlineData("taste \u3164", "‹U+3164›")]
+    [InlineData("taste \u200B", "‹U+200B›")]
+    [InlineData("taste strg+\u034F", "‹U+034F›")]
+    [InlineData("taste \U000E0100", "‹U+E0100›")]
+    public void Auch_eine_unsichtbare_Taste_wird_benannt(string zeile, string name) =>
+        Assert.Contains(name, Ablaufbeschreibung.Schritt(Ablaufleser.Lies(zeile).Wert!.Schritte[0]).Text,
+            StringComparison.Ordinal);
+
     [Theory]
     [InlineData("👨\u200D👩")]
     [InlineData("❤\uFE0F")]
+    [InlineData("1\uFE0F\u20E3")]
+    [InlineData("👩\U0001F3FD\u200D💻")]
+    [InlineData("🏳\uFE0F\u200D🌈")]
     public void Die_Verbinder_der_Emojis_bleiben_unbenannt(string emoji) =>
         Assert.DoesNotContain("‹U+", Beschrieben(emoji), StringComparison.Ordinal);
+
+    // Ein Zeichen ohne eigene Regel, das die Schrift leer malt (Braille ohne Punkte).
+    [Fact]
+    public void Was_die_Schrift_leer_malt_wird_benannt()
+    {
+        using var zeichner = Feldzeichner.Aus(Vorgaben.Mass(), Vorgaben.EmojiSchriftPfad).Wert!;
+
+        var zeilen = zeichner.UmbrecheGenau("a\u2800b 👨\u200D👩 c");
+
+        Assert.Equal("a‹U+2800›b 👨\u200D👩 c", string.Concat(zeilen));
+    }
+
+    [Fact]
+    public void Eine_lange_verbundene_Kette_geht_beim_Umbrechen_nicht_verloren()
+    {
+        using var zeichner = Feldzeichner.Aus(Vorgaben.Mass(), Vorgaben.EmojiSchriftPfad).Wert!;
+        var kette = string.Concat(Enumerable.Repeat("‼\u200D", 90)) + "‼";
+
+        var zeilen = zeichner.UmbrecheGenau(kette);
+
+        Assert.True(zeilen.Count > 1);
+        Assert.Equal(kette, string.Concat(zeilen));
+    }
 
     // Ohne das Wort auf dem Knopf sieht niemand, ob Enter startet oder erst freigibt.
     [Theory]
@@ -477,5 +537,65 @@ public sealed class AblaufGrenzTests : IDisposable
 
         Assert.Equal(text.ToString(), string.Concat(zeilen));
         Assert.True(uhr.Elapsed < TimeSpan.FromSeconds(2), $"{uhr.ElapsedMilliseconds} ms");
+    }
+
+    // ---- Nichts Langes hält die Ereignisschleife auf (der Wachhund erlaubt 2 s) ----
+
+    private static readonly TimeSpan Weit_darunter = TimeSpan.FromSeconds(1);
+
+    private static Auswahl Liste(Baustein baustein) => Auswahl.Oeffne(
+        [new Ansicht(Ansichtsart.Bausteine, [new Abschnitt("x", "x", [baustein], 1)])], Vorgaben.Mass().Raster);
+
+    [Fact]
+    public void Ein_Ablauf_an_der_Obergrenze_haelt_Liste_Favorit_und_Vorschau_nicht_auf()
+    {
+        var schritt = new string('x', 65_000);
+        Schreibe("a.ablauf", $"text \"{schritt}\"");
+        var verzeichnis = Verzeichnis();
+        var baustein = verzeichnis.Lies().Finde("ablauf:a.ablauf")!;
+        using var zeichner = Feldzeichner.Aus(Vorgaben.Mass(), Vorgaben.EmojiSchriftPfad).Wert!;
+        var uhr = System.Diagnostics.Stopwatch.StartNew();
+
+        zeichner.Zeichne(Liste(baustein), Verlauf.Leer, 1);
+        zeichner.Zeichne(Liste(baustein), Verlauf.Leer.Hefte(baustein.Schluessel), 1);
+        var ablauf = verzeichnis.LiesAblauf(baustein).Wert!;
+        var zeilen = Ablaufbeschreibung.Von(ablauf, Ziel.Unbekannt, TimeSpan.Zero)
+            .SelectMany(z => zeichner.UmbrecheGenau(z.Text).Select(teil => z with { Text = teil })).ToList();
+        zeichner.ZeichneBlatt(new Ablaufvorschau(
+            baustein, ablauf, Ziel.Unbekannt, false, zeilen, zeichner.Vorschauzeilen), 1);
+
+        Assert.True(uhr.Elapsed < Weit_darunter, $"{uhr.ElapsedMilliseconds} ms");
+        Assert.Contains(schritt, string.Concat(zeilen.Select(z => z.Text)), StringComparison.Ordinal);
+    }
+
+    // Fußzeile (Grund, Meldung), Name in der Zeile und der umbrochene Hinweis im Tastenbild.
+    [Theory]
+    [InlineData("x")]
+    [InlineData("Wort ")]
+    [InlineData("\u200B")]
+    [InlineData("\u0301")]
+    public void Auch_andere_sehr_lange_Zeichenketten_sind_rasch_gezeichnet(string stueck)
+    {
+        var lang = string.Concat(Enumerable.Repeat(stueck, 100_000 / stueck.Length));
+        using var zeichner = Feldzeichner.Aus(Vorgaben.Mass(), Vorgaben.EmojiSchriftPfad).Wert!;
+        var baustein = new Baustein("ablauf:a", lang, "", Herkunft.Ablauf) { Grund = lang };
+        var uhr = System.Diagnostics.Stopwatch.StartNew();
+
+        zeichner.Zeichne(Liste(baustein), Verlauf.Leer, 1);
+        zeichner.Zeichne(Liste(baustein), Verlauf.Leer, 1, lang);
+        zeichner.ZeichneBlatt(new Tastenbild([], lang, Tastenbildmodus.Zeigen), 1);
+
+        Assert.True(uhr.Elapsed < Weit_darunter, $"{uhr.ElapsedMilliseconds} ms");
+    }
+
+    [Fact]
+    public void Wie_lang_der_Rest_ist_aendert_am_gekuerzten_Bild_nichts()
+    {
+        using var zeichner = Feldzeichner.Aus(Vorgaben.Mass(), Vorgaben.EmojiSchriftPfad).Wert!;
+        var auswahl = Liste(new Baustein("ablauf:a", "a", "", Herkunft.Ablauf));
+        byte[] Bild(int laenge) => zeichner.Zeichne(auswahl, Verlauf.Leer, 1, new string('x', laenge)).Pixel;
+
+        Assert.Equal(Bild(200), Bild(100_000));
+        Assert.NotEqual(Bild(20), Bild(200));
     }
 }

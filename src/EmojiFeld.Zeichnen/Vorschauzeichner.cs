@@ -23,8 +23,8 @@ internal sealed class Vorschauzeichner(Func<Feldmass> masse, Schriftbild schrift
     public IReadOnlyList<string> Umbreche(string text) =>
         Umbruch.In(text, (int)((Mass.Textfeld.Breite - 18) / Math.Max(1, _fest.Breite("M", schrift.Kleingrad))));
 
-    // Nach gemessener Breite, Zeichen für Zeichen: in einer Ablauf-Vorschau darf nichts rechts hinausragen und so
-    // ungelesen bleiben. Ein Zeichen aus einer Ersatzschrift kann viele Spalten breit sein.
+    // Nach gemessener Breite, Zeichen für Zeichen: in einer Ablauf-Vorschau darf nichts rechts hinausragen oder
+    // leer bleiben und so ungelesen bleiben. Ein Zeichen aus einer Ersatzschrift kann viele Spalten breit sein.
     public IReadOnlyList<string> UmbrecheGenau(string text)
     {
         var platz = Mass.Textfeld.Breite - 18f;
@@ -32,17 +32,14 @@ internal sealed class Vorschauzeichner(Func<Feldmass> masse, Schriftbild schrift
         var zeilen = new List<string>();
         var zeile = new StringBuilder();
         var breite = 0f;
-        var zeichen = StringInfo.GetTextElementEnumerator(text);
+        var zeichen = StringInfo.GetTextElementEnumerator(BenenneLeeres(text));
 
-        while (zeichen.MoveNext())
+        float Weite(string stueck) => breiten.TryGetValue(stueck, out var weit)
+            ? weit
+            : breiten[stueck] = _fest.Breite(stueck, schrift.Kleingrad);
+
+        void Setze(string stueck, float weit)
         {
-            var element = zeichen.GetTextElement();
-
-            if (!breiten.TryGetValue(element, out var weit))
-            {
-                weit = breiten[element] = _fest.Breite(element, schrift.Kleingrad);
-            }
-
             if (breite + weit > platz && zeile.Length > 0)
             {
                 zeilen.Add(zeile.ToString());
@@ -50,12 +47,51 @@ internal sealed class Vorschauzeichner(Func<Feldmass> masse, Schriftbild schrift
                 breite = 0;
             }
 
-            zeile.Append(element);
+            zeile.Append(stueck);
             breite += weit;
+        }
+
+        while (zeichen.MoveNext())
+        {
+            var element = zeichen.GetTextElement();
+            var weit = Weite(element);
+
+            if (weit <= platz)
+            {
+                Setze(element, weit);
+                continue;
+            }
+
+            // Eine lange verbundene Folge ist ein einziges Zeichen und doch breiter als die Zeile.
+            foreach (var teil in element.EnumerateRunes().Select(r => r.ToString()))
+            {
+                Setze(teil, Weite(teil));
+            }
         }
 
         zeilen.Add(zeile.ToString());
         return zeilen;
+    }
+
+    // Was die Schriften dieses Rechners leer malen, wird benannt. Die Teile der Emojis bleiben: über sie ist schon
+    // entschieden.
+    private string BenenneLeeres(string text)
+    {
+        var leer = new Dictionary<Rune, bool>();
+        var ergebnis = new StringBuilder(text.Length);
+
+        foreach (var rune in text.EnumerateRunes())
+        {
+            if (!leer.TryGetValue(rune, out var malNichts))
+            {
+                malNichts = leer[rune] =
+                    rune.Value != ' ' && !Unsichtbares.IstIgnorierbar(rune) && _fest.MaltNichts(rune);
+            }
+
+            ergebnis.Append(malNichts ? Unsichtbares.Name(rune) : rune.ToString());
+        }
+
+        return ergebnis.ToString();
     }
 
     public void Male(SKCanvas leinwand, SKPaint pinsel, Ablaufvorschau vorschau)

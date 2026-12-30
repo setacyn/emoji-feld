@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text;
 using EmojiFeld.Kern.Bausteine;
 
 namespace EmojiFeld.Kern.Ablaeufe;
@@ -68,7 +67,8 @@ public static class Ablaufbeschreibung
     /// <summary>Ein Schritt in Worten, und ob er hervorzuheben ist.</summary>
     public static Ablaufzeile Schritt(Schritt schritt) => schritt switch
     {
-        Textschritt t => new($"tippe „{Sichtbar(t.Text)}“" + (t.TaktMs > 0 ? $" ({t.TaktMs} ms je Zeichen)" : string.Empty)),
+        Textschritt t => new($"tippe „{Unsichtbares.Benenne(t.Text)}“"
+            + (t.TaktMs > 0 ? $" ({t.TaktMs} ms je Zeichen)" : string.Empty)),
         Tastenschritt k => Taste(k),
         Pausenschritt p => new("warte " + (p.Ms / 1000.0).ToString("0.###", CultureInfo.InvariantCulture).Replace('.', ',') + " s"),
         _ => throw new InvalidOperationException("Unbekannter Schritt."),
@@ -111,26 +111,7 @@ public static class Ablaufbeschreibung
             : char.ToUpperInvariant(taste.Name[0]) + taste.Name[1..];
         var wichtig = taste.Strg || taste.Alt || taste.Name == "enter";
         var mal = schritt.Mal > 1 ? $" × {schritt.Mal}" : string.Empty;
-        return new((wichtig ? "⚠ " : string.Empty) + zusatz + name + mal, wichtig);
-    }
-
-    // Unsichtbare Zeichen werden benannt: was ankommt, soll auch dastehen. Nur der Verbinder der Emojis bleibt.
-    private static string Sichtbar(string text)
-    {
-        var ergebnis = new StringBuilder(text.Length);
-
-        foreach (var rune in text.EnumerateRunes())
-        {
-            if (Rune.GetUnicodeCategory(rune) == UnicodeCategory.Format && rune.Value != 0x200D)
-            {
-                ergebnis.Append(CultureInfo.InvariantCulture, $"‹U+{rune.Value:X4}›");
-            }
-            else
-            {
-                ergebnis.Append(rune.ToString());
-            }
-        }
-
-        return ergebnis.ToString();
+        // Auch eine Taste kann ein unsichtbares Zeichen sein.
+        return new((wichtig ? "⚠ " : string.Empty) + zusatz + Unsichtbares.Benenne(name) + mal, wichtig);
     }
 }

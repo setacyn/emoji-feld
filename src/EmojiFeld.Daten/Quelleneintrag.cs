@@ -22,7 +22,7 @@ internal sealed record Quelleneintrag(
         ? baustein with
         {
             Zeilen = ablauf.Wert.Schritte.Count,
-            Auszug = Ablaufbeschreibung.Schritt(ablauf.Wert.Schritte[0]).Text,
+            Auszug = Gekappt(Ablaufbeschreibung.Schritt(ablauf.Wert.Schritte[0]).Text),
         }
         : baustein with { Grund = ablauf.Fehler };
 
@@ -36,16 +36,15 @@ internal sealed record Quelleneintrag(
 
         var erste = text.Wert.Split('\n').Select(z => z.Trim()).FirstOrDefault(z => z.Length > 0) ?? string.Empty;
 
-        // Höchstens so viele Zeichen; ein Paar aus zwei UTF-16-Einheiten bleibt ganz.
-        if (erste.Length > Auszuglaenge)
-        {
-            erste = erste[..(char.IsHighSurrogate(erste[Auszuglaenge - 1]) ? Auszuglaenge - 1 : Auszuglaenge)] + "…";
-        }
-
         return baustein with
         {
             Zeilen = text.Wert.Length == 0 ? 0 : text.Wert.TrimEnd('\n').AsSpan().Count('\n') + 1,
-            Auszug = erste,
+            Auszug = Gekappt(erste),
         };
     }
+
+    // Höchstens so viele Zeichen; ein Paar aus zwei UTF-16-Einheiten bleibt ganz.
+    private static string Gekappt(string auszug) => auszug.Length <= Auszuglaenge
+        ? auszug
+        : auszug[..(char.IsHighSurrogate(auszug[Auszuglaenge - 1]) ? Auszuglaenge - 1 : Auszuglaenge)] + "…";
 }

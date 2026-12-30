@@ -6,7 +6,8 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 
 ### Hinzugefügt
 - Abläufe: Dateien mit der Endung `.ablauf` unter `bausteine/` tippen Text, drücken Tasten, warten und
-  wiederholen. Jeder läuft erst, nachdem alle Schritte gezeigt und für dieses Programm freigegeben wurden; eine
+  wiederholen. Jeder läuft erst, nachdem alle Schritte gezeigt und für dieses Programm freigegeben wurden (was
+  nicht zu sehen wäre, steht mit seiner Nummer da, etwa `‹U+00A0›`); eine
   Taste, ein Fensterwechsel oder ein Klick auf die Laufanzeige stoppt. Im Feld mit ▶, ⚙ zum Ansehen, für die
   Stoppart und zum Zurücknehmen der Freigabe, „＋ Neuer Ablauf“ mit Vorlage.
 - `emoji-feld einsetzen <Name>` (wie die belegte Strg-Taste) und `emoji-feld stopp`; `stand` nennt `ablauf`.

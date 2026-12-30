@@ -10,6 +10,9 @@ namespace EmojiFeld.Zeichnen;
 /// </summary>
 internal sealed class Textsatz(string grundschrift = "Noto Sans") : IDisposable
 {
+    // So viele Zeichen misst das Kürzen zuerst am Stück; ein Name oder eine Meldung ist selten länger.
+    private const int ErsteProbe = 256;
+
     private readonly SKTypeface _grund = SKTypeface.FromFamilyName(grundschrift) ?? SKTypeface.Default;
     private readonly Dictionary<int, SKTypeface> _ersatz = [];
     private readonly Dictionary<SKTypeface, SKShaper> _former = [];
@@ -32,21 +35,60 @@ internal sealed class Textsatz(string grundschrift = "Noto Sans") : IDisposable
         }
     }
 
-    public string Gekuerzt(string text, float grad, float breite)
+    /// <summary>Der ganze Text, sonst sein längster passender Anfang mit „…“.</summary>
+    public string Gekuerzt(string text, float grad, float breite) =>
+        Passlaenge(text, grad, breite) == text.Length
+            ? text
+            : text[..Passlaenge(text, grad, breite, "…")] + "…";
+
+    /// <summary>
+    /// Länge des längsten Anfangs, der samt Anhang in die Breite passt; ein Ersatzpaar wird nicht geteilt.
+    /// </summary>
+    // Verdoppeln, dann halbieren: gemessen wird kaum mehr, als in die Zeile passt, auch bei sehr langem Text.
+    // Ein Zeichen weniger je Versuch kostete quadratisch und hielte die Ereignisschleife an.
+    public int Passlaenge(string text, float grad, float breite, string anhang = "")
     {
-        if (Breite(text, grad) <= breite)
+        var zuLang = Math.Min(text.Length, ErsteProbe);
+
+        while (Breite(Anfang(text, zuLang) + anhang, grad) <= breite)
         {
-            return text;
+            if (zuLang == text.Length)
+            {
+                return zuLang;
+            }
+
+            zuLang = Math.Min(text.Length, zuLang * 2);
         }
 
-        var laenge = text.Length - 1;
-        while (laenge > 0 && Breite(text[..laenge] + "…", grad) > breite)
+        var passt = 0;
+
+        while (zuLang - passt > 1)
         {
-            laenge--;
+            var mitte = passt + ((zuLang - passt) / 2);
+
+            if (Breite(Anfang(text, mitte) + anhang, grad) <= breite)
+            {
+                passt = mitte;
+            }
+            else
+            {
+                zuLang = mitte;
+            }
         }
 
-        return text[..laenge] + "…";
+        return Anfang(text, passt).Length;
     }
+
+    /// <summary>Ob die Schrift für dieses Zeichen keinen einzigen Punkt malt.</summary>
+    public bool MaltNichts(Rune rune)
+    {
+        using var schrift = Schrift(Passend(rune), 32);
+        schrift.MeasureText(rune.ToString(), out var tinte);
+        return tinte.IsEmpty;
+    }
+
+    private static string Anfang(string text, int laenge) =>
+        text[..(laenge > 0 && char.IsHighSurrogate(text[laenge - 1]) ? laenge - 1 : laenge)];
 
     public void Dispose()
     {
@@ -66,24 +108,32 @@ internal sealed class Textsatz(string grundschrift = "Noto Sans") : IDisposable
     private static SKFont Schrift(SKTypeface art, float grad) =>
         new(art, grad) { Edging = SKFontEdging.Antialias, Subpixel = true };
 
-    // Zusammenhängende Stücke in derselben Schrift.
+    // Zusammenhängende Stücke in derselben Schrift; kombinierende Zeichen bleiben bei ihrem Grundzeichen.
     private List<(SKTypeface Art, string Text)> Laeufe(string text)
     {
         var laeufe = new List<(SKTypeface Art, string Text)>();
+        SKTypeface? art = null;
+        var anfang = 0;
+        var stelle = 0;
 
         foreach (var rune in text.EnumerateRunes())
         {
-            var art = Passend(rune);
+            var passend = Passend(rune);
 
-            if (laeufe.Count > 0 && (laeufe[^1].Art == art || Rune.GetUnicodeCategory(rune)
-                    is System.Globalization.UnicodeCategory.NonSpacingMark))
+            if (art is not null && art != passend && Rune.GetUnicodeCategory(rune)
+                    is not System.Globalization.UnicodeCategory.NonSpacingMark)
             {
-                laeufe[^1] = (laeufe[^1].Art, laeufe[^1].Text + rune);
+                laeufe.Add((art, text[anfang..stelle]));
+                (art, anfang) = (passend, stelle);
             }
-            else
-            {
-                laeufe.Add((art, rune.ToString()));
-            }
+
+            art ??= passend;
+            stelle += rune.Utf16SequenceLength;
+        }
+
+        if (art is not null)
+        {
+            laeufe.Add((art, text[anfang..]));
         }
 
         return laeufe;

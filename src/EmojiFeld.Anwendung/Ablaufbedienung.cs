@@ -259,8 +259,10 @@ internal sealed class Ablaufbedienung
     // beim nächsten Öffnen in der Fußzeile.
     private void Melde(Stoppgrund grund)
     {
+        // Nach einem Fehler wird nicht gezeichnet: der Grund steht beim nächsten Öffnen in der Fußzeile.
         if (_stumm)
         {
+            _sitzung.Nachricht = Wortlaut(grund);
             return;
         }
 

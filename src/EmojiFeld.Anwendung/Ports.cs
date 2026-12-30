@@ -76,7 +76,7 @@ public interface IFeldzeichner
 
     /// <summary>
     /// Wie <see cref="Umbreche"/>, aber nach der gezeichneten Breite jedes Zeichens: nichts ragt aus der Vorschau,
-    /// auch kein ungewöhnlich breites.
+    /// auch kein ungewöhnlich breites. Was die Schrift leer malen würde, steht mit seinem Namen da.
     /// </summary>
     IReadOnlyList<string> UmbrecheGenau(string text);
 

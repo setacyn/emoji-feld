@@ -359,6 +359,36 @@ public sealed class AblaufAnwendungTests
         Assert.Contains("gibt es auf dieser Tastatur nicht", _welt.Laufbild!.Links);
     }
 
+    // Die Belegung wechselt mitten im Lauf: die Taste still auszulassen, hieße den Rest ins Falsche schreiben.
+    [Fact]
+    public void Fehlt_eine_Taste_erst_mitten_im_Lauf_endet_er_dort()
+    {
+        Lege("text \"a\"\ntaste tab\ntext \"b\"");
+        Starte();
+        _feld.Takt();
+
+        _welt.Fehlend.Add("tab");
+        Laufe();
+
+        Assert.False(_feld.Stand.Ablauf);
+        Assert.Equal(["text a"], Gesendet());
+        Assert.Contains("gibt es auf dieser Tastatur nicht", _welt.Laufbild!.Links);
+    }
+
+    [Fact]
+    public void Nach_einem_unerwarteten_Fehler_steht_der_Grund_beim_naechsten_Oeffnen_da()
+    {
+        Lege("text \"a\"\npause 100\ntext \"b\"");
+        Starte();
+        _feld.Takt();
+
+        _feld.Abbrechen();
+        Vor(600); // die Sperre nach jedem Abbruch
+        Offen();
+
+        Assert.Equal("Ablauf beendet: unerwarteter Fehler", _welt.Meldung);
+    }
+
     [Fact]
     public void Ein_anderes_Fenster_stoppt_auch_beim_selben_Programm()
     {

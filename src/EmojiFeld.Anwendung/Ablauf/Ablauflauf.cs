@@ -62,6 +62,10 @@ public sealed class Ablauflauf(
             case Schreibe schreibe:
                 ausgabe.Schreibe(schreibe.Text);
                 break;
+            // Die Belegung kann mitten im Lauf wechseln: nie eine Taste auslassen und dann weitermachen.
+            case Druecke druecke when !ausgabe.Kann(druecke.Taste):
+                lauf.Maschine.Stoppe(Stoppgrund.TasteUnbekannt);
+                break;
             case Druecke druecke:
                 ausgabe.Druecke(druecke.Taste);
                 break;
