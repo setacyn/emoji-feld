@@ -197,7 +197,7 @@ public sealed class Bausteinverzeichnis(string ordner, Func<string, string> aufg
         if (!string.IsNullOrEmpty(eintrag.Text))
         {
             var text = Textpruefung.Normalisiert(eintrag.Text);
-            var baustein = new Baustein("taste:" + kuerzel, "Strg+" + kuerzel, "Tasten", Herkunft.Text);
+            var baustein = new Baustein(Baustein.Textschluessel(kuerzel), "Strg+" + kuerzel, "Tasten", Herkunft.Text);
             eintraege[baustein.Schluessel] = Quelleneintrag.Fest(baustein, text);
             return baustein.Schluessel;
         }

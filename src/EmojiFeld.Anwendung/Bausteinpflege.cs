@@ -48,12 +48,13 @@ internal sealed class Bausteinpflege(
 
         if (eintrag is Baustein { Herkunft: Herkunft.Text } && TastenVon(eintrag) is [var alt, ..])
         {
-            var verlegt = quellen.Ablage.Verlege(alt, kuerzel);
+            // Auf sich selbst gelegt ändert sich nichts: weder Datei noch Favorit.
+            var verlegt = alt == kuerzel ? Ergebnis<string>.Gut(meldung) : quellen.Ablage.Verlege(alt, kuerzel);
 
             if (verlegt.Ok && alt != kuerzel)
             {
                 Vergiss(kuerzel); // was dort lag, gibt es nicht mehr
-                nachzug.Anheften.Ziehe(Textschluessel(alt), Textschluessel(kuerzel));
+                nachzug.Anheften.Ziehe(Baustein.Textschluessel(alt), Baustein.Textschluessel(kuerzel));
             }
 
             Uebernimm(verlegt, meldung);
@@ -63,10 +64,20 @@ internal sealed class Bausteinpflege(
         var inhalt = eintrag is Baustein baustein
             ? new Tasteninhalt(baustein.Schluessel, null)
             : new Tasteninhalt(null, Zeichen(eintrag));
-        var bleibt = inhalt.Text is not null && Text(kuerzel) == inhalt.Text;
+
+        // Liegt genau das schon dort, wird nicht geschrieben: die Angaben und der Favorit einer Texttaste blieben
+        // sonst auf der Strecke. Verglichen wird mit dem jetzigen Stand, die Datei kann sich bei offenem Feld ändern.
+        sitzung.Bestand = quellen.Verzeichnis.Lies();
+
+        if (LiegtSchon(kuerzel, inhalt))
+        {
+            Uebernimm(Ergebnis<string>.Gut(meldung), meldung);
+            return;
+        }
+
         var belegt = quellen.Ablage.Belege(kuerzel, inhalt);
 
-        if (belegt.Ok && !bleibt)
+        if (belegt.Ok)
         {
             Vergiss(kuerzel);
         }
@@ -154,17 +165,13 @@ internal sealed class Bausteinpflege(
         return true;
     }
 
-    // Unter diesem Schlüssel führt das Verzeichnis den Text, der direkt an einer Taste steht.
-    private static string Textschluessel(Kuerzel kuerzel) => "taste:" + kuerzel;
-
     // Der Favorit einer Texttaste verfällt mit ihr: der nächste Text dort erbt ihn nicht.
-    private void Vergiss(Kuerzel kuerzel) => nachzug.Anheften.Ziehe(Textschluessel(kuerzel), null);
+    private void Vergiss(Kuerzel kuerzel) => nachzug.Anheften.Ziehe(Baustein.Textschluessel(kuerzel), null);
 
-    // Der Text, der jetzt direkt an der Taste steht; null, wenn dort keiner steht.
-    private string? Text(Kuerzel kuerzel) =>
-        sitzung.Bestand.Finde(Textschluessel(kuerzel)) is { } text && quellen.Inhalt.Lies(text) is { Ok: true } gelesen
-            ? gelesen.Wert
-            : null;
+    private bool LiegtSchon(Kuerzel kuerzel, Tasteninhalt inhalt) => inhalt.Baustein is { } schluessel
+        ? sitzung.Bestand.Tasten.Finde(kuerzel, Kuerzelmodus.Alle) == schluessel
+        : sitzung.Bestand.Finde(Baustein.Textschluessel(kuerzel)) is { } text
+            && quellen.Inhalt.Lies(text) is { Ok: true } gelesen && gelesen.Wert == inhalt.Text;
 
     // Texttasten tragen keinen eigenen Namen: dann steht der Text selbst da.
     private static string Benennung(IEintrag eintrag) =>

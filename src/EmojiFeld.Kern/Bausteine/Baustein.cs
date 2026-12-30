@@ -66,7 +66,12 @@ public sealed record Baustein(string Schluessel, string Name, string Kategorie, 
 
     public bool MitPlatzhaltern => Angaben.Platzhalter ?? Herkunft is Herkunft.Vorlage or Herkunft.Text;
 
+    /// <summary>So beginnt der Schlüssel eines Textes, der direkt an einer Taste steht (auch unter „angaben“).</summary>
+    public const string TextPraefix = "taste:";
+
     private const int Namenslaenge = 100;
+
+    public static string Textschluessel(Kuerzel kuerzel) => TextPraefix + kuerzel;
 
     /// <summary>
     /// Name und Gruppe auf eine zeichenbare Länge; der Schlüssel bleibt vollständig. Namen kommen aus Dateien

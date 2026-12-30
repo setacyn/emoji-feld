@@ -378,6 +378,126 @@ public sealed class BausteinRegressionTests : IDisposable
         Assert.Equal(bleiben, welt.Verlauf.Favoriten.Count);
     }
 
+    private void ZurAnsichtBausteine(Feldsteuerung feld, Attrappe welt, string schluessel)
+    {
+        feld.Taste(1, Tastencodes.StrgLinks, gedrueckt: true);
+
+        for (var i = 0; feld.Stand.Ansicht != "Bausteine"; i++)
+        {
+            Assert.True(i < 10, "Die Ansicht „Bausteine“ fehlt");
+            Tippe(feld, Tastencodes.Tab);
+        }
+
+        feld.Taste(2, Tastencodes.StrgLinks, gedrueckt: false);
+
+        for (var i = 0; welt.Rasterbild!.Gewaehlt!.Schluessel != schluessel; i++)
+        {
+            Assert.True(i < 10, schluessel + " steht nicht in der Liste");
+            Tippe(feld, Tastencodes.Runter);
+        }
+    }
+
+    // Der umgezogene Text erbt nicht den Stern dessen, was er verdrängt.
+    [Fact]
+    public void Der_Favorit_des_Ziels_verfaellt_wenn_eine_Texttaste_darauf_zieht()
+    {
+        Schreibe("Emoji-Feld/bausteine.json", """{ "tasten": { "g": { "text": "G" }, "h": { "text": "H" } } }""");
+        var welt = new Attrappe();
+        welt.Speichere(Verlauf.Leer.Hefte("taste:g"));
+        (welt.Beschriftung[34], welt.Beschriftung[35]) = ("g", "h");
+        var feld = Offen(welt);
+        ZurAnsichtBausteine(feld, welt, "taste:h");
+
+        Tippe(feld, Tastencodes.F2);
+        Menuepunkt(feld, welt, Menuewahl.TasteLegen);
+        Tippe(feld, Tastencodes.Enter, 34, Tastencodes.Enter); // auf g, Rückfrage bestätigen
+
+        Assert.Equal("H", Gespeichert().GetProperty("tasten").GetProperty("g").GetProperty("text").GetString());
+        Assert.Empty(welt.Verlauf.Favoriten);
+    }
+
+    [Fact]
+    public void Eine_Texttaste_auf_sich_selbst_gelegt_behaelt_ihren_Favoriten()
+    {
+        var (welt, feld) = MitAngehefteterTexttaste("h", "H!");
+        var vorher = File.ReadAllText(Json);
+
+        Tippe(feld, Tastencodes.F2);
+        Menuepunkt(feld, welt, Menuewahl.TasteLegen);
+        Tippe(feld, Tastencodes.Enter, 35);
+
+        Assert.Equal(["taste:h"], welt.Verlauf.Favoriten);
+        Assert.Equal(vorher, File.ReadAllText(Json));
+    }
+
+    [Fact]
+    public void Denselben_Inhalt_noch_einmal_zu_legen_schreibt_nichts_und_laesst_die_Angaben()
+    {
+        const string Datei = """
+            { "tasten": { "g": { "text": "e0" } }, "angaben": { "taste:g": { "danach": "zu" } } }
+            """;
+        Schreibe("Emoji-Feld/bausteine.json", Datei);
+        var welt = new Attrappe();
+        welt.Beschriftung[34] = "g";
+        var feld = Offen(welt); // „Emojis“, gewählt ist e0
+
+        Tippe(feld, Tastencodes.F2);
+        Menuepunkt(feld, welt, Menuewahl.TasteLegen);
+        Tippe(feld, Tastencodes.Enter, 34);
+
+        Assert.Equal(Datei, File.ReadAllText(Json));
+        Assert.Equal("Strg+g gehört jetzt „Erste 0“.", welt.Meldung);
+    }
+
+    [Fact]
+    public void Denselben_Baustein_noch_einmal_zu_legen_schreibt_nichts()
+    {
+        const string Datei = """{ "tasten": { "g": { "baustein": "datei:konzept.txt" } } }""";
+        Schreibe("Emoji-Feld/bausteine/konzept.txt", "Erst Konzept");
+        Schreibe("Emoji-Feld/bausteine.json", Datei);
+        var welt = new Attrappe();
+        welt.Beschriftung[34] = "g";
+        var feld = Offen(welt);
+        ZurAnsichtBausteine(feld, welt, "datei:konzept.txt");
+
+        Tippe(feld, Tastencodes.F2);
+        Menuepunkt(feld, welt, Menuewahl.TasteLegen);
+        Tippe(feld, Tastencodes.Enter, 34);
+
+        Assert.Equal(Datei, File.ReadAllText(Json));
+        Assert.Equal("Strg+g gehört jetzt „konzept“.", welt.Meldung);
+    }
+
+    [Fact]
+    public void Wurde_die_Taste_bei_offenem_Feld_von_aussen_geaendert_wird_wieder_geschrieben()
+    {
+        Schreibe("Emoji-Feld/bausteine.json", """{ "tasten": { "g": { "text": "e0" } } }""");
+        var welt = new Attrappe();
+        welt.Beschriftung[34] = "g";
+        var feld = Offen(welt); // „Emojis“, gewählt ist e0
+        Schreibe("Emoji-Feld/bausteine.json", """{ "tasten": { "g": { "text": "von außen" } } }""");
+
+        Tippe(feld, Tastencodes.F2);
+        Menuepunkt(feld, welt, Menuewahl.TasteLegen);
+        Tippe(feld, Tastencodes.Enter, 34);
+
+        Assert.Equal("e0", Gespeichert().GetProperty("tasten").GetProperty("g").GetProperty("text").GetString());
+        Assert.Equal("Strg+g gehört jetzt „Erste 0“.", welt.Meldung);
+    }
+
+    [Fact]
+    public void Eine_Aenderung_am_Ziel_einer_verknuepften_Sammlung_kommt_an()
+    {
+        Schreibe("ausserhalb/ziel.md", "=== eins\nA\n");
+        Directory.CreateDirectory(Pfad("Emoji-Feld/bausteine"));
+        File.CreateSymbolicLink(Pfad("Emoji-Feld/bausteine/s.md"), Pfad("ausserhalb/ziel.md"));
+        var (verzeichnis, _) = Beide();
+
+        Schreibe("ausserhalb/ziel.md", "=== eins\nA\n=== zwei\nB\n");
+
+        Assert.NotNull(verzeichnis.Lies().Finde("datei:s.md#zwei"));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

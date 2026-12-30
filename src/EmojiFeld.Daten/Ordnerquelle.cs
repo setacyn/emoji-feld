@@ -53,7 +53,6 @@ internal sealed class Ordnerquelle(string wurzel, Action<string> warne)
 
             return Dateien()
                 .Take(HoechstensDateien)
-                .Select(Dateistand.Von)
                 .OrderBy(d => d.Pfad, StringComparer.Ordinal)
                 .ToList();
         }
@@ -66,7 +65,13 @@ internal sealed class Ordnerquelle(string wurzel, Action<string> warne)
 
     // Verknüpfte Ordner werden nicht durchsucht: ihr Inhalt gehört nicht in den Datenordner, kann beliebig groß
     // sein, und geschrieben würde dort auch. Einzelne Dateien dürfen Links sein, „bausteine“ selbst ebenso.
-    private FileSystemEnumerable<string> Dateien() => new(wurzel, (ref FileSystemEntry e) => e.ToFullPath(), Suche)
+    // Gelesen wird bei jedem Öffnen: Zeit und Größe kennt die Auflistung schon, nur ein Link braucht Nachfragen.
+    private FileSystemEnumerable<(string Pfad, DateTime Zeit, long Laenge)> Dateien() => new(
+        wurzel,
+        (ref FileSystemEntry e) => e.Attributes.HasFlag(FileAttributes.ReparsePoint)
+            ? Dateistand.Von(e.ToFullPath())
+            : (e.ToFullPath(), e.LastWriteTimeUtc.UtcDateTime, e.Length),
+        Suche)
     {
         ShouldIncludePredicate = (ref FileSystemEntry e) =>
             !e.IsDirectory && (e.FileName.EndsWith(".txt", StringComparison.OrdinalIgnoreCase)
