@@ -48,11 +48,20 @@ internal sealed class Feldzeiger(Verbindung verbindung, Feldflaeche flaeche, IEi
         }
     }
 
-    public void Verlasse()
+    /// <summary>
+    /// Die Fläche verbirgt sich: Angefangenes gilt nicht mehr. Wo die Maus steht, meldet allein der Compositor;
+    /// wird die Fläche sofort wieder abgebildet, kommt kein neues „enter“.
+    /// </summary>
+    public void BrichAb()
     {
-        _drauf = false;
         _rad = 0;
         _weg = null;
+    }
+
+    private void Verlasse()
+    {
+        _drauf = false;
+        BrichAb();
     }
 
     // relative_motion(0): Zeit (zwei Worte), dann der Weg.
@@ -153,6 +162,10 @@ internal sealed class Feldzeiger(Verbindung verbindung, Feldflaeche flaeche, IEi
                 LasseGroesse();
                 Losgelassen();
             }
+        }
+        else if (_drauf && taste is LinkeMaustaste or RechteMaustaste && an.DruckStoppt())
+        {
+            // Ein Lauf hält schon beim Drücken an: auf seiner Anzeige wird nicht gezogen.
         }
         else if (_drauf && taste == LinkeMaustaste && an.Groessengriff(_x, _y))
         {

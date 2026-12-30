@@ -6,33 +6,75 @@ namespace EmojiFeld.Zeichnen;
 
 /// <summary>
 /// Setzt Schrift mit Ersatzschriften: Jedes Zeichen, das die Grundschrift nicht kennt, bekommt eine, die es
-/// kennt (Sonderzeichen, Kaomoji).
+/// kennt (Sonderzeichen, Kaomoji). Eingehegt belegt jeder Lauf mindestens den Platz, den er bemalt: nötig, wo
+/// nichts unlesbar werden darf.
 /// </summary>
-internal sealed class Textsatz(string grundschrift = "Noto Sans") : IDisposable
+internal sealed class Textsatz(string grundschrift = "Noto Sans", bool eingehegt = false) : IDisposable
 {
     // So viele Zeichen misst das Kürzen zuerst am Stück; ein Name oder eine Meldung ist selten länger.
     private const int ErsteProbe = 256;
+
+    // Längeres passt in keine Zeile. Nur Zeichen ohne Breite kämen beim Kürzen so weit, und sie alle mehrfach zu
+    // formen kostete Sekunden.
+    private const int HoechstensJeZeile = 4096;
+
+    // So weit darf eingehegte Tinte über den Platz ihres Laufs ragen: gewöhnlicher Überhang eines Zeichens,
+    // weniger als der Rand neben dem Text.
+    private const float Ueberhang = 3;
 
     private readonly SKTypeface _grund = SKTypeface.FromFamilyName(grundschrift) ?? SKTypeface.Default;
     private readonly Dictionary<int, SKTypeface> _ersatz = [];
     private readonly Dictionary<SKTypeface, SKShaper> _former = [];
 
-    public float Breite(string text, float grad) => Laeufe(text).Sum(lauf =>
-    {
-        using var schrift = Schrift(lauf.Art, grad);
-        return Former(lauf.Art).Shape(lauf.Text, schrift).Width;
-    });
+    public float Breite(string text, float grad) => Setze(text, grad).Sum(lauf => lauf.Weite);
 
     /// <summary>Zeichnet ab x auf der Grundlinie.</summary>
     public void Zeichne(SKCanvas leinwand, string text, float x, float grundlinie, float grad, SKPaint pinsel)
     {
-        foreach (var lauf in Laeufe(text))
+        foreach (var lauf in Setze(text, grad))
         {
             using var schrift = Schrift(lauf.Art, grad);
-            var former = Former(lauf.Art);
-            leinwand.DrawShapedText(former, lauf.Text, x, grundlinie, SKTextAlign.Left, schrift, pinsel);
-            x += former.Shape(lauf.Text, schrift).Width;
+            leinwand.DrawShapedText(
+                Former(lauf.Art), lauf.Text, x + lauf.Versatz, grundlinie, SKTextAlign.Left, schrift, pinsel);
+            x += lauf.Weite;
         }
+    }
+
+    // Der eine Rechenweg für Messen und Zeichnen: je Lauf, wo er beginnt und wie viel Platz er belegt.
+    private IEnumerable<(SKTypeface Art, string Text, float Versatz, float Weite)> Setze(string text, float grad)
+    {
+        foreach (var (art, stueck) in Laeufe(text))
+        {
+            using var schrift = Schrift(art, grad);
+            var geformt = Former(art).Shape(stueck, schrift);
+            var (versatz, weite) = eingehegt ? Gehege(geformt, schrift) : (0f, geformt.Width);
+            yield return (art, stueck, versatz, weite);
+        }
+    }
+
+    // Manche Schriften laufen rückwärts oder malen weit neben ihren Vorschub (verbundene Ziffern). Dann belegt der
+    // Lauf den Kasten seiner Tinte: so übermalt er keinen Nachbarn, und nichts rückt links aus dem Bild.
+    private static (float Versatz, float Weite) Gehege(SKShaper.Result geformt, SKFont schrift)
+    {
+        var zeichen = Array.ConvertAll(geformt.Codepoints, c => (ushort)c);
+        var kaesten = new SKRect[zeichen.Length];
+        schrift.GetGlyphWidths(zeichen, [], kaesten);
+        var (links, rechts) = (0f, 0f);
+
+        for (var i = 0; i < kaesten.Length; i++)
+        {
+            if (!kaesten[i].IsEmpty)
+            {
+                links = Math.Min(links, geformt.Points[i].X + kaesten[i].Left);
+                rechts = Math.Max(rechts, geformt.Points[i].X + kaesten[i].Right);
+            }
+        }
+
+        var weite = Math.Max(0, geformt.Width);
+
+        return links >= -Ueberhang && rechts <= weite + Ueberhang
+            ? (0, weite)
+            : (-links, Math.Max(weite, rechts) - links);
     }
 
     /// <summary>Der ganze Text, sonst sein längster passender Anfang mit „…“.</summary>
@@ -48,16 +90,17 @@ internal sealed class Textsatz(string grundschrift = "Noto Sans") : IDisposable
     // Ein Zeichen weniger je Versuch kostete quadratisch und hielte die Ereignisschleife an.
     public int Passlaenge(string text, float grad, float breite, string anhang = "")
     {
-        var zuLang = Math.Min(text.Length, ErsteProbe);
+        var hoechstens = Math.Min(text.Length, HoechstensJeZeile);
+        var zuLang = Math.Min(hoechstens, ErsteProbe);
 
         while (Breite(Anfang(text, zuLang) + anhang, grad) <= breite)
         {
-            if (zuLang == text.Length)
+            if (zuLang == hoechstens)
             {
-                return zuLang;
+                return Anfang(text, zuLang).Length;
             }
 
-            zuLang = Math.Min(text.Length, zuLang * 2);
+            zuLang = Math.Min(hoechstens, zuLang * 2);
         }
 
         var passt = 0;

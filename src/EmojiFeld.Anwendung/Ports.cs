@@ -75,8 +75,9 @@ public interface IFeldzeichner
     int Vorschauzeilen { get; }
 
     /// <summary>
-    /// Wie <see cref="Umbreche"/>, aber nach der gezeichneten Breite jedes Zeichens: nichts ragt aus der Vorschau,
-    /// auch kein ungewöhnlich breites. Was die Schrift leer malen würde, steht mit seinem Namen da.
+    /// Für die Vorschau eines Ablaufs: allein nach der gezeichneten Breite umbrochen, die Fortsetzung eingerückt.
+    /// Was die Schrift leer malen würde, steht mit seinem Namen da. Wie bei <see cref="Umbreche"/> ragt nichts aus
+    /// der Vorschau, auch nichts ungewöhnlich Breites.
     /// </summary>
     IReadOnlyList<string> UmbrecheGenau(string text);
 
@@ -200,6 +201,10 @@ public interface IEingabeereignisse
     void Taste(uint zeit, int code, bool gedrueckt);
 
     void Modifikatoren(Modifikatoren stand);
+
+    /// <summary>Eine Maustaste geht auf der Fläche nieder.</summary>
+    /// <returns>Ob sie einem laufenden Ablauf galt: er ist angehalten und der Druck damit verbraucht.</returns>
+    bool DruckStoppt();
 
     void Klick(double x, double y);
 

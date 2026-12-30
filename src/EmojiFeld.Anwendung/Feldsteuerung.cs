@@ -269,6 +269,8 @@ public sealed class Feldsteuerung : IEingabeereignisse
 
     public void LasseGroesse() => _groesse.Lasse();
 
+    public bool DruckStoppt() => _ablauf.Klick();
+
     public void Klick(double x, double y)
     {
         if (_ablauf.Klick())
@@ -410,5 +412,7 @@ public sealed class Feldsteuerung : IEingabeereignisse
         _sitzung.Passwort = false;
         _sitzung.Griff = false;
         _sitzung.Spur.Leeren();
+        // Ohne Griff kommt kein Loslassen mehr an; Feststellen und Belegung gelten weiter.
+        _sitzung.Modifikatoren = _sitzung.Modifikatoren with { Gedrueckt = 0, Eingerastet = 0 };
     }
 }

@@ -36,7 +36,7 @@ public sealed class AblaufZeichnenTests(Xunit.Abstractions.ITestOutputHelper aus
         var zeilen = zeichner.UmbrecheGenau(davor + " ; weg");
 
         Assert.True(zeilen.Count > 1, "nach Spalten gezählt wäre es eine Zeile");
-        Assert.Equal(davor + " ; weg", string.Concat(zeilen));
+        Assert.Equal(davor + " ; weg", Vorschautext.OhneEinzug(zeilen));
         Assert.NotEqual(Bild(zeichner, davor + " ; weg").Pixel, Bild(zeichner, davor + " ; ich").Pixel);
     }
 
@@ -50,8 +50,8 @@ public sealed class AblaufZeichnenTests(Xunit.Abstractions.ITestOutputHelper aus
         var zeilen = zeichner.UmbrecheGenau(text);
 
         ausgabe.WriteLine($"{text.Length} Zeichen in {zeilen.Count} Zeilen: {uhr.ElapsedMilliseconds} ms");
-        Assert.Equal(text, string.Concat(zeilen));
-        Assert.True(uhr.ElapsedMilliseconds < 2000);
+        Assert.Equal(text, Vorschautext.OhneEinzug(zeilen));
+        Assert.True(uhr.Elapsed < Zusammenbau.Haengefrist, $"{uhr.ElapsedMilliseconds} ms");
     }
 
     [Fact]

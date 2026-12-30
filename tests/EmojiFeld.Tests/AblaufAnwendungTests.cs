@@ -390,6 +390,43 @@ public sealed class AblaufAnwendungTests
     }
 
     [Fact]
+    public void Ein_anderes_Fenster_unter_der_Vorschau_zeigt_sie_neu_auch_beim_selben_Programm()
+    {
+        Offen();
+        Strg(TasteG);
+        var zuerst = Assert.IsType<Ablaufvorschau>(_welt.Blattbild);
+        _uhr.Vor(600);
+        _welt.Aktuell = new Ziel(Zieltyp.Anderes, Kate) { Fenster = "zwei" };
+
+        Tippe(Tastencodes.Enter);
+        _feld.Takt();
+
+        var danach = Assert.IsType<Ablaufvorschau>(_welt.Blattbild);
+        Assert.NotSame(zuerst, danach);
+        Assert.Equal("zwei", danach.Ziel.Fenster);
+        Assert.False(_feld.Stand.Ablauf);
+        Assert.Empty(Gesendet());
+        Assert.Empty(_welt.Freigegeben);
+    }
+
+    // Der Druck hält an, nicht erst das Loslassen: auf der Laufanzeige wird nicht gezogen.
+    [Fact]
+    public void Ein_Druck_der_Maus_haelt_den_Lauf_an_und_gilt_sonst_nicht()
+    {
+        Lege("text \"a\"\npause 100\ntext \"b\"");
+        Assert.False(_feld.DruckStoppt());
+        Starte();
+        _feld.Takt();
+
+        Assert.True(_feld.DruckStoppt());
+
+        Vor(1000);
+        Assert.False(_feld.Stand.Ablauf);
+        Assert.False(_feld.DruckStoppt());
+        Assert.Equal(["text a"], Gesendet());
+    }
+
+    [Fact]
     public void Ein_anderes_Fenster_stoppt_auch_beim_selben_Programm()
     {
         Lege("text \"a\"\npause 100\ntext \"b\"");

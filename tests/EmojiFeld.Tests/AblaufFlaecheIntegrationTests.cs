@@ -154,7 +154,64 @@ public sealed class AblaufFlaecheIntegrationTests
         desktop.Tippe(44, 44, 44); // „zzz“ suchen
         Thread.Sleep(5000);
 
+        Assert.Equal("Suche", desktop.Stand().GetProperty("ansicht").GetString()); // die Tasten kamen an
         Assert.Equal(vorher, desktop.Stand().GetProperty("pid").GetInt32());
+    }
+
+    // Ein Textfeld am unteren Schirmrand (typisch: die Konsole): die Laufanzeige erscheint unter der Maus, wo eben
+    // noch der Knopf der Vorschau war.
+    [DesktopTheory]
+    [InlineData(0, 0)] // ohne jede Bewegung: die Anzeige weiß noch nicht neu, dass die Maus auf ihr steht
+    [InlineData(3, 40)] // bewegt und beim Klicken gerutscht: früher ein Ziehen
+    public void Ein_Klick_auf_die_Laufanzeige_unter_der_Maus_stoppt_beim_ersten_Mal(int vorher, int gerutscht)
+    {
+        using var desktop = new Testdesktop();
+        Datei(desktop, "bausteine/klick.ablauf", "wiederhole endlos\ntext \"x\"\npause 400\n");
+        Datei(desktop, "bausteine.json", """{ "tasten": { "g": { "baustein": "ablauf:klick.ablauf" } } }""");
+        desktop.MitTextfeld("kdialog", "--inputbox", "Probe");
+        desktop.KWinSkript("""
+            for (const w of workspace.windowList()) {
+                if (w.resourceClass.indexOf('kdialog') >= 0) {
+                    const g = w.frameGeometry;
+                    w.frameGeometry = { x: g.x, y: 710, width: g.width, height: g.height };
+                }
+            }
+            """);
+        Thread.Sleep(600);
+        Assert.Equal("geoeffnet", desktop.Feld("umschalten"));
+        desktop.Druecke(Tastencodes.StrgLinks, true);
+        desktop.Tippe(34); // Strg+G
+        desktop.Druecke(Tastencodes.StrgLinks, false);
+        desktop.Warte(() => desktop.Ist("vorschau"), "keine Vorschau", 5000);
+        Thread.Sleep(700);
+        var vorschau = desktop.Panel();
+        var knopf = Mass.Ablaufplaetze().Single(p => p.Art == Zielart.Einsetzen).Feld;
+        var (x, y) = (vorschau.X + knopf.X + (knopf.Breite / 2), vorschau.Y + knopf.Y + (knopf.Hoehe / 2));
+        desktop.Klicke(x, y);
+        desktop.Warte(() => desktop.Ist("ablauf"), "kein Lauf", 5000);
+        Thread.Sleep(800);
+        var balken = desktop.Panel();
+        Assert.True(x >= balken.X && x < balken.X + balken.Breite && y >= balken.Y && y < balken.Y + balken.Hoehe,
+            $"die Anzeige {balken} liegt nicht unter der Maus ({x},{y}): der Fall prüft nichts");
+
+        if (vorher > 0)
+        {
+            desktop.Maus(x + vorher, y);
+            Thread.Sleep(200);
+        }
+
+        desktop.Maustaste(true);
+        desktop.Warte(() => !desktop.Ist("ablauf"), "schon der erste Druck stoppt nicht", 3000);
+
+        if (gerutscht > 0)
+        {
+            desktop.Maus(x + vorher + gerutscht, y);
+            Thread.Sleep(100);
+        }
+
+        desktop.Maustaste(false);
+        Thread.Sleep(600);
+        Assert.False(desktop.Ist("ablauf"));
     }
 
     private static Bausteinbestand Bestand(Testdesktop desktop) =>

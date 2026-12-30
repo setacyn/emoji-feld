@@ -19,6 +19,13 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
   der Größe. Die Pfeiltasten sind so schneller bei „Zuletzt“. `"haeufigZeilen": 0` stellt das bisherige Verhalten
   her. `haeufigAnzahl` bleibt die Obergrenze; „Favoriten“, „Zuletzt“ und der Verlauf ändern sich nicht.
 
+### Behoben
+- In der Vorschau langer Textbausteine rutschte hinter sehr breiten, verbundenen oder rückwärts laufenden Zeichen
+  Text aus dem Bild, der trotzdem eingesetzt wurde. Solche Zeilen werden jetzt nach ihrer gezeichneten Breite
+  geteilt.
+- Nach einem Fensterwechsel mit gehaltener Zusatztaste meldete das Einsetzen mit `{cursor}` dem Programm die Taste
+  weiter als gehalten.
+
 ## [0.4.3] – 2026-12-30
 
 ### Hinzugefügt

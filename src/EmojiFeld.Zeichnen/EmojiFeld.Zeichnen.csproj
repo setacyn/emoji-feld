@@ -3,6 +3,9 @@
     <IsAotCompatible>true</IsAotCompatible>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="EmojiFeld.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../EmojiFeld.Anwendung/EmojiFeld.Anwendung.csproj" />
     <ProjectReference Include="../EmojiFeld.Kern/EmojiFeld.Kern.csproj" />
   </ItemGroup>

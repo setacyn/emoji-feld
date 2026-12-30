@@ -371,6 +371,10 @@ Für eine Maustaste legt man `emoji-feld einsetzen <Name>` als KDE-Kurzbefehl au
 `einsetzen` endet mit 1, wenn kein Textfeld da ist, das Feld ein Passwortfeld ist, es den Namen nicht oder
 mehrfach gibt oder der Eintrag nicht lesbar ist; gleich nach einem Abbruch (eine halbe Sekunde) startet nichts.
 
+`einsetzen` setzt wie die Strg-Taste auch **Textbausteine ohne Rückfrage** ein: Jedes Programm, das unter deinem
+Benutzer läuft, kann damit einen kurzen Textbaustein (mit `sofort` auch einen langen) in das Programm mit dem
+Cursor schreiben, ohne dass das Feld aufgeht.
+
 Ohne Befehl läuft der Dienst (nur, wenn KWin ihn mit `WAYLAND_SOCKET` startet).
 
 ## Konfiguration

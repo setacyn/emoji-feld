@@ -360,6 +360,8 @@ public sealed class EingabemethodeTests : IDisposable
 
         public void Modifikatoren(Modifikatoren stand) => Folge.Add($"maske {stand.Gedrueckt}");
 
+        public bool DruckStoppt() => false;
+
         public void Klick(double x, double y)
         {
         }

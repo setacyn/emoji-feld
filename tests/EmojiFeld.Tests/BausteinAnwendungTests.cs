@@ -388,6 +388,24 @@ public sealed class BausteinAnwendungTests
             _welt.Ablauf);
     }
 
+    // Ohne Griff kommt das Loslassen nie an: was beim Fensterwechsel gehalten war, gilt danach nicht mehr.
+    [Fact]
+    public void Nach_einem_Fensterwechsel_gilt_keine_Zusatztaste_mehr_als_gehalten()
+    {
+        Belege(new Angaben { Platzhalter = true }, Herkunft.Datei, ("g", "({cursor}x)"));
+        Offen();
+        _feld.Modifikatoren(new Modifikatoren(8, 4, 2, 1)); // Alt gehalten, Feststellen, zweite Belegung
+        _feld.TextfeldDeaktiviert();
+        _feld.TextfeldAktiviert();
+        _welt.Ablauf.Clear();
+
+        Assert.Equal(Einsetzausgang.Eingesetzt, _feld.Einsetzen("g"));
+
+        Assert.Equal(new Modifikatoren(0, 0, 2, 1), _welt.Modifikator);
+        Assert.All(_welt.Ablauf.Where(a => a.StartsWith("maske ", StringComparison.Ordinal)),
+            a => Assert.Equal("maske 0", a));
+    }
+
     [Fact]
     public void Ein_einzelnes_Zeichen_wiederholt_sich_beim_Halten_ein_langer_Text_nicht()
     {

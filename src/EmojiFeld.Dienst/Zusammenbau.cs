@@ -11,7 +11,8 @@ namespace EmojiFeld.Dienst;
 /// <summary>Der Ort, an dem Ports und Adapter zusammenfinden.</summary>
 internal static class Zusammenbau
 {
-    private static readonly TimeSpan Haengefrist = TimeSpan.FromSeconds(2);
+    /// <summary>So lange darf die Ereignisschleife bei aktivem Griff an einem Stück arbeiten.</summary>
+    internal static readonly TimeSpan Haengefrist = TimeSpan.FromSeconds(2);
 
     public static IErsatzauswahl Ersatz(Optionen optionen, Action<string> warne) =>
         new Ersatzbefehl(optionen.Ersatzbefehl.Select(Pfade.Aufgeloest).ToList(), warne);

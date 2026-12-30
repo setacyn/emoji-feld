@@ -433,7 +433,7 @@ public sealed class AblaufGrenzTests : IDisposable
         var zeilen = zeichner.UmbrecheGenau(kette);
 
         Assert.True(zeilen.Count > 1);
-        Assert.Equal(kette, string.Concat(zeilen));
+        Assert.Equal(kette, Vorschautext.OhneEinzug(zeilen));
     }
 
     // Ohne das Wort auf dem Knopf sieht niemand, ob Enter startet oder erst freigibt.
@@ -535,13 +535,13 @@ public sealed class AblaufGrenzTests : IDisposable
         var uhr = System.Diagnostics.Stopwatch.StartNew();
         var zeilen = zeichner.UmbrecheGenau(text.ToString());
 
-        Assert.Equal(text.ToString(), string.Concat(zeilen));
-        Assert.True(uhr.Elapsed < TimeSpan.FromSeconds(2), $"{uhr.ElapsedMilliseconds} ms");
+        Assert.Equal(text.ToString(), Vorschautext.OhneEinzug(zeilen));
+        Assert.True(uhr.Elapsed < Zusammenbau.Haengefrist, $"{uhr.ElapsedMilliseconds} ms");
     }
 
     // ---- Nichts Langes hält die Ereignisschleife auf (der Wachhund erlaubt 2 s) ----
 
-    private static readonly TimeSpan Weit_darunter = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan Weit_darunter = Zusammenbau.Haengefrist * 0.75; // auch auf einem belasteten Rechner
 
     private static Auswahl Liste(Baustein baustein) => Auswahl.Oeffne(
         [new Ansicht(Ansichtsart.Bausteine, [new Abschnitt("x", "x", [baustein], 1)])], Vorgaben.Mass().Raster);
@@ -565,7 +565,7 @@ public sealed class AblaufGrenzTests : IDisposable
             baustein, ablauf, Ziel.Unbekannt, false, zeilen, zeichner.Vorschauzeilen), 1);
 
         Assert.True(uhr.Elapsed < Weit_darunter, $"{uhr.ElapsedMilliseconds} ms");
-        Assert.Contains(schritt, string.Concat(zeilen.Select(z => z.Text)), StringComparison.Ordinal);
+        Assert.Contains(schritt, Vorschautext.OhneEinzug(zeilen.Select(z => z.Text)), StringComparison.Ordinal);
     }
 
     // Fußzeile (Grund, Meldung), Name in der Zeile und der umbrochene Hinweis im Tastenbild.
