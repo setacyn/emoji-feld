@@ -64,7 +64,7 @@ internal sealed class Attrappe : ITextziel, ITastenziel, ITastengriff, ITastenbe
 
     public string? Meldung { get; private set; }
 
-    public int Skalierung => 1;
+    public int Skalierung { get; init; } = 1;
 
     public int Vorschauzeilen => 3;
 
