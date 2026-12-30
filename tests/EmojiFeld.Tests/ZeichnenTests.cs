@@ -9,7 +9,9 @@ using SkiaSharp;
 namespace EmojiFeld.Tests;
 
 /// <summary>
-/// Zeichnen mit der echten Farbschrift. Mit EMOJI_FELD_BILD=&lt;datei.png&gt; bleibt das Bild erhalten.
+/// Zeichnen mit der echten Farbschrift. Mit EMOJI_FELD_BILD=&lt;datei.png&gt; bleiben die Bilder erhalten:
+/// die Datei selbst (Start) und daneben .suche, .symbole, .kaomoji, .bausteine und .vorschau.
+/// Die Bilder des README (docs/) sind Start, .suche und .bausteine.
 /// </summary>
 public sealed class ZeichnenTests(Xunit.Abstractions.ITestOutputHelper ausgabe)
 {
@@ -37,10 +39,7 @@ public sealed class ZeichnenTests(Xunit.Abstractions.ITestOutputHelper ausgabe)
         var optionen = new Optionen();
         using var zeichner = Zeichner(optionen);
         var katalog = new Emojikatalog(Liste).Lade().Wert!.Nur(zeichner.KannDarstellen);
-        // Neutraler Inhalt: diese Bilder zeigt auch das README (docs/).
-        var verlauf = new[] { "🚀", "✅", "🎉", "☕", "🌍", "💡", "📌", "👍", "👍", "✅", "👍", "☕", "¯\\_(ツ)_/¯", "€", "😀" }
-            .Aggregate(Verlauf.Leer, (v, z) => v.Benutzt(z))
-            .Hefte("⭐").Hefte("👍").Hefte("🔥").MitTon("👍", "👍🏽");
+        var verlauf = Beispielverlauf();
         var mass = optionen.Mass();
         var auswahl = Auswahl.Oeffne(Ansichtenbau.Baue(katalog, verlauf, mass.Raster, 20, 500), mass.Raster);
         var treffer = new Suchindex(katalog).Finde("herz", verlauf, 100);
@@ -48,9 +47,6 @@ public sealed class ZeichnenTests(Xunit.Abstractions.ITestOutputHelper ausgabe)
             new Ansicht(Ansichtsart.Suche, [new Abschnitt("Treffer", "🔍", treffer, mass.Raster.Spalten)]), "herz");
 
         var bild = zeichner.Zeichne(auswahl, verlauf, 2);
-        var gefunden = zeichner.Zeichne(suche, verlauf, 2);
-        var symbole = zeichner.Zeichne(auswahl.ZeigeAnsicht(2), verlauf, 2);
-        var kaomoji = zeichner.Zeichne(auswahl.ZeigeAnsicht(3), verlauf, 2);
 
         Assert.True(katalog.Emojis.Sum(k => k.Emojis.Count) > 1800);
         Assert.True(treffer.Count > 20, "die Suche „herz“ findet zu wenig");
@@ -76,14 +72,69 @@ public sealed class ZeichnenTests(Xunit.Abstractions.ITestOutputHelper ausgabe)
         var rand = ((bild.Hoehe * bild.Skalierung / 2 * bild.Breite * bild.Skalierung) + 4) * 4;
         Assert.InRange(bild.Pixel[rand + 2], 0x18, 0x28); // Rot des dunklen Grundes (BGRA, vormultipliziert)
         Assert.Equal(0xFF, bild.Pixel[rand + 3]); // deckend
+    }
+
+    // Aus der Anwendung selbst, nicht von Hand zusammengesetzt: so haben die Bilder dieselben Reiter,
+    // Abschnitte und Knöpfe wie das Programm.
+    [Fact]
+    public void Die_Anwendung_zeichnet_Start_Suche_und_jede_Ansicht()
+    {
+        var optionen = new Optionen();
+        using var zeichner = Zeichner(optionen);
+        var welt = new Attrappe { Skalierung = 2, Bestand = Beispielbausteine() };
+        welt.Speichere(Beispielverlauf());
+        (int Code, string Zeichen)[] herz = [(35, "h"), (18, "e"), (19, "r"), (44, "z")];
+
+        foreach (var (code, zeichen) in herz)
+        {
+            welt.Belegung[code] = zeichen;
+        }
+
+        var feld = new Feldsteuerung(
+            welt.Ausgaenge() with { Zeichner = zeichner, Katalog = new Emojikatalog(Liste) },
+            optionen.Einstellungen(), optionen.Mass(), new Uhr());
+        Assert.True(feld.Starte().Ok);
+        feld.TextfeldAktiviert();
+        feld.Umschalten();
+        var bilder = new List<(string Endung, Feldbild Bild)>();
+
+        void Tippe(int code)
+        {
+            feld.Taste(1, code, gedrueckt: true);
+            feld.Taste(2, code, gedrueckt: false);
+        }
+
+        void NaechsteAnsicht()
+        {
+            feld.Taste(1, Tastencodes.StrgLinks, gedrueckt: true);
+            Tippe(Tastencodes.Tab);
+            feld.Taste(2, Tastencodes.StrgLinks, gedrueckt: false);
+        }
+
+        void Halte(string endung, Ansichtsart ansicht)
+        {
+            Assert.Equal(ansicht.ToString(), feld.Stand.Ansicht);
+            bilder.Add((endung, welt.Sichtbar!));
+        }
+
+        Halte(string.Empty, Ansichtsart.Senke);
+        Array.ForEach(herz, taste => Tippe(taste.Code));
+        Halte(".suche", Ansichtsart.Suche);
+        NaechsteAnsicht(); // Emojis, ohne Bild
+        NaechsteAnsicht();
+        Halte(".symbole", Ansichtsart.Symbole);
+        NaechsteAnsicht();
+        Halte(".kaomoji", Ansichtsart.Kaomoji);
+        NaechsteAnsicht();
+        Halte(".bausteine", Ansichtsart.Bausteine);
+
+        var mass = optionen.Mass();
+        Assert.All(bilder, b => Assert.Equal(mass.Breite * mass.Hoehe * 16, b.Bild.Pixel.Length));
 
         if (Environment.GetEnvironmentVariable("EMOJI_FELD_BILD") is { Length: > 0 } ziel)
         {
             var stamm = Path.ChangeExtension(ziel, null);
-            Speichere(bild, ziel);
-            Speichere(gefunden, stamm + ".suche.png");
-            Speichere(symbole, stamm + ".symbole.png");
-            Speichere(kaomoji, stamm + ".kaomoji.png");
+            bilder.ForEach(b => Speichere(b.Bild, stamm + b.Endung + ".png"));
         }
     }
 
@@ -116,6 +167,33 @@ public sealed class ZeichnenTests(Xunit.Abstractions.ITestOutputHelper ausgabe)
         {
             Speichere(bild, Path.ChangeExtension(ziel, null) + ".vorschau.png");
         }
+    }
+
+    // Neutraler Inhalt für Verlauf und Bausteine: die Bilder stehen im README.
+    private static Verlauf Beispielverlauf() =>
+        new[] { "🚀", "✅", "🎉", "☕", "🌍", "💡", "📌", "👍", "👍", "✅", "👍", "☕", "¯\\_(ツ)_/¯", "€", "😀" }
+            .Aggregate(Verlauf.Leer, (v, z) => v.Benutzt(z))
+            .Hefte("⭐").Hefte("👍").Hefte("🔥").MitTon("👍", "👍🏽");
+
+    private static Bausteinbestand Beispielbausteine()
+    {
+        Baustein[] bausteine =
+        [
+            new("datei:konzept", "Erst ein Konzept", "Prompts", Herkunft.Datei) { Zeilen = 3, Auszug = "Erst ein Konzept." },
+            new("datei:kurz", "Kurz zusammenfassen", "Prompts", Herkunft.Datei) { Zeilen = 2, Auszug = "Fasse kurz zusammen." },
+            new("datei:review", "Review-Auftrag", "Prompts", Herkunft.Datei) { Zeilen = 6, Auszug = "Bitte prüfe den Stand." },
+            new("datei:gruss", "Viele Grüße", "Grüße", Herkunft.Datei) { Zeilen = 1, Auszug = "Viele Grüße" },
+            new("vorlage:datum", "Datum", "Datum und Zeit", Herkunft.Vorlage) { Zeilen = 1, Auszug = "{datum}" },
+        ];
+
+        return new Bausteinbestand(
+            bausteine.ToDictionary(b => b.Schluessel),
+            new Belegungstafel(
+            [
+                KeyValuePair.Create(new Kuerzel("g", false), "datei:gruss"),
+                KeyValuePair.Create(new Kuerzel("h", true), "vorlage:datum"),
+                KeyValuePair.Create(new Kuerzel("r", false), "datei:review"),
+            ]));
     }
 
     // Gelb der Gesichter: viel Rot und Grün, wenig Blau (Pixel liegen als BGRA).
