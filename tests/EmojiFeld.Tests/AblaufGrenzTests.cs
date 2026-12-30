@@ -1,0 +1,481 @@
+using System.Text;
+using EmojiFeld.Daten;
+using EmojiFeld.Dienst;
+using EmojiFeld.Kern;
+using EmojiFeld.Kern.Ablaeufe;
+using EmojiFeld.Kern.Bausteine;
+using EmojiFeld.Zeichnen;
+
+namespace EmojiFeld.Tests;
+
+/// <summary>
+/// Abläufe an den Grenzen: beschädigte und übergroße Dateien, eine Freigabendatei in jedem Zustand und eine
+/// Vorschau, die auch bei ungewöhnlichen Zeichen alles zeigt. Keine Datei darf den Dienst zu Fall bringen.
+/// </summary>
+public sealed class AblaufGrenzTests : IDisposable
+{
+    private const UnixFileMode Lesen = UnixFileMode.UserRead | UnixFileMode.UserExecute;
+    private const UnixFileMode Alles = Lesen | UnixFileMode.UserWrite;
+
+    private readonly string _ordner = Directory.CreateTempSubdirectory("ef-ablauf-").FullName;
+    private readonly List<string> _warnungen = [];
+
+    public void Dispose()
+    {
+        // Ein Fall nimmt Rechte weg: zurückgeben, sonst bleibt der Ordner liegen.
+        foreach (var ordner in Directory.EnumerateDirectories(_ordner, "*", SearchOption.AllDirectories))
+        {
+            File.SetUnixFileMode(ordner, Alles);
+        }
+
+        Directory.Delete(_ordner, recursive: true);
+    }
+
+    private string Daten => Path.Combine(_ordner, "daten");
+
+    private string Freigaben => Path.Combine(_ordner, "state", "freigaben.json");
+
+    private void Schreibe(string relativ, string inhalt)
+    {
+        var pfad = Path.Combine(Daten, "bausteine", relativ);
+        Directory.CreateDirectory(Path.GetDirectoryName(pfad)!);
+        File.WriteAllText(pfad, inhalt);
+    }
+
+    private Bausteinverzeichnis Verzeichnis() => new(Daten, pfad => pfad, _warnungen.Add, mitAblaeufen: true);
+
+    // ---- Liste und Fußzeile ----
+
+    [Theory]
+    [InlineData("text \"kurz\"", "tippe „kurz“")]
+    [InlineData("pause 1500\ntext \"x\"", "warte 1,5 s")]
+    [InlineData("taste strg+s", "⚠ Strg+S")]
+    public void Der_Auszug_eines_Ablaufs_ist_sein_erster_Schritt(string inhalt, string auszug)
+    {
+        Schreibe("a.ablauf", inhalt);
+
+        var baustein = Verzeichnis().Lies().Finde("ablauf:a.ablauf")!;
+
+        Assert.Equal(auszug, baustein.Auszug);
+    }
+
+    [Fact(Skip = "Offen: ungekürzter Auszug; die Fußzeile kürzt Zeichen für Zeichen, der Wachhund beendet den Dienst")]
+    public void Der_Auszug_eines_langen_ersten_Schritts_ist_gekuerzt_wie_bei_Texten()
+    {
+        Schreibe("a.ablauf", $"text \"{new string('x', 20_000)}\"");
+
+        var baustein = Verzeichnis().Lies().Finde("ablauf:a.ablauf")!;
+
+        Assert.InRange(baustein.Auszug.Length, 1, 81);
+    }
+
+    // ---- Keine Datei bringt das Lesen zu Fall ----
+
+    private static readonly string[] Zeilen =
+        ["=== a", "=== b", "=== ", "===", " === c", "\\=== d", "", "text \"x\"", "springe"];
+
+    // Marken, Beinahe-Marken und Umbrüche am Ende in jeder Folge: Teile und Zeilennummern müssen zusammenpassen.
+    [Fact]
+    public void Jede_Folge_aus_Marken_und_Zeilen_laesst_sich_lesen()
+    {
+        var folgen = new List<string> { string.Empty };
+
+        for (var laenge = 1; laenge <= 3; laenge++)
+        {
+            folgen.AddRange(folgen.Where(f => f.Split('\u0001').Length == laenge - 1 || (laenge == 1 && f.Length == 0))
+                .SelectMany(f => Zeilen.Select(z => laenge == 1 ? z + "\u0001" : f + z + "\u0001"))
+                .ToList());
+        }
+
+        var nummer = 0;
+
+        foreach (var folge in folgen.Distinct())
+        {
+            var mit = folge.Replace('\u0001', '\n');
+            Schreibe($"f{nummer++}.ablauf", mit);
+            Schreibe($"f{nummer++}.ablauf", mit.TrimEnd('\n'));
+        }
+
+        var verzeichnis = Verzeichnis();
+        var bestand = verzeichnis.Lies();
+
+        var ablaeufe = bestand.Bausteine.Values.Where(b => b.Herkunft == Herkunft.Ablauf).ToList();
+        Assert.True(ablaeufe.Count >= nummer);
+        Assert.All(ablaeufe, b =>
+        {
+            var gelesen = verzeichnis.LiesAblauf(b);
+            Assert.Equal(b.Grund, gelesen.Ok ? null : gelesen.Fehler);
+        });
+    }
+
+    // Die Meldung nennt die Zeile, nie ihren Inhalt: in einem Ablauf steht, was niemand im Protokoll lesen soll.
+    [Fact]
+    public void Zufaellige_Zeilen_werden_abgelehnt_ohne_Absturz_und_ohne_ihren_Inhalt_zu_nennen()
+    {
+        const string Geheim = "Zq7Geheim";
+        string[] teile =
+        [
+            "text ", "taste ", "pause ", "takt ", "wiederhole ", "stopp ", "klick ", "\"", " ", "\t", "+", "strg+",
+            "meta+", "-1", "0", "99999999999", "=== ", "#", "\u0000", "\r", "\u202e", "\ud83d\ude00", "é", Geheim,
+        ];
+        var zufall = new Random(4711);
+
+        for (var lauf = 0; lauf < 20_000; lauf++)
+        {
+            var inhalt = string.Join('\n', Enumerable.Range(0, zufall.Next(1, 4)).Select(_ =>
+                string.Concat(Enumerable.Range(0, zufall.Next(0, 6)).Select(_ => teile[zufall.Next(teile.Length)]))));
+
+            var ergebnis = Ablaufleser.Lies(inhalt);
+
+            if (!ergebnis.Ok)
+            {
+                Assert.DoesNotContain(Geheim, ergebnis.Fehler, StringComparison.OrdinalIgnoreCase);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(new byte[] { 0x74, 0x65, 0x78, 0x74, 0x20, 0x22, 0xFF, 0x22 }, "UTF-8")]
+    [InlineData(new byte[0], "Noch keine Schritte")]
+    public void Eine_Datei_ohne_lesbaren_Ablauf_steht_mit_ihrem_Grund_in_der_Liste(byte[] inhalt, string grund)
+    {
+        Directory.CreateDirectory(Path.Combine(Daten, "bausteine"));
+        File.WriteAllBytes(Path.Combine(Daten, "bausteine", "a.ablauf"), inhalt);
+        var verzeichnis = Verzeichnis();
+
+        var baustein = verzeichnis.Lies().Finde("ablauf:a.ablauf")!;
+
+        Assert.Contains(grund, baustein.Grund, StringComparison.Ordinal);
+        Assert.Contains(grund, verzeichnis.LiesAblauf(baustein).Fehler, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Wird_die_Datei_nach_dem_Auflisten_unlesbar_nennt_der_Start_den_Grund()
+    {
+        Schreibe("a.ablauf", "text \"a\"");
+        var verzeichnis = Verzeichnis();
+        var baustein = verzeichnis.Lies().Finde("ablauf:a.ablauf")!;
+        File.WriteAllBytes(Path.Combine(Daten, "bausteine", "a.ablauf"), [0xFF, 0xFE, 0x00]);
+
+        var gelesen = verzeichnis.LiesAblauf(baustein);
+
+        Assert.False(gelesen.Ok);
+        Assert.Contains("UTF-8", gelesen.Fehler, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Verschwindet_die_Marke_nach_dem_Auflisten_laeuft_nichts_anderes_an_ihrer_Stelle()
+    {
+        Schreibe("a.ablauf", "=== Eins\ntext \"1\"\n=== Zwei\ntext \"2\"\n");
+        var verzeichnis = Verzeichnis();
+        var zwei = verzeichnis.Lies().Finde("ablauf:a.ablauf#Zwei")!;
+
+        Schreibe("a.ablauf", "=== Eins\ntext \"1\"\n=== Drei\ntext \"3\"\n");
+
+        Assert.Contains("nicht mehr", verzeichnis.LiesAblauf(zwei).Fehler, StringComparison.Ordinal);
+    }
+
+    // ---- Freigaben ----
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("null")]
+    [InlineData("[]")]
+    [InlineData("""{ "fassung": "1" }""")]
+    [InlineData("""{ "freigaben": {} }""")]
+    [InlineData("""{ "freigaben": null }""")]
+    [InlineData("""{ "freigaben": [ null, {}, { "ablauf": "ablauf:a" } ] }""")]
+    [InlineData("""{ "freigaben": [ { "ablauf": null, "inhalt": null, "programm": null } ] }""")]
+    public void Keine_Form_der_Freigabendatei_gibt_frei_oder_wirft(string inhalt)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(Freigaben)!);
+        File.WriteAllText(Freigaben, inhalt);
+        var freigaben = new FreigabenDatei(Freigaben, _warnungen.Add);
+
+        var gilt = freigaben.Gilt("ablauf:a", "abc", "kate");
+        freigaben.Entziehe("ablauf:b");
+
+        Assert.False(gilt);
+    }
+
+    [Fact]
+    public void Eine_unlesbare_Freigabendatei_gibt_nichts_frei_und_bleibt_wie_sie_ist()
+    {
+        new FreigabenDatei(Freigaben, _warnungen.Add).Erteile("ablauf:a", "abc", "kate");
+        var vorher = File.ReadAllText(Freigaben);
+        File.SetUnixFileMode(Freigaben, UnixFileMode.None);
+        var freigaben = new FreigabenDatei(Freigaben, _warnungen.Add);
+
+        var gilt = freigaben.Gilt("ablauf:a", "abc", "kate");
+        freigaben.Erteile("ablauf:b", "abc", "kate");
+        freigaben.Entziehe("ablauf:a");
+        File.SetUnixFileMode(Freigaben, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+
+        Assert.False(gilt);
+        Assert.Equal(vorher, File.ReadAllText(Freigaben));
+        Assert.Contains(_warnungen, w => w.Contains("nicht lesbar", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Laesst_sich_die_Freigabe_nicht_speichern_warnt_es_nur()
+    {
+        var ordner = Directory.CreateDirectory(Path.GetDirectoryName(Freigaben)!).FullName;
+        var freigaben = new FreigabenDatei(Freigaben, _warnungen.Add);
+        new FreigabenDatei(Freigaben, _warnungen.Add).Erteile("ablauf:a", "abc", "kate");
+        File.SetUnixFileMode(ordner, Lesen);
+
+        freigaben.Erteile("ablauf:b", "abc", "kate");
+
+        Assert.False(freigaben.Gilt("ablauf:b", "abc", "kate"));
+        Assert.True(freigaben.Gilt("ablauf:a", "abc", "kate"));
+        Assert.Contains(_warnungen, w => w.StartsWith("Freigaben nicht speicherbar", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Laesst_sich_Beschaedigtes_nicht_beiseitelegen_wird_es_nicht_ueberschrieben()
+    {
+        var ordner = Directory.CreateDirectory(Path.GetDirectoryName(Freigaben)!).FullName;
+        File.WriteAllText(Freigaben, "{ kaputt");
+        File.SetUnixFileMode(ordner, Lesen);
+        var freigaben = new FreigabenDatei(Freigaben, _warnungen.Add);
+
+        freigaben.Erteile("ablauf:a", "abc", "kate");
+
+        Assert.Equal("{ kaputt", File.ReadAllText(Freigaben));
+        Assert.Contains(_warnungen, w => w.Contains("nicht beiseitelegen", StringComparison.Ordinal));
+    }
+
+    // ---- Neuer Ablauf ----
+
+    private (Bausteinverzeichnis Verzeichnis, Bausteinablage Ablage) Beide()
+    {
+        var verzeichnis = Verzeichnis();
+        verzeichnis.Lies();
+        return (verzeichnis, new Bausteinablage(verzeichnis, _warnungen.Add));
+    }
+
+    [Fact]
+    public void Ist_die_eigene_Ablaufdatei_ohne_Marke_bleibt_sie_und_es_entsteht_die_zweite()
+    {
+        Schreibe("Abläufe.ablauf", "text \"mein\"\n");
+
+        var neu = Beide().Ablage.LegeAnAblauf("Neu", null);
+
+        Assert.Equal("ablauf:Abläufe 2.ablauf#Neu", neu.Wert);
+        Assert.Equal("text \"mein\"\n", File.ReadAllText(Path.Combine(Daten, "bausteine", "Abläufe.ablauf")));
+    }
+
+    [Fact]
+    public void Sind_alle_eigenen_Ablaufdateien_ohne_Marke_nennt_es_den_Grund()
+    {
+        Schreibe("Abläufe.ablauf", "text \"1\"\n");
+
+        foreach (var i in Enumerable.Range(2, 98))
+        {
+            Schreibe($"Abläufe {i}.ablauf", "text \"x\"\n");
+        }
+
+        var neu = Beide().Ablage.LegeAnAblauf("Neu", null);
+
+        Assert.Contains("Abläufe", neu.Fehler, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Neben_einem_Ablauf_einer_Sammlung_entsteht_der_neue_in_derselben_Datei()
+    {
+        Schreibe("Büro.ablauf", "=== A\ntext \"a\"\n");
+        var (verzeichnis, ablage) = Beide();
+
+        var neu = ablage.LegeAnAblauf("B", verzeichnis.Lies().Finde("ablauf:Büro.ablauf#A"));
+
+        Assert.Equal("ablauf:Büro.ablauf#B", neu.Wert);
+        Assert.Equal(2, verzeichnis.Lies().Bausteine.Values.Count(b => b.Herkunft == Herkunft.Ablauf));
+    }
+
+    [Fact]
+    public void Die_Stoppart_Taste_wird_ausdruecklich_gemerkt()
+    {
+        Schreibe("a.ablauf", "stopp esc\ntext \"a\"\n");
+        var (verzeichnis, ablage) = Beide();
+
+        Assert.True(ablage.Stelle("ablauf:a.ablauf", new Angaben { Stopp = Stoppart.Taste }).Ok);
+
+        Assert.Equal(Stoppart.Taste, verzeichnis.Lies().Finde("ablauf:a.ablauf")!.Angaben.Stopp);
+    }
+
+    // ---- Vorschau: was gesendet wird, ist zu lesen ----
+
+    private static readonly Optionen Vorgaben = new();
+
+    private static byte[] Vorschaubild(Feldzeichner zeichner, string text)
+    {
+        var ablauf = new Ablauf([new Textschritt(text, 0)], 1, Stoppart.Taste);
+        var zeilen = zeichner.UmbrecheGenau(Ablaufbeschreibung.Schritt(ablauf.Schritte[0]).Text)
+            .Select(z => new Ablaufzeile(z)).ToList();
+        Assert.True(zeilen.Count <= zeichner.Vorschauzeilen, "der Fall passt nicht mehr auf eine Seite");
+        return zeichner.ZeichneBlatt(new Ablaufvorschau(
+            new Baustein("ablauf:a", "a", "", Herkunft.Ablauf), ablauf, Ziel.Unbekannt, false, zeilen,
+            zeichner.Vorschauzeilen), 1).Pixel;
+    }
+
+    private static void EndeIstZuLesen(string davor)
+    {
+        using var zeichner = Feldzeichner.Aus(Vorgaben.Mass(), Vorgaben.EmojiSchriftPfad).Wert!;
+
+        Assert.NotEqual(Vorschaubild(zeichner, davor + " ; MMMM"), Vorschaubild(zeichner, davor + " ; WWWW"));
+    }
+
+    [Theory]
+    [InlineData("\uFDFD", 20)] // eine Spalte, sehr breit gezeichnet
+    [InlineData("\u2E3B", 40)] // Drei-Geviert-Strich
+    [InlineData("\U00012219", 40)] // Keilschrift
+    [InlineData("\uA9C4", 60)]
+    [InlineData("\u0BF5", 60)]
+    [InlineData("\u05D0\u0627", 60)] // von rechts nach links
+    [InlineData("\u0915\u094D\u0937", 60)]
+    [InlineData("👨‍👩‍👧‍👦 ", 30)]
+    [InlineData("a\uFF9E\uFF9E\uFF9E\uFF9E", 20)]
+    public void Hinter_ungewoehnlichen_Zeichen_bleibt_das_Ende_des_Schritts_zu_lesen(string zeichen, int mal) =>
+        EndeIstZuLesen(string.Concat(Enumerable.Repeat(zeichen, mal)));
+
+    [Fact(Skip = "Offen: eine per U+200D verkettete Folge ist ein Zeichen, wird nie umbrochen und rechts beschnitten")]
+    public void Eine_lange_verbundene_Zeichenkette_wird_nicht_rechts_abgeschnitten()
+    {
+        using var zeichner = Feldzeichner.Aus(Vorgaben.Mass(), Vorgaben.EmojiSchriftPfad).Wert!;
+        var kette = string.Concat(Enumerable.Repeat("‼\u200D", 90));
+
+        Assert.NotEqual(Vorschaubild(zeichner, kette + "‼"), Vorschaubild(zeichner, kette + "⁉"));
+    }
+
+    private static string Beschrieben(string zeichen) =>
+        Ablaufbeschreibung.Schritt(new Textschritt("a" + zeichen + "b", 0)).Text;
+
+    [Theory]
+    [InlineData("\u00AD", "U+00AD")]
+    [InlineData("\u061C", "U+061C")]
+    [InlineData("\u200B", "U+200B")]
+    [InlineData("\u200F", "U+200F")]
+    [InlineData("\u2060", "U+2060")]
+    [InlineData("\uFEFF", "U+FEFF")]
+    [InlineData("\U000E0041", "U+E0041")] // unsichtbare „Etiketten“, mit denen sich Text schmuggeln lässt
+    public void Unsichtbare_Formatzeichen_werden_in_der_Vorschau_benannt(string zeichen, string name) =>
+        Assert.Contains("‹" + name + "›", Beschrieben(zeichen), StringComparison.Ordinal);
+
+    [Theory(Skip = "Offen: unsichtbare Zeichen außerhalb der Klasse „Format“ stehen unbenannt in der Vorschau")]
+    [InlineData("\u034F", "U+034F")]
+    [InlineData("\u115F", "U+115F")]
+    [InlineData("\u3164", "U+3164")]
+    [InlineData("\uFE00", "U+FE00")]
+    [InlineData("\U000E0100", "U+E0100")]
+    public void Auch_andere_unsichtbare_Zeichen_werden_benannt(string zeichen, string name) =>
+        Assert.Contains("‹" + name + "›", Beschrieben(zeichen), StringComparison.Ordinal);
+
+    [Theory]
+    [InlineData("👨\u200D👩")]
+    [InlineData("❤\uFE0F")]
+    public void Die_Verbinder_der_Emojis_bleiben_unbenannt(string emoji) =>
+        Assert.DoesNotContain("‹U+", Beschrieben(emoji), StringComparison.Ordinal);
+
+    // Ohne das Wort auf dem Knopf sieht niemand, ob Enter startet oder erst freigibt.
+    [Theory]
+    [InlineData(4)]
+    [InlineData(10)]
+    public void Der_Startknopf_unterscheidet_Freigeben_von_Starten_auch_im_schmalen_Feld(int spalten)
+    {
+        var mass = Vorgaben.Mass() with { Raster = new Rastermass(spalten, 6) };
+        using var zeichner = Feldzeichner.Aus(mass, Vorgaben.EmojiSchriftPfad).Wert!;
+        var knopf = mass.Ablaufplaetze().First().Feld;
+        var ablauf = new Ablauf([new Textschritt("x", 0)], 1, Stoppart.Taste);
+        byte[] Ausschnitt(bool freigegeben)
+        {
+            var bild = zeichner.ZeichneBlatt(new Ablaufvorschau(
+                new Baustein("ablauf:a", "a", "", Herkunft.Ablauf), ablauf, Ziel.Unbekannt, freigegeben,
+                [new Ablaufzeile("x")], zeichner.Vorschauzeilen), 1);
+            return Enumerable.Range(knopf.Y, knopf.Hoehe).SelectMany(
+                y => bild.Pixel.AsSpan(((y * bild.Breite) + knopf.X) * 4, knopf.Breite * 4).ToArray()).ToArray();
+        }
+
+        Assert.NotEqual(Ausschnitt(false), Ausschnitt(true));
+    }
+
+    // Die Zeile sagt, wo der Ablauf falsch ist; die Fußzeile gehört hier dem ersten Eintrag.
+    [Theory]
+    [InlineData("Zeile 3: unbekannte Taste", "Zeile 4: unbekannte Taste", false)]
+    [InlineData("Zeile 3: unbekannte Taste", "Zeile 3: Steuerzeichen", true)]
+    [InlineData("Datei nicht lesbar: a", "Die Datei ist zu groß.", true)]
+    public void Die_Liste_nennt_bei_einem_fehlerhaften_Ablauf_nur_die_Zeile(string einer, string anderer, bool gleich)
+    {
+        using var zeichner = Feldzeichner.Aus(Vorgaben.Mass(), Vorgaben.EmojiSchriftPfad).Wert!;
+        var mass = Vorgaben.Mass();
+        var erster = new Baustein("ablauf:a", "a", "", Herkunft.Ablauf) { Zeilen = 1, Auszug = "x" };
+        byte[] Zeile(string grund)
+        {
+            var kaputt = new Baustein("ablauf:b", "b", "", Herkunft.Ablauf) { Grund = grund };
+            var ansicht = new Ansicht(Ansichtsart.Bausteine, [new Abschnitt("x", "x", [erster, kaputt], 1)]);
+            var auswahl = Auswahl.Oeffne([ansicht], mass.Raster);
+            var feld = mass.Ordne(auswahl).Single(p => p.Art == Zielart.Eintrag && p.Index == 1).Feld;
+            var bild = zeichner.Zeichne(auswahl, Verlauf.Leer, 1);
+            return Enumerable.Range(feld.Y, feld.Hoehe).SelectMany(
+                y => bild.Pixel.AsSpan(((y * bild.Breite) + feld.X) * 4, feld.Breite * 4).ToArray()).ToArray();
+        }
+
+        Assert.Equal(gleich, Zeile(einer).AsSpan().SequenceEqual(Zeile(anderer)));
+    }
+
+    private static byte[] Vorschaubild(
+        Feldzeichner zeichner, Rechteck ausschnitt, IReadOnlyList<Ablaufzeile> zeilen, bool gerollt = false)
+    {
+        var vorschau = new Ablaufvorschau(
+            new Baustein("ablauf:a", "a", "", Herkunft.Ablauf),
+            new Ablauf([new Textschritt("x", 0)], 1, Stoppart.Taste),
+            Ziel.Unbekannt, false, zeilen, zeichner.Vorschauzeilen);
+        var bild = zeichner.ZeichneBlatt(gerollt ? vorschau.Rolle(1000).Rolle(-1000) : vorschau, 1);
+        return Enumerable.Range(ausschnitt.Y, ausschnitt.Hoehe).SelectMany(
+            y => bild.Pixel.AsSpan(((y * bild.Breite) + ausschnitt.X) * 4, ausschnitt.Breite * 4).ToArray()).ToArray();
+    }
+
+    // Der graue Knopf allein erklärt sich nicht: solange das Ende fehlt, steht der Grund darunter.
+    [Fact]
+    public void Solange_das_Ende_nicht_zu_sehen_war_sagt_die_Vorschau_warum()
+    {
+        using var zeichner = Feldzeichner.Aus(Vorgaben.Mass(), Vorgaben.EmojiSchriftPfad).Wert!;
+        var warnzeile = Vorgaben.Mass().Warnzeile;
+        var lang = Enumerable.Range(0, 40).Select(i => new Ablaufzeile($"{i}")).ToList();
+
+        var vorher = Vorschaubild(zeichner, warnzeile, lang);
+        var nachher = Vorschaubild(zeichner, warnzeile, lang, gerollt: true);
+
+        Assert.NotEqual(vorher, nachher);
+        Assert.Equal(Vorschaubild(zeichner, warnzeile, [new Ablaufzeile("0")]), nachher);
+    }
+
+    [Fact]
+    public void Ein_gefaehrlicher_Schritt_ist_farblich_hervorgehoben()
+    {
+        using var zeichner = Feldzeichner.Aus(Vorgaben.Mass(), Vorgaben.EmojiSchriftPfad).Wert!;
+        var text = Vorgaben.Mass().Textfeld;
+
+        Assert.NotEqual(
+            Vorschaubild(zeichner, text, [new Ablaufzeile("⚠ Enter", Wichtig: true)]),
+            Vorschaubild(zeichner, text, [new Ablaufzeile("⚠ Enter", Wichtig: false)]));
+    }
+
+    // Die Vorschau eines Ablaufs an der Obergrenze: verschiedene Zeichen kosten je eine Ersatzschrift-Suche.
+    [Fact]
+    public void Eine_Vorschau_aus_lauter_verschiedenen_Zeichen_bleibt_unter_der_Frist_des_Wachhunds()
+    {
+        using var zeichner = Feldzeichner.Aus(Vorgaben.Mass(), Vorgaben.EmojiSchriftPfad).Wert!;
+        var text = new StringBuilder();
+
+        for (var zeichen = 0x4E00; zeichen < 0x4E00 + 16_000; zeichen++)
+        {
+            text.Append((char)zeichen);
+        }
+
+        var uhr = System.Diagnostics.Stopwatch.StartNew();
+        var zeilen = zeichner.UmbrecheGenau(text.ToString());
+
+        Assert.Equal(text.ToString(), string.Concat(zeilen));
+        Assert.True(uhr.Elapsed < TimeSpan.FromSeconds(2), $"{uhr.ElapsedMilliseconds} ms");
+    }
+}
