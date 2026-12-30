@@ -75,7 +75,10 @@ internal static class Zusammenbau
             ziel,
             new Bausteinablage(bausteine, melde),
             Editor(optionen, melde),
-            new GroessenDatei(Pfade.Groesse, melde));
+            new GroessenDatei(Pfade.Groesse, melde),
+            bausteine,
+            methode,
+            new FreigabenDatei(Pfade.Freigaben, melde));
         var steuerung = new Feldsteuerung(ausgaenge, optionen.Einstellungen(), mass, TimeProvider.System);
         var katalog = steuerung.Starte();
 
@@ -124,7 +127,7 @@ internal static class Zusammenbau
             Datenordner.LegeAn(datenordner, melde);
         }
 
-        return new Bausteinverzeichnis(datenordner, Pfade.Aufgeloest, melde);
+        return new Bausteinverzeichnis(datenordner, Pfade.Aufgeloest, melde, optionen.Ablaeufe);
     }
 
     private static Editorstart Editor(Optionen optionen, Action<string> melde) => new(

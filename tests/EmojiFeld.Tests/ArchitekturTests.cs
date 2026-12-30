@@ -59,6 +59,26 @@ public sealed class ArchitekturTests
             "Baustein", Code(Quelle($"EmojiFeld.Kern/{name}.cs"))));
     }
 
+    // Abläufe sind plattformfrei: Tasten beim Namen, keine Codes, Masken oder Adaptertypen. Ihre Tests laufen an
+    // den Ports mit Attrappen (AblaufTests, AblaufAnwendungTests).
+    [Theory]
+    [InlineData("EmojiFeld.Kern/Ablauf")]
+    [InlineData("EmojiFeld.Anwendung/Ablauf")]
+    public void Die_Ablaeufe_kennen_keine_Codes_Masken_oder_Adapter(string ordner)
+    {
+        var dateien = Directory.GetFiles(Quelle(ordner), "*.cs");
+        var adaptertypen = Adapter.SelectMany(a => Assembly.Load("EmojiFeld." + a).GetTypes())
+            .Where(t => !t.IsNested && !t.Name.Contains('<', StringComparison.Ordinal))
+            .Select(t => t.Name.Split('`')[0])
+            .Distinct()
+            .ToList();
+        var verboten = $"\\b(Tastencodes|Tastenspur|Modifikatoren|ITastenziel|ITextziel|ITastengriff|EmojiFeld\\.(Wayland|Zeichnen|Daten|Dienst)|{string.Join('|', adaptertypen)})\\b";
+
+        Assert.NotEmpty(dateien);
+        Assert.Contains("Eingabemethode", adaptertypen);
+        Assert.All(dateien, datei => Assert.DoesNotMatch(verboten, Code(datei)));
+    }
+
     // Ohne Kommentare und Zeichenketten: es zählt, was der Code benutzt.
     private static string Code(string datei) => Regex.Replace(File.ReadAllText(datei), "//.*|\"[^\"\n]*\"", string.Empty);
 

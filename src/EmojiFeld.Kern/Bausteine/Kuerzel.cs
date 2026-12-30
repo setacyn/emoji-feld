@@ -51,6 +51,11 @@ public static class Tastennamen
 
     public static bool IstPfeil(string taste) => taste is Links or Rechts or Hoch or Runter;
 
+    private static readonly HashSet<string> Feste = Enumerable.Range(1, 255).Select(Fest).OfType<string>().ToHashSet();
+
+    /// <summary>Ob eine Sondertaste so heißt; alle anderen heißen wie ihre Beschriftung.</summary>
+    public static bool IstFest(string name) => Feste.Contains(name);
+
     /// <summary>Name einer Sondertaste; nichts bei Tasten, deren Beschriftung die Belegung bestimmt.</summary>
     public static string? Fest(int code) => code switch
     {

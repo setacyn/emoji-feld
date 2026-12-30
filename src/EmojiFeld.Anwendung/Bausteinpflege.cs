@@ -22,6 +22,7 @@ internal sealed class Bausteinpflege(
     Feldeinstellungen einstellungen)
 {
     private const string NeuerName = "Neuer Baustein";
+    private const string NeuerAblaufname = "Neuer Ablauf";
 
     /// <summary>Die Tasten, auf denen ein Eintrag liegt; bei Zeichen zählt der Text der Taste.</summary>
     public IReadOnlyList<Kuerzel> TastenVon(IEintrag eintrag)
@@ -111,15 +112,20 @@ internal sealed class Bausteinpflege(
             : null;
 
     /// <summary>Legt einen Baustein an; der Name ist das Gesuchte, sonst „Neuer Baustein“.</summary>
-    public Baustein? Neu()
+    public Baustein? Neu() => LegeAn(NeuerName, quellen.Ablage.LegeAn);
+
+    /// <summary>Legt einen Ablauf aus der Vorlage an.</summary>
+    public Baustein? NeuerAblauf() => LegeAn(NeuerAblaufname, quellen.Ablage.LegeAnAblauf);
+
+    private Baustein? LegeAn(string sonst, Func<string, Baustein?, Ergebnis<string>> lege)
     {
         if (sitzung.Auswahl is not { } auswahl)
         {
             return null;
         }
 
-        var name = auswahl.Suche.Trim().Length > 0 ? auswahl.Suche.Trim() : NeuerName;
-        var angelegt = quellen.Ablage.LegeAn(name, auswahl.Gewaehlt as Baustein);
+        var name = auswahl.Suche.Trim().Length > 0 ? auswahl.Suche.Trim() : sonst;
+        var angelegt = lege(name, auswahl.Gewaehlt as Baustein);
         return Uebernimm(angelegt, null) ? sitzung.Bestand.Finde(angelegt.Wert!) : null;
     }
 

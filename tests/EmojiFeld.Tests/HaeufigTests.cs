@@ -53,7 +53,7 @@ public sealed class HaeufigZeilenTests
         var angeheftet = new Abschnitt("Angeheftet", "📌", Beispiele.Katalog().Alle.Take(9).ToList<IEintrag>(), 4);
         var weitere = new Ansicht(Ansichtsart.Bausteine, [angeheftet]);
         IReadOnlyList<Ansicht> Baue(int zeilen) => Ansichtenbau.Baue(
-            Beispiele.Katalog(), verlauf, new Rastermass(4, 3), 20, 500, angeheftet, weitere, zeilen);
+            Beispiele.Katalog(), verlauf, new Rastermass(4, 3), 20, 500, zeilen, angeheftet, weitere);
 
         var (ganz, gekuerzt) = (Baue(0), Baue(1));
 
@@ -110,7 +110,7 @@ public sealed class HaeufigZeilenTests
         var schmal = breit.MitRaster(new Rastermass(4, 3));
 
         Assert.Equal(("Häufig", 3), (Wahl(schmal).Titel, schmal.Index));
-        Assert.Equal(3, breit.MitRaster(new Rastermass(4, 3)).Waehle(3).Index);
+        Assert.Equal(3, schmal.MitRaster(new Rastermass(10, 3)).Index); // breiter gezogen bleibt die Wahl dort
     }
 
     [Fact]
@@ -124,6 +124,64 @@ public sealed class HaeufigZeilenTests
 
         Assert.Equal(Wahl(auswahl), Wahl(zurueck));
         Assert.Equal(10, Schluessel(zurueck.Aktuell, "Häufig").Length);
+    }
+
+    private static readonly int[] Breiten = [4, 5, 6, 7, 9, 10, 13, 16];
+
+    private static bool ImBild(Auswahl auswahl) => new Feldmass(40, auswahl.Mass).Ordne(auswahl)
+        .Any(p => p.Art == Zielart.Eintrag && p.Index == auswahl.Index);
+
+    // Niedriges Raster: fast jede Wahl ist gerollt. Jeder Umbruch muss das Markierte im Bild lassen, auch wenn er
+    // unter der Suche geschieht.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Beim_Neuumbruch_eines_niedrigen_Rasters_bleibt_das_Markierte_im_Bild(bool unterDerSuche)
+    {
+        var verlauf = Oft(Viele);
+        var suche = new Ansicht(Ansichtsart.Suche, [new Abschnitt("Treffer", "🔍", [], 4)]);
+
+        foreach (var von in Breiten)
+        {
+            var offen = Offen(verlauf, 1, spalten: von);
+            var raster = Auswahl.Oeffne(offen.Ansichten, new Rastermass(von, 2));
+
+            for (var index = 0; index < raster.Aktuell.Anzahl; index++)
+            {
+                foreach (var nach in Breiten)
+                {
+                    var vorher = raster.Waehle(index);
+                    var umbrochen = unterDerSuche
+                        ? vorher.MitSonder(suche, "x").MitRaster(new Rastermass(nach, 2)).OhneSonder()
+                        : vorher.MitRaster(new Rastermass(nach, 2));
+
+                    Assert.True(ImBild(umbrochen), $"{von} → {nach}, Eintrag {index}");
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void Die_Wahl_in_der_Suche_bleibt_beim_Umbruch()
+    {
+        var treffer = new Abschnitt("Treffer", "🔍", Beispiele.Katalog().Alle.Take(9).ToList<IEintrag>(), 4);
+        // Darunter nur drei Einträge: wer dort nachschlüge, spränge auf den dritten.
+        var suche = Offen(Oft(Viele[..3]), 1).MitSonder(new Ansicht(Ansichtsart.Suche, [treffer]), "x", 7);
+
+        var breit = suche.MitRaster(new Rastermass(10, 3));
+
+        Assert.Equal((7, suche.Gewaehlt!.Schluessel), (breit.Index, breit.Gewaehlt!.Schluessel));
+    }
+
+    [Fact]
+    public void Eine_Suche_ohne_Treffer_uebersteht_den_Umbruch()
+    {
+        var leer = Offen(Oft(Viele), 1).MitSonder(new Ansicht(Ansichtsart.Suche, []), "xyz");
+
+        var breit = leer.MitRaster(new Rastermass(10, 3));
+
+        Assert.Equal((0, 0, "xyz"), (breit.Index, breit.ErsteZeile, breit.Suche));
+        Assert.Null(breit.Gewaehlt);
     }
 
     // Auch Textgesichter stehen in „Häufig“: jedes in einer Zelle des Rasters, nicht in drei breiten Spalten.
@@ -269,6 +327,41 @@ public sealed class HaeufigAnwendungTests
         Assert.Equal((8, 8), (_welt.Mass.Raster.Spalten, Abschnitt("Häufig").Length));
         Assert.Equal(zeile.Take(8), Abschnitt("Häufig"));
         Assert.Equal(alle, Abschnitt("Zuletzt"));
+    }
+
+    [Theory]
+    [InlineData(3, 12)] // breiter: ein Eintrag, den es vorher nicht in der Zeile gab
+    [InlineData(-5, 4)]
+    public void Ein_Mausklick_nach_der_Groessenaenderung_trifft_den_gezeigten_Eintrag(int spalten, int stelle)
+    {
+        var feld = Oeffne();
+        Ziehe(feld, _welt, spalten);
+        var erwartet = Abschnitt("Häufig")[stelle];
+        var platz = _welt.Mass.Ordne(_welt.Rasterbild!).Single(p => p.Art == Zielart.Eintrag && p.Index == stelle).Feld;
+
+        feld.Klick(platz.X + (platz.Breite / 2), platz.Y + (platz.Hoehe / 2));
+
+        Assert.Equal([erwartet], _welt.Eingesetzt);
+    }
+
+    [Theory]
+    [InlineData(Reihenfolge.BeimOeffnen)]
+    [InlineData(Reihenfolge.Sofort)]
+    public void Ein_Favorit_aus_der_gekuerzten_Zeile_gibt_dem_naechsten_Platz(Reihenfolge reihenfolge)
+    {
+        var feld = Oeffne(reihenfolge: reihenfolge);
+        var alle = _welt.Verlauf.Haeufige.ToArray();
+        for (var i = 0; i < 9; i++)
+        {
+            Tippe(feld, Tastencodes.Rechts); // der letzte der Zeile
+        }
+
+        Strg(feld, Tastencodes.Enter);
+        feld.Umschalten();
+        feld.Umschalten();
+
+        Assert.Equal([alle[9]], _welt.Verlauf.Favoriten);
+        Assert.Equal([.. alle[..9], alle[10]], Abschnitt("Häufig"));
     }
 
     [Fact]

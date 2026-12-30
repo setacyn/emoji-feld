@@ -45,6 +45,14 @@ public static class Sammlung
         return teile;
     }
 
+    /// <summary>In welcher Zeile der Datei der Text jedes Teils beginnt, gezählt ab 1.</summary>
+    public static IReadOnlyList<int> Anfangszeilen(string inhalt)
+    {
+        var zeilen = inhalt.Split('\n');
+        var anfaenge = Enumerable.Range(0, zeilen.Length).Where(i => IstMarke(zeilen[i])).Select(i => i + 2).ToList();
+        return anfaenge.Count == 0 ? [1] : anfaenge;
+    }
+
     /// <summary>Ein Text, wie er in einer Sammlung stehen muss: Zeilen wie Marken bekommen ein „\“.</summary>
     public static string Maskiert(string text) => string.Join('\n', text.Split('\n')
         .Select(z => z.AsSpan().TrimStart('\\').StartsWith(Marke) ? "\\" + z : z));

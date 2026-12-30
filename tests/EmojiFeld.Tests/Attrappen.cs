@@ -1,5 +1,7 @@
 using EmojiFeld.Anwendung;
+using EmojiFeld.Anwendung.Ablaeufe;
 using EmojiFeld.Kern;
+using EmojiFeld.Kern.Ablaeufe;
 using EmojiFeld.Kern.Bausteine;
 
 namespace EmojiFeld.Tests;
@@ -7,7 +9,7 @@ namespace EmojiFeld.Tests;
 /// <summary>Alle Ports in einem: merkt sich, was die Anwendung nach außen tut.</summary>
 internal sealed class Attrappe : ITextziel, ITastenziel, ITastengriff, ITastenbelegung, IFeldanzeige, IFeldzeichner,
     IEmojikatalog, IEigeneNamen, IVerlaufspeicher, IErsatzauswahl, IBausteinverzeichnis, IBausteininhalt, IZielerkennung,
-    IBausteinablage, IEditor, IGroessenspeicher
+    IBausteinablage, IEditor, IGroessenspeicher, IAblaufinhalt, IAblaufausgabe, IFreigaben
 {
     private const int TasteKomma = 51;
 
@@ -66,10 +68,10 @@ internal sealed class Attrappe : ITextziel, ITastenziel, ITastengriff, ITastenbe
 
     public int Skalierung { get; init; } = 1;
 
-    public int Vorschauzeilen => 3;
+    public int Vorschauzeilen { get; set; } = 3;
 
-    public Feldausgaenge Ausgaenge() =>
-        new(this, this, this, this, this, this, this, this, this, this, this, this, this, this, this, this);
+    public Feldausgaenge Ausgaenge() => new(
+        this, this, this, this, this, this, this, this, this, this, this, this, this, this, this, this, this, this, this);
 
     public Feldmass Mass { get; set; } = new(40, Beispiele.Klein);
 
@@ -109,6 +111,52 @@ internal sealed class Attrappe : ITextziel, ITastenziel, ITastengriff, ITastenbe
 
     public void Greife() => Griffe++;
 
+    public bool Steht { get; set; } = true;
+
+    public bool TastenGehalten { get; set; }
+
+    public TimeSpan Mindestruhe { get; set; } = TimeSpan.FromMilliseconds(100);
+
+    /// <summary>Namen, die es auf der nachgestellten Tastatur nicht gibt.</summary>
+    public HashSet<string> Fehlend { get; } = [];
+
+    public bool Kann(Ablauftaste taste) => !Fehlend.Contains(taste.Name);
+
+    void IAblaufausgabe.Schreibe(string text) => Einsetzen(text);
+
+    public void Druecke(Ablauftaste taste) => Ablauf.Add("druecke " + taste);
+
+    public Dictionary<string, Ergebnis<Ablauf>> Schritte { get; } = [];
+
+    public Ergebnis<Ablauf> LiesAblauf(Baustein baustein) =>
+        Schritte.GetValueOrDefault(baustein.Schluessel) ?? Ergebnis<Ablauf>.Schlecht("nicht lesbar");
+
+    public HashSet<(string Ablauf, string Abdruck, string Programm)> Freigegeben { get; } = [];
+
+    public bool Gilt(string ablauf, string abdruck, string programm) => Freigegeben.Contains((ablauf, abdruck, programm));
+
+    public bool Erteilt(string ablauf) => Freigegeben.Any(f => f.Ablauf == ablauf);
+
+    public void Erteile(string ablauf, string abdruck, string programm) => Freigegeben.Add((ablauf, abdruck, programm));
+
+    public void Entziehe(string ablauf) => Freigegeben.RemoveWhere(f => f.Ablauf == ablauf);
+
+    public Ergebnis<string> LegeAnAblauf(string name, Baustein? nahe)
+    {
+        var ergebnis = Schreibe($"lege Ablauf an {name} bei {nahe?.Schluessel ?? "-"}");
+        return ergebnis.Ok ? Ergebnis<string>.Gut("ablauf:neu") : ergebnis;
+    }
+
+    public Laufanzeige? Laufbild { get; private set; }
+
+    public IReadOnlyList<string> UmbrecheGenau(string text) => [text];
+
+    public Feldbild ZeichneLauf(Laufanzeige anzeige, int skalierung)
+    {
+        Laufbild = anzeige;
+        return new Feldbild(1, 1, skalierung, new byte[4]);
+    }
+
     public string Zeichen(int code) => Belegung.GetValueOrDefault(code, string.Empty);
 
     public string Grundzeichen(int code) => Beschriftung.GetValueOrDefault(code, string.Empty);
@@ -143,7 +191,8 @@ internal sealed class Attrappe : ITextziel, ITastenziel, ITastengriff, ITastenbe
     public Ergebnis<string> Verlege(Kuerzel von, Kuerzel nach) => Schreibe($"verlege {von} {nach}");
 
     public Ergebnis<string> Stelle(string schluessel, Angaben angaben) =>
-        Schreibe($"stelle {schluessel} {angaben.Einfuegen} {angaben.Sofort} {angaben.Danach}");
+        Schreibe($"stelle {schluessel} {angaben.Einfuegen} {angaben.Sofort} {angaben.Danach}"
+            + (angaben.Stopp is { } stopp ? $" {stopp}" : string.Empty));
 
     public Ergebnis<string> LegeAn(string name, Baustein? nahe)
     {

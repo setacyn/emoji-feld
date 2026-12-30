@@ -495,7 +495,7 @@ public sealed class BausteinAdapterTests : IDisposable
         draht.Melde(5, 0, new Schreiber().S("Titel, den niemand liest"));
         draht.Melde(5, 2, new Schreiber().U(1));
         draht.Verbindung.Lies();
-        Assert.Equal(new Ziel(Zieltyp.Terminal, "org.kde.konsole"), beobachter.Aktuell);
+        Assert.Equal(new Ziel(Zieltyp.Terminal, "org.kde.konsole") { Fenster = "abc" }, beobachter.Aktuell);
         Assert.Contains("org.kde.konsole", Zeichenketten(beobachter)); // die Suche sieht, was gemerkt ist
         Assert.DoesNotContain(Zeichenketten(beobachter), s => s.Contains("niemand", StringComparison.Ordinal));
 

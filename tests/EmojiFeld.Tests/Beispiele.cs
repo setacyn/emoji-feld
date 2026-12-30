@@ -20,7 +20,7 @@ internal static class Beispiele
             .ToList());
 
     public static Auswahl Offen(Verlauf? verlauf = null) =>
-        Auswahl.Oeffne(Ansichtenbau.Baue(Katalog(), verlauf ?? Verlauf.Leer, Klein, 3, 500), Klein);
+        Auswahl.Oeffne(Ansichtenbau.Baue(Katalog(), verlauf ?? Verlauf.Leer, Klein, 3, 500, haeufigZeilen: 0), Klein);
 
     public static Verlauf Benutzt(params string[] zeichen) =>
         zeichen.Aggregate(Verlauf.Leer, (v, z) => v.Benutzt(z));

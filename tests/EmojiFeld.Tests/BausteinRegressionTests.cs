@@ -56,7 +56,8 @@ public sealed class BausteinRegressionTests : IDisposable
             Bausteine = true,
         };
         var ausgaenge = new Feldausgaenge(
-            welt, welt, welt, welt, welt, welt, welt, welt, welt, welt, verzeichnis, verzeichnis, welt, ablage, welt, welt);
+            welt, welt, welt, welt, welt, welt, welt, welt, welt, welt, verzeichnis, verzeichnis, welt, ablage, welt, welt,
+            verzeichnis, welt, welt);
         var feld = new Feldsteuerung(ausgaenge, einstellungen, new Feldmass(40, Beispiele.Klein) { Knoepfe = true }, new Uhr());
         Assert.True(feld.Starte().Ok);
         feld.TextfeldAktiviert();

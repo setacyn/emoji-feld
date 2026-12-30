@@ -1,5 +1,6 @@
 using EmojiFeld.Anwendung;
 using EmojiFeld.Kern;
+using EmojiFeld.Kern.Ablaeufe;
 using EmojiFeld.Kern.Bausteine;
 using SkiaSharp;
 using SkiaSharp.HarfBuzz;
@@ -77,6 +78,23 @@ public sealed class Feldzeichner : IFeldzeichner, IDisposable
 
     public IReadOnlyList<string> Umbreche(string text) => _vorschau.Umbreche(text);
 
+    public IReadOnlyList<string> UmbrecheGenau(string text) => _vorschau.UmbrecheGenau(text);
+
+    // Ein Balken in der Breite des Feldes: links was läuft, rechts wie es stoppt; das Rechte bleibt immer ganz.
+    public Feldbild ZeichneLauf(Laufanzeige anzeige, int skalierung)
+    {
+        var hoehe = Mass.Fusszeile + (2 * Mass.Rand);
+        return Bild(skalierung, hoehe, (leinwand, pinsel) =>
+        {
+            var zeile = new Rechteck(Mass.Rand, Mass.Rand, Mass.Breite - (2 * Mass.Rand), Mass.Fusszeile);
+            var breit = anzeige.Rechts.Length == 0 ? 0 : (int)Satz.Breite(anzeige.Rechts, Kleingrad) + 10;
+            _schrift.Schreibe(leinwand, pinsel, anzeige.Rechts,
+                zeile with { X = zeile.X + zeile.Breite - breit, Breite = breit + 8 }, Kleingrad, _farben.Gedaempft);
+            _schrift.Schreibe(
+                leinwand, pinsel, anzeige.Links, zeile with { Breite = zeile.Breite - breit }, Textgrad, _farben.Schrift);
+        });
+    }
+
     public Feldbild Zeichne(Auswahl auswahl, Verlauf verlauf, int skalierung, string? meldung = null) =>
         Bild(skalierung, (leinwand, pinsel) => Male(leinwand, pinsel, auswahl, verlauf, meldung));
 
@@ -93,13 +111,18 @@ public sealed class Feldzeichner : IFeldzeichner, IDisposable
             case Tastenbild bild:
                 _blaetter.Male(leinwand, pinsel, bild);
                 break;
+            case Ablaufvorschau ablauf:
+                _vorschau.Male(leinwand, pinsel, ablauf);
+                break;
         }
     });
 
-    // Grund mit runden Ecken, darauf der Inhalt.
-    private Feldbild Bild(int skalierung, Action<SKCanvas, SKPaint> inhalt)
+    private Feldbild Bild(int skalierung, Action<SKCanvas, SKPaint> inhalt) => Bild(skalierung, Mass.Hoehe, inhalt);
+
+    // Grund mit runden Ecken, darauf der Inhalt; in der Breite des Feldes, mit dem Zoom.
+    private Feldbild Bild(int skalierung, int hoehe, Action<SKCanvas, SKPaint> inhalt)
     {
-        var aussen = Mass.Aussen;
+        var aussen = new Abmessung(Mass.Aussen.Breite, ((hoehe * Mass.Zoom) + 50) / 100);
         var info = new SKImageInfo(
             aussen.Breite * skalierung, aussen.Hoehe * skalierung, SKColorType.Bgra8888, SKAlphaType.Premul);
         var pixel = new byte[info.BytesSize];
@@ -109,10 +132,10 @@ public sealed class Feldzeichner : IFeldzeichner, IDisposable
         {
             leinwand.Clear(SKColors.Transparent);
             // Bei 100 % genau die Skalierung; sonst füllt das Feld auch den gerundeten Rand.
-            leinwand.Scale(info.Width / (float)Mass.Breite, info.Height / (float)Mass.Hoehe);
+            leinwand.Scale(info.Width / (float)Mass.Breite, info.Height / (float)hoehe);
             var deckung = (byte)(255 * _aussehen.Deckkraft / 100);
             using var pinsel = new SKPaint { IsAntialias = true, Color = _farben.Grund.WithAlpha(deckung) };
-            leinwand.DrawRoundRect(0, 0, Mass.Breite, Mass.Hoehe, _aussehen.Eckenradius, _aussehen.Eckenradius, pinsel);
+            leinwand.DrawRoundRect(0, 0, Mass.Breite, hoehe, _aussehen.Eckenradius, _aussehen.Eckenradius, pinsel);
             inhalt(leinwand, pinsel);
         }
 

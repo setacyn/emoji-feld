@@ -15,8 +15,10 @@ public static class Datenordner
                           Mehrere in einer Datei: eine Zeile „=== Name“ beginnt jeweils einen.
         bausteine.json    welcher Baustein auf welcher Taste liegt (mit Strg, bei offenem Feld),
                           verlinkte Dateien und Angaben je Baustein.
+        *.ablauf          (unter bausteine/) Abläufe: Text, Tasten und Pausen, die nacheinander
+                          getippt werden. Vor dem ersten Start zeigt das Feld alle Schritte.
 
-        Keine Kennwörter hier: alles ist Klartext.
+        Keine Kennwörter hier: alles ist Klartext, auch in Abläufen.
 
         Änderungen gelten ab dem nächsten Öffnen des Feldes. Die Formate beschreibt die README des Programms.
 

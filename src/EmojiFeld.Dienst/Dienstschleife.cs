@@ -25,7 +25,8 @@ internal sealed record Standantwort(
     bool Vorschau,
     bool Meldung,
     bool Menue,
-    bool Tastenbild);
+    bool Tastenbild,
+    bool Ablauf);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(Standantwort))]
@@ -111,7 +112,12 @@ internal sealed class Dienstschleife
                 return Schalte();
             case "stand":
                 return Stand();
+            case "stopp":
+                return _steuerung.Stoppe() ? "gestoppt" : "kein-ablauf";
+            case var _ when befehl.StartsWith(Befehle.Einsetzen, StringComparison.Ordinal):
+                return Befehle.Antwort(_steuerung.Einsetzen(befehl[Befehle.Einsetzen.Length..]));
             case "ende":
+                _steuerung.Stoppe(); // nach „ende“ geht kein Schritt mehr hinaus
                 _ende = true;
                 return "ende";
             case "nachbild aus" or "nachbild puffer" or "nachbild bildschirm":
@@ -140,6 +146,7 @@ internal sealed class Dienstschleife
             Umschaltergebnis.Geschlossen => "geschlossen",
             Umschaltergebnis.Ersatz => "ersatz",
             Umschaltergebnis.Passwortfeld => "passwortfeld",
+            Umschaltergebnis.Gestoppt => "gestoppt",
             _ => "ersatz-fehlt",
         };
     }
@@ -151,7 +158,7 @@ internal sealed class Dienstschleife
             feld.Textfeld, feld.Passwort, feld.Offen, feld.Griff, _flaeche.Abgebildet, _flaeche.Frei,
             _flaeche.Nachputzen.ToString().ToLowerInvariant(), feld.Ansicht, feld.Abschnitt, feld.Index,
             _oeffnungen, _oeffnungMs, Environment.ProcessId, feld.Vorschau, feld.Meldung,
-            feld.Menue, feld.Tastenbild);
+            feld.Menue, feld.Tastenbild, feld.Ablauf);
 
         return JsonSerializer.Serialize(antwort, StandJson.Default.Standantwort);
     }

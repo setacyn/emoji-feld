@@ -5,6 +5,12 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 ## [0.4.4] – 2026-12-30
 
 ### Hinzugefügt
+- Abläufe: Dateien mit der Endung `.ablauf` unter `bausteine/` tippen Text, drücken Tasten, warten und
+  wiederholen. Jeder läuft erst, nachdem alle Schritte gezeigt und für dieses Programm freigegeben wurden; eine
+  Taste, ein Fensterwechsel oder ein Klick auf die Laufanzeige stoppt. Im Feld mit ▶, ⚙ zum Ansehen, für die
+  Stoppart und zum Zurücknehmen der Freigabe, „＋ Neuer Ablauf“ mit Vorlage.
+- `emoji-feld einsetzen <Name>` (wie die belegte Strg-Taste) und `emoji-feld stopp`; `stand` nennt `ablauf`.
+- Einstellungen `ablaeufe` (Vorgabe `true`), `ablaufNachTasteMs` (150) und `ablaufHoechstdauerMinuten` (10).
 - Einstellung `haeufigZeilen` (Vorgabe `1`): so viele Zeilen zeigt „Häufig“ höchstens; `0` hebt die Grenze auf.
 
 ### Geändert

@@ -1,4 +1,5 @@
 using EmojiFeld.Kern;
+using EmojiFeld.Kern.Ablaeufe;
 using EmojiFeld.Kern.Bausteine;
 
 namespace EmojiFeld.Anwendung;
@@ -34,6 +35,12 @@ public interface ITastengriff
 {
     /// <summary>Lenkt die Tastatur bis zum Fokuswechsel durch den Dienst.</summary>
     void Greife();
+
+    /// <summary>Ob der Griff steht: der Compositor hat ihn bestätigt, Tasten kommen an.</summary>
+    bool Steht { get; }
+
+    /// <summary>Ob gerade eine Taste oder Zusatztaste gedrückt ist.</summary>
+    bool TastenGehalten { get; }
 }
 
 public interface IFeldanzeige
@@ -66,6 +73,15 @@ public interface IFeldzeichner
 
     /// <summary>So viele Zeilen zeigt die Vorschau auf einmal.</summary>
     int Vorschauzeilen { get; }
+
+    /// <summary>
+    /// Wie <see cref="Umbreche"/>, aber nach der gezeichneten Breite jedes Zeichens: nichts ragt aus der Vorschau,
+    /// auch kein ungewöhnlich breites.
+    /// </summary>
+    IReadOnlyList<string> UmbrecheGenau(string text);
+
+    /// <summary>Der schmale Balken, der während eines Ablaufs am Cursor steht.</summary>
+    Feldbild ZeichneLauf(Laufanzeige anzeige, int skalierung);
 }
 
 /// <summary>Welche Bausteine es gibt und auf welcher Taste sie liegen.</summary>
@@ -102,6 +118,10 @@ public interface IBausteinablage
     /// <summary>Hängt einen leeren Baustein an die Sammlung von <paramref name="nahe"/>, sonst an die eigene.</summary>
     /// <returns>Der Schlüssel des neuen Bausteins.</returns>
     Ergebnis<string> LegeAn(string name, Baustein? nahe);
+
+    /// <summary>Hängt einen neuen Ablauf aus der Vorlage an die Sammlung von <paramref name="nahe"/>, sonst an die eigene.</summary>
+    /// <returns>Der Schlüssel des neuen Ablaufs.</returns>
+    Ergebnis<string> LegeAnAblauf(string name, Baustein? nahe);
 
     /// <summary>Die Datei zum Bearbeiten; eine Vorlage wird dafür in den Ordner kopiert.</summary>
     Ergebnis<string> Datei(Baustein baustein);
@@ -173,6 +193,9 @@ public interface IEingabeereignisse
     void TextfeldDeaktiviert();
 
     void Inhaltstyp(bool passwort);
+
+    /// <summary>Das Programm hat das Feld zurückgesetzt oder seine Art geändert.</summary>
+    void FeldGeaendert();
 
     void Taste(uint zeit, int code, bool gedrueckt);
 

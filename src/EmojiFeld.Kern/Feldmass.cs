@@ -1,3 +1,4 @@
+using EmojiFeld.Kern.Ablaeufe;
 using EmojiFeld.Kern.Bausteine;
 
 namespace EmojiFeld.Kern;
@@ -106,6 +107,7 @@ public sealed record Feldmass(int Zelle, Rastermass Raster)
     public IEnumerable<Platz> Blattplaetze(Blatt blatt) => blatt switch
     {
         Vorschau => Vorschauplaetze(),
+        Ablaufvorschau => Ablaufplaetze(),
         Menue menue => Menueplaetze(menue),
         Tastenbild bild => Tastenplaetze(bild),
         _ => [],
@@ -178,6 +180,25 @@ public sealed record Feldmass(int Zelle, Rastermass Raster)
         }
 
         yield return new(Zielart.Zurueck, 0, knoepfe with { X = knoepfe.X + ((anzahl - 1) * (breite + 8)), Breite = breite });
+    }
+
+    /// <summary>Die Knöpfe unter der Vorschau eines Ablaufs; der erste ist breiter.</summary>
+    public IEnumerable<Platz> Ablaufplaetze()
+    {
+        var knoepfe = Knopfzeile;
+        var weitere = Knoepfe ? 2 : 1;
+        var start = Math.Min(220, knoepfe.Breite / 2);
+        var breite = Math.Min(120, (knoepfe.Breite - start - (8 * weitere)) / weitere);
+        yield return new(Zielart.Einsetzen, 0, knoepfe with { Breite = start });
+        var x = knoepfe.X + start + 8;
+
+        if (Knoepfe)
+        {
+            yield return new(Zielart.Bearbeiten, 0, knoepfe with { X = x, Breite = breite });
+            x += breite + 8;
+        }
+
+        yield return new(Zielart.Zurueck, 0, knoepfe with { X = x, Breite = breite });
     }
 
     /// <summary>Alles, was im Feld anklickbar ist oder überschrieben wird, an seinem Ort.</summary>

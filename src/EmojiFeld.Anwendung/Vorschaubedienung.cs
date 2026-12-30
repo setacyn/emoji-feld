@@ -22,7 +22,7 @@ internal sealed class Vorschaubedienung(
                 Zeige(vorschau, vorschau.AndereArt(deutung.Bewegung == Bewegung.Links ? -1 : 1));
                 return false;
             case Tastenbefehl.BlattBewegen:
-                Zeige(vorschau, vorschau.Rolle(Zeilen(deutung.Bewegung, vorschau)));
+                Zeige(vorschau, vorschau.Rolle(Zeilen(deutung.Bewegung, vorschau.SichtbareZeilen, vorschau.Zeilen.Count)));
                 return true;
             default:
                 return false;
@@ -59,14 +59,15 @@ internal sealed class Vorschaubedienung(
         }
     }
 
-    private static int Zeilen(Bewegung bewegung, Vorschau vorschau) => bewegung switch
+    /// <summary>Wie weit eine Bewegung eine Vorschau rollt.</summary>
+    internal static int Zeilen(Bewegung bewegung, int sichtbar, int gesamt) => bewegung switch
     {
         Bewegung.Hoch => -1,
         Bewegung.Runter => 1,
-        Bewegung.SeiteHoch => -Math.Max(1, vorschau.SichtbareZeilen - 1),
-        Bewegung.SeiteRunter => Math.Max(1, vorschau.SichtbareZeilen - 1),
-        Bewegung.Anfang => -vorschau.Zeilen.Count,
-        Bewegung.Ende => vorschau.Zeilen.Count,
+        Bewegung.SeiteHoch => -Math.Max(1, sichtbar - 1),
+        Bewegung.SeiteRunter => Math.Max(1, sichtbar - 1),
+        Bewegung.Anfang => -gesamt,
+        Bewegung.Ende => gesamt,
         _ => 0,
     };
 }

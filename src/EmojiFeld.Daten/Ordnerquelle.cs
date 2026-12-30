@@ -1,15 +1,19 @@
 using System.IO.Enumeration;
 using EmojiFeld.Kern;
+using EmojiFeld.Kern.Ablaeufe;
 using EmojiFeld.Kern.Bausteine;
 
 namespace EmojiFeld.Daten;
 
 /// <summary>
-/// Die eigenen Bausteine: jede „.txt“- und „.md“-Datei unter „bausteine/“, mit Marken mehrere je Datei.
+/// Die eigenen Bausteine: jede „.txt“- und „.md“-Datei unter „bausteine/“, mit Marken mehrere je Datei. Sind
+/// Abläufe an, dazu jede „.ablauf“-Datei; allein die Endung macht einen Ablauf, aus Text wird nie einer.
 /// Gelesen wird neu, sobald sich Dateien ändern.
 /// </summary>
-internal sealed class Ordnerquelle(string wurzel, Action<string> warne)
+internal sealed class Ordnerquelle(string wurzel, Action<string> warne, bool mitAblaeufen = false)
 {
+    public const string Ablaufendung = ".ablauf";
+
     private const int HoechstensDateien = 2000;
 
     private static readonly EnumerationOptions Suche = new()
@@ -66,18 +70,23 @@ internal sealed class Ordnerquelle(string wurzel, Action<string> warne)
     // Verknüpfte Ordner werden nicht durchsucht: ihr Inhalt gehört nicht in den Datenordner, kann beliebig groß
     // sein, und geschrieben würde dort auch. Einzelne Dateien dürfen Links sein, „bausteine“ selbst ebenso.
     // Gelesen wird bei jedem Öffnen: Zeit und Größe kennt die Auflistung schon, nur ein Link braucht Nachfragen.
-    private FileSystemEnumerable<(string Pfad, DateTime Zeit, long Laenge)> Dateien() => new(
-        wurzel,
-        (ref FileSystemEntry e) => e.Attributes.HasFlag(FileAttributes.ReparsePoint)
-            ? Dateistand.Von(e.ToFullPath())
-            : (e.ToFullPath(), e.LastWriteTimeUtc.UtcDateTime, e.Length),
-        Suche)
+    private FileSystemEnumerable<(string Pfad, DateTime Zeit, long Laenge)> Dateien()
     {
-        ShouldIncludePredicate = (ref FileSystemEntry e) =>
-            !e.IsDirectory && (e.FileName.EndsWith(".txt", StringComparison.OrdinalIgnoreCase)
-                || e.FileName.EndsWith(".md", StringComparison.OrdinalIgnoreCase)),
-        ShouldRecursePredicate = (ref FileSystemEntry e) => !e.Attributes.HasFlag(FileAttributes.ReparsePoint),
-    };
+        var ablaeufe = mitAblaeufen;
+        return new(
+            wurzel,
+            (ref FileSystemEntry e) => e.Attributes.HasFlag(FileAttributes.ReparsePoint)
+                ? Dateistand.Von(e.ToFullPath())
+                : (e.ToFullPath(), e.LastWriteTimeUtc.UtcDateTime, e.Length),
+            Suche)
+        {
+            ShouldIncludePredicate = (ref FileSystemEntry e) =>
+                !e.IsDirectory && (e.FileName.EndsWith(".txt", StringComparison.OrdinalIgnoreCase)
+                    || e.FileName.EndsWith(".md", StringComparison.OrdinalIgnoreCase)
+                    || (ablaeufe && e.FileName.EndsWith(Ablaufendung, StringComparison.OrdinalIgnoreCase))),
+            ShouldRecursePredicate = (ref FileSystemEntry e) => !e.Attributes.HasFlag(FileAttributes.ReparsePoint),
+        };
+    }
 
     private void Baue()
     {
@@ -113,18 +122,71 @@ internal sealed class Ordnerquelle(string wurzel, Action<string> warne)
 
         // Unlesbares bleibt als ein Baustein stehen; beim Einsetzen nennt er den Grund.
         var teile = gelesen.Ok ? Sammlung.Lies(gelesen.Wert) : [new(null, string.Empty)];
-        var ohneEndung = relativ[..^Path.GetExtension(relativ).Length];
-        var ordner = relativ.LastIndexOf('/') is var strich and >= 0 ? relativ[..strich] : string.Empty;
+        if (relativ.EndsWith(Ablaufendung, StringComparison.OrdinalIgnoreCase))
+        {
+            return Ablaeufe(pfad, relativ, gelesen, teile);
+        }
 
         return teile.Select(teil =>
         {
-            var baustein = teil.Name is null
-                ? new Baustein("datei:" + relativ, Path.GetFileNameWithoutExtension(pfad), ordner, Herkunft.Datei)
-                : new Baustein($"datei:{relativ}#{teil.Name}", teil.Name, ohneEndung, Herkunft.Datei);
+            var baustein = Eintrag(pfad, relativ, teil.Name, "datei:", Herkunft.Datei);
             var text = gelesen.Ok ? Ergebnis<string>.Gut(teil.Text) : gelesen;
             return new Quelleneintrag(
                 Quelleneintrag.MitAngaben(baustein.Gekappt(), text), () => Text(pfad, teil.Name), pfad);
         });
+    }
+
+    // Ohne Marke ist die ganze Datei einer; die Gruppe ist der Ordner, mit Marken die Datei.
+    private static Baustein Eintrag(string pfad, string relativ, string? name, string praefix, Herkunft herkunft)
+    {
+        var ordner = relativ.LastIndexOf('/') is var strich and >= 0 ? relativ[..strich] : string.Empty;
+        return name is null
+            ? new Baustein(praefix + relativ, Path.GetFileNameWithoutExtension(pfad), ordner, herkunft)
+            : new Baustein($"{praefix}{relativ}#{name}", name, relativ[..^Path.GetExtension(relativ).Length], herkunft);
+    }
+
+    // Ein Ablauf trägt keinen Text: was hier als Text gefragt wird, wird nie eingesetzt.
+    private static IEnumerable<Quelleneintrag> Ablaeufe(
+        string pfad, string relativ, Ergebnis<string> gelesen, IReadOnlyList<Sammlungsteil> teile)
+    {
+        var anfaenge = gelesen.Ok ? Sammlung.Anfangszeilen(gelesen.Wert) : [1];
+
+        return teile.Select((teil, i) =>
+        {
+            var baustein = Eintrag(pfad, relativ, teil.Name, "ablauf:", Herkunft.Ablauf);
+            var ablauf = gelesen.Ok
+                ? Ablaufleser.Lies(teil.Text, anfaenge[i])
+                : Ergebnis<Ablauf>.Schlecht(gelesen.Fehler);
+            return new Quelleneintrag(
+                Quelleneintrag.MitSchritten(baustein.Gekappt(), ablauf),
+                () => Ergebnis<string>.Schlecht("Das ist ein Ablauf, kein Text."),
+                pfad,
+                () => Ablauf(pfad, teil.Name));
+        });
+    }
+
+    // Frisch von der Platte: freigegeben und ausgeführt wird, was jetzt dasteht.
+    private static Ergebnis<Ablauf> Ablauf(string pfad, string? name)
+    {
+        var gelesen = Textdatei.Lies(pfad);
+
+        if (!gelesen.Ok)
+        {
+            return Ergebnis<Ablauf>.Schlecht(gelesen.Fehler);
+        }
+
+        var teile = Sammlung.Lies(gelesen.Wert);
+        var anfaenge = Sammlung.Anfangszeilen(gelesen.Wert);
+
+        for (var i = 0; i < teile.Count; i++)
+        {
+            if (teile[i].Name == name)
+            {
+                return Ablaufleser.Lies(teile[i].Text, anfaenge[i]);
+            }
+        }
+
+        return Ergebnis<Ablauf>.Schlecht("Diesen Ablauf gibt es in der Datei nicht mehr.");
     }
 
     private static Ergebnis<string> Text(string pfad, string? name)

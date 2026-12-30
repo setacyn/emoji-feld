@@ -36,6 +36,15 @@ public sealed record Feldeinstellungen(
     /// <summary>Zeilen je Raste des Mausrads.</summary>
     public int RadZeilen { get; init; } = 2;
 
+    /// <summary>Abläufe aus „.ablauf“-Dateien zeigen und starten.</summary>
+    public bool Ablaeufe { get; init; }
+
+    /// <summary>Ruhe nach jeder Taste eines Ablaufs, ehe es weitergeht.</summary>
+    public TimeSpan AblaufNachTaste { get; init; } = TimeSpan.FromMilliseconds(150);
+
+    /// <summary>Danach endet jeder Ablauf; null Dauer: keine Grenze.</summary>
+    public TimeSpan AblaufHoechstdauer { get; init; } = TimeSpan.FromMinutes(10);
+
     /// <summary>Welche Strg-Kürzel der Bausteine gelten.</summary>
     public Kuerzelmodus Kuerzel { get; init; }
 
@@ -84,6 +93,9 @@ internal sealed class Feldsitzung
 
     /// <summary>Steht in der Fußzeile, bis die nächste Taste etwas tut.</summary>
     public string? Meldung { get; set; }
+
+    /// <summary>Was beim nächsten Öffnen gemeldet wird, weil es kein Feld dafür gab.</summary>
+    public string? Nachricht { get; set; }
 
     /// <summary>Stand und Zeit der letzten Meldung des Tastengriffs, für Tasten ans Programm.</summary>
     public Modifikatoren Modifikatoren { get; set; }

@@ -2,7 +2,8 @@
 
 Emoji-Auswahl für KDE Plasma 6 unter Wayland (Win+.): Das Feld erscheint sofort am
 Textcursor, Pfeile wählen, Enter setzt ein, der Fokus bleibt im Programm. Tippen sucht. Bei offenem Feld
-setzen eigene Strg-Tasten Zeichen und Textbausteine ein. Ohne Zwischenablage.
+setzen eigene Strg-Tasten Zeichen und Textbausteine ein. [Abläufe](#abläufe) tippen Text, Tasten und Pausen
+nacheinander. Ohne Zwischenablage.
 
 ![Start-Ansicht mit Favoriten, Häufig und Zuletzt](docs/feld.png)
 ![Suche nach „herz“](docs/suche.png)
@@ -22,7 +23,8 @@ ist, wird nichts umsortiert: Einträge und Auswahl bleiben, wo sie sind; die neu
 - **Emojis:** alle, nach Gruppen.
 - **Symbole:** Satzzeichen, Währung, Mathematik, Pfeile, Zeichen, Technik, Griechisch.
 - **Kaomoji:** Textgesichter.
-- **Bausteine:** belegte Tasten, eigene Gruppen, „Prompts“, Vorlagen, „＋ Neu“ und „Ordner öffnen“; je Zeile ein ⚙.
+- **Bausteine:** belegte Tasten, eigene Gruppen (auch [Abläufe](#abläufe), mit ▶), „Prompts“, Vorlagen, „＋ Neu“,
+  „＋ Neuer Ablauf“ und „Ordner öffnen“; je Zeile ein ⚙.
 - **Suche:** sobald getippt wird; deutsch und englisch, Name und Stichwörter, eigene Namen zuerst.
   Umlaute dürfen als `ae`, `oe`, `ue` getippt werden. Bausteine (Name, Stichwörter, Gruppe) stehen oben, wenn
   ein Wort damit beginnt, sonst hinten.
@@ -31,7 +33,7 @@ ist, wird nichts umsortiert: Einträge und Auswahl bleiben, wo sie sind; die neu
 
 | Taste / Ereignis | Wirkung |
 |---|---|
-| Win+. (`emoji-feld umschalten`) | Feld öffnen; erneut: schließen |
+| Win+. (`emoji-feld umschalten`) | Feld öffnen; erneut: schließen. Läuft ein Ablauf: anhalten |
 | ← → ↑ ↓ · Pos1 · Ende · Bild↑↓ | Auswahl bewegen, mit Tastenwiederholung |
 | Tab / Umschalt+Tab | nächster / voriger Abschnitt, am Rand in die nächste Ansicht |
 | Strg+Tab / Strg+Umschalt+Tab | nächste / vorige Ansicht |
@@ -55,7 +57,7 @@ ist, wird nichts umsortiert: Einträge und Auswahl bleiben, wo sie sind; die neu
 | Strg+Mausrad, Strg+Plus / Minus | alles größer oder kleiner |
 | Doppelklick auf die Ecke, Strg+0 | Standardgröße |
 | Fokuswechsel | Feld zu |
-| Passwortfeld | Feld öffnet nicht, keine Taste wird gelesen |
+| Passwortfeld | Feld öffnet nicht, keine Taste wird gelesen; ein Ablauf endet |
 | Programm ohne Textfeld (X11) | die Ersatz-Auswahl startet |
 
 Mit `"tippen": "durchreichen"` gibt es keine Suche: Jedes Zeichen schließt das Feld und geht ins Programm.
@@ -109,6 +111,7 @@ Alles geht sichtbar (Maus) und mit der Tastatur:
 | Belegtes einsetzen | Klick im Tastenbild | Strg+Taste |
 | Text bearbeiten | ⚙ → „Text bearbeiten“, Knopf in der Vorschau | F2, E |
 | Neuer Baustein | „＋ Neu“ | Einfg |
+| Neuer Ablauf | „＋ Neuer Ablauf“ | |
 | Datenordner öffnen | „Ordner öffnen“ | Umschalt+Einfg |
 
 Das Zahnrad stellt je Baustein ein: Einfügeart, ohne Vorschau, „Danach“ (Feld zu, offen oder wie
@@ -133,7 +136,7 @@ wieder). **Alles ist Klartext: keine Kennwörter hineinlegen.**
   bausteine/Beispiele.md              mehrere Bausteine; Gruppe = Dateiname
 ```
 
-Gelesen werden `.txt` und `.md`. Enthält eine Datei Zeilen `=== Name`, beginnt jede einen eigenen
+Gelesen werden `.txt` und `.md` (und `.ablauf` als [Ablauf](#abläufe)). Enthält eine Datei Zeilen `=== Name`, beginnt jede einen eigenen
 Baustein; der Text reicht wörtlich bis zur nächsten Marke (die Leerzeile davor und der Umbruch am Dateiende
 gehören nicht dazu). Was vor der ersten Marke steht, ist Notiz; `\=== ` am Zeilenanfang steht für ein
 wörtliches `=== `. Ohne Marke ist die ganze Datei ein Baustein. Einzelne Dateien dürfen Links sein (gespeichert
@@ -216,6 +219,84 @@ Werk (Pfeile und Strg+.); wer sie nicht will, schreibt `"tasten": {}`. `"kuerzel
 die Pfeile ab, `"aus"` alle. Eine vorhandene Datei mit `tasten` bleibt, wie sie ist: Strg+. kommt dort mit
 der Zeile `".": { "text": "…" }` oder über das Zahnrad dazu.
 
+## Abläufe
+
+Ein Ablauf tippt Text, drückt Tasten und wartet, der Reihe nach, auf Wunsch wiederholt. Er liegt als Datei mit
+der Endung `.ablauf` unter `bausteine/`; nur die Endung macht einen Ablauf, aus einem Textbaustein wird nie
+einer. Mehrere in einer Datei beginnen wie bei Bausteinen mit `=== Name`.
+
+```
+=== Formular ausfüllen
+# Zeilen mit # am Anfang sind Notizen
+takt 40
+text "Erika Mustermann"
+taste tab
+text "Musterweg 1"
+pause 500
+taste enter
+
+=== Nach unten, bis ich stoppe
+wiederhole endlos
+taste runter
+pause 1000
+```
+
+| Zeile | Bedeutung |
+|---|---|
+| `text "…"` | wörtlich vom ersten bis zum letzten `"` der Zeile; kein Umbruch, kein Tabulator, keine Platzhalter |
+| `takt N` | Millisekunden zwischen den Zeichen, ab hier; 0 = am Stück (Vorgabe), höchstens 5000 |
+| `pause N` | warten, in Millisekunden, höchstens 600000 |
+| `taste NAME [N]` | N-mal (höchstens 1000); Namen wie unter [Tasten](#tasten-und-bausteine) (`g`, `ö`, `enter`, `tab`, `links`, `f5`), davor `strg+`, `umschalt+`, `alt+` |
+| `wiederhole N` / `wiederhole endlos` | der ganze Ablauf; nur vor dem ersten Schritt |
+| `stopp taste` / `stopp esc` | jede Taste stoppt (Vorgabe) oder nur Esc; nur vor dem ersten Schritt |
+
+Enter und Tabulator gibt es nur als sichtbare Schritte. Eine Zeile, die nicht verstanden wird, macht den ganzen
+Ablauf ungültig: Er steht grau in der Liste, die Fußzeile nennt die Zeile, und nichts davon läuft. Grenzen:
+500 Schritte, 64 KiB, keine Steuerzeichen und keine Zeichen, die die Schreibrichtung ändern. Die
+Windows-Taste (`meta+`) und Mausklicks gibt es nicht.
+
+| Aufgabe | sichtbar | Taste |
+|---|---|---|
+| Starten | Eintrag mit ▶ anklicken | Strg+belegte Taste, Enter, `emoji-feld einsetzen <Name>` |
+| Stoppen | Klick auf die Laufanzeige | jede Taste (oder Esc), Win+., `emoji-feld stopp` |
+| Alle Schritte ansehen | ⚙ → „Ansehen“ | F2 |
+| Ändern | ⚙ → „Text bearbeiten“ | F2, E |
+| Neu | „＋ Neuer Ablauf“ (Vorlage mit Erklärung) | |
+| Stoppart | ⚙ → „Stopp ‹ jede Taste / nur Esc ›“ | F2 |
+| Freigabe zurücknehmen | ⚙ → „Freigabe zurücknehmen“ | F2 |
+
+**Freigabe.** Nichts läuft von selbst, und kein Ablauf läuft ungesehen: Vor dem ersten Start zeigt das Feld
+jeden Schritt in Worten, mit hervorgehobenem Enter, Strg, Alt und „endlos“. Bestätigen geht nur mit Enter oder
+dem Knopf, frühestens nach einer halben Sekunde und erst, wenn das Ende der Liste zu sehen war; die Taste, die
+die Vorschau geöffnet hat, bestätigt nicht. Die Freigabe gilt für genau diesen Inhalt **und dieses Programm**
+(sein Terminal zählt eigens). Jede Änderung oder ein anderes Programm: neue Vorschau. Ist das Programm nicht
+bekannt (`"zielerkennung": false` oder keine Fensterliste), kommt die Vorschau jedes Mal. Freigaben stehen in
+`~/.local/state/emoji-feld/freigaben.json` (nur für dich lesbar), nie im Datenordner: Eine weitergegebene Datei
+kann sich nicht selbst freigeben.
+
+**Während er läuft** steht am Cursor `● läuft · Name · Runde · Taste = Stopp`. Eine neue Taste (auch Umschalt
+oder Strg allein) stoppt und erreicht das Programm nicht; mit `stopp esc` tut das nur Esc, andere Tasten gehen
+ins Programm. Er endet auch, sobald ein anderes Fenster aktiv wird, der Cursor in ein anderes Feld wandert, ein
+Passwortfeld kommt, das Textfeld verschwindet oder die Höchstdauer erreicht ist (Vorgabe 10 Minuten,
+`"ablaufHoechstdauerMinuten": 0` hebt sie auf). Nach jeder Taste ruht er 150 ms (`ablaufNachTasteMs`, nie unter
+100), weil Text sonst die Taste überholen kann. Ohne Fensterliste endet er bei jedem Verlust des Textfelds.
+
+**Abschalten:** `"ablaeufe": false`. Dann werden `.ablauf`-Dateien nicht gelesen.
+
+**Was er nicht kann, und wovor die Freigabe nicht schützt**
+
+- Er schreibt nur in das Textfeld mit dem Cursor: nicht in andere Fenster, nicht in X11-Programme, Mausklicks
+  gibt es nicht, KDE-Kurzbefehle löst er nicht aus.
+- **Keine Kennwörter hineinschreiben:** Alles ist Klartext. Passwortfelder sind gesperrt, eine Kennwortfrage im
+  Terminal (etwa `sudo`) ist es nicht.
+- **Nicht für Spiele.** Spiele melden meist kein Textfeld, und automatische Eingaben können dort zur Sperre
+  führen (Anti-Cheat).
+- Freigeben ohne zu lesen schützt nicht. Eingebettete Terminals werden nur in Kate und Dolphin erkannt, in
+  anderen Editoren (etwa VS Code) gilt die Freigabe des Editors auch im Terminal darin. Andere Programme unter
+  deinem Benutzer können `einsetzen` mit freigegebenen Abläufen aufrufen.
+- Meldet ein Programm den Wechsel in ein anderes Feld nicht, schreibt der Ablauf dort weiter; eine Taste hält
+  ihn an.
+
 ## Nachbild nach dem Schließen
 
 Manche Grafiktreiber zeichnen den Bereich des verschwundenen Feldes erst neu, wenn sich darunter etwas
@@ -277,10 +358,17 @@ beim Integrationstest ein Bildschirmfoto des Test-Desktops.
 
 ```
 emoji-feld umschalten   Feld öffnen oder schließen
+emoji-feld einsetzen <Name|Schlüssel>
+                        Baustein oder Ablauf wie seine Strg-Taste; ein Ablauf ohne Freigabe wird nur gezeigt
+emoji-feld stopp        einen laufenden Ablauf anhalten
 emoji-feld stand        Zustand als JSON (nie Tasten oder Text)
 emoji-feld ende         Dienst beenden (KWin startet ihn erst bei neuer Anmeldung wieder)
 emoji-feld nachbild aus|puffer|bildschirm
 ```
+
+Für eine Maustaste legt man `emoji-feld einsetzen <Name>` als KDE-Kurzbefehl auf die Taste, die sie schickt.
+`einsetzen` endet mit 1, wenn kein Textfeld da ist, das Feld ein Passwortfeld ist, es den Namen nicht oder
+mehrfach gibt oder der Eintrag nicht lesbar ist; gleich nach einem Abbruch (eine halbe Sekunde) startet nichts.
 
 Ohne Befehl läuft der Dienst (nur, wenn KWin ihn mit `WAYLAND_SOCKET` startet).
 
@@ -311,6 +399,9 @@ Ohne Befehl läuft der Dienst (nur, wenn KWin ihn mit `WAYLAND_SOCKET` startet).
   "kuerzel": "alle",                         // "ohnePfeile": Strg+Pfeil springt wie gewohnt; "aus": keine Baustein-Kürzel
   "nachLangemSchliessen": true,              // false: auch nach langem Text bleibt das Feld offen
   "bausteine": true,                         // false: ohne Ansicht und Knöpfe (auch der Griff ist unsichtbar, zieht aber)
+  "ablaeufe": true,                          // false: „.ablauf“-Dateien werden nicht gelesen, nichts läuft
+  "ablaufNachTasteMs": 150,                  // Ruhe nach jeder Taste eines Ablaufs, 100 bis 1000
+  "ablaufHoechstdauerMinuten": 10,           // danach endet jeder Ablauf; 0: keine Grenze
   "tastenbildNachMs": 300,                   // so lange Strg halten zeigt das Tastenbild; 0: nie
   "editor": ["xdg-open"],                    // „Text bearbeiten“; der Pfad wird angehängt
   "ordnerBefehl": ["xdg-open"],              // „Ordner öffnen“
@@ -356,7 +447,7 @@ der nächsten Anmeldung.
 
 | Projekt | Inhalt | kennt |
 |---|---|---|
-| `EmojiFeld.Kern` | Katalog, Ansichten, Auswahl, Suche, Verlauf, Tastenart, Feldmaße; `Bausteine/`: Regeln für Tasten, Texte und Einfügen | nichts |
+| `EmojiFeld.Kern` | Katalog, Ansichten, Auswahl, Suche, Verlauf, Tastenart, Feldmaße; `Bausteine/`: Regeln für Tasten, Texte und Einfügen; `Ablauf/`: Format und Lauf der Abläufe, ohne Tastencodes | nichts |
 | `EmojiFeld.Anwendung` | Anwendungsfälle und alle Ports | Kern |
 | `EmojiFeld.Wayland` | eigener schmaler Wayland-Client: Eingabemethode, Fläche, Maus | Anwendung, Kern |
 | `EmojiFeld.Zeichnen` | Feldbild mit SkiaSharp und HarfBuzz | Anwendung, Kern |
@@ -369,6 +460,9 @@ Die Richtung erzwingt `ArchitekturTests.cs`.
 
 Das Programm kann Tasten sehen. Darum:
 
+- Abläufe senden nur, was du [freigegeben](#abläufe) hast, über dieselbe Eingabemethode; dafür braucht das
+  Programm kein zusätzliches Recht. Ihr Text steht weder im Protokoll noch in `stand`. Programme, die Verhalten
+  prüfen (Virenscanner), können ein Programm, das Tasten sendet, trotzdem verdächtig finden.
 - Tasten und Getipptes werden nie protokolliert oder gespeichert, es gibt keinen Netzzugriff. Die Suche
   lebt nur im Speicher und verfällt mit dem Feld; die Tastaturbelegung wird nur bei offenem Feld befragt.
 - Gespeichert wird allein, was über das Feld eingesetzt, angeheftet oder als Hautton gewählt wurde.
@@ -382,14 +476,16 @@ Das Programm kann Tasten sehen. Darum:
 - Bausteine werden nur zum Einsetzen und für die Liste gelesen; Inhalte und die Namen aus Sammlungen stehen
   nie im Protokoll. Dateipfade und Tastennamen können dort vorkommen.
 - Um Terminals zu erkennen, liest der Dienst die Fensterliste von KWin. Er merkt sich nur die
-  Anwendungskennungen, Fenstertitel werden nicht ausgewertet; `"zielerkennung": false` fragt die Liste nicht an.
+  Anwendungskennungen und eine Kennnummer je Fenster, Fenstertitel werden nicht ausgewertet;
+  `"zielerkennung": false` fragt die Liste nicht an.
 - Stürzt beim Zeichnen oder Lesen etwas Unerwartetes ab, schließt das Feld und der Dienst läuft weiter. Geht
   die Verbindung zum Compositor verloren, endet er per Signal, damit KWin ihn neu startet.
 
 ## Grenzen
 
 - **Ungeprüft:** Firefox, Electron-Programme (z. B. VS Code), Umbenennen in Dolphin. Geprüft sind
-  Qt-Dialoge, GTK (zenity), Kate und Konsole in einem verschachtelten KWin.
+  Qt-Dialoge, GTK (zenity), Kate und Konsole in einem verschachtelten KWin. Abläufe sind nur dort geprüft, nicht
+  an einem echten Bildschirm.
 - **Terminals in anderen Programmen:** in Kate und Dolphin erkannt (Liste `terminalsImFenster`), in VS Code
   und anderen nicht. Die Vorschau zeigt die Einfügeart und warnt bei „direkt“, dass eine Shell jede Zeile
   ausführt; dort ← → auf „wie eingefügt“.

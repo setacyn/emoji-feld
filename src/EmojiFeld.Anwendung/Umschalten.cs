@@ -11,6 +11,9 @@ public enum Umschaltergebnis
 
     /// <summary>Passwortfeld: kein Feld, kein Tastengriff.</summary>
     Passwortfeld,
+
+    /// <summary>Win+. galt einem laufenden Ablauf: er ist angehalten, das Feld bleibt zu.</summary>
+    Gestoppt,
 }
 
 /// <summary>Win+.: öffnet das Feld am Cursor oder schließt es wieder.</summary>
@@ -50,7 +53,8 @@ internal sealed class Umschalten(
         // Geänderte Bausteine und Tasten gelten ab dem Öffnen.
         sitzung.Bestand = bausteine.Lies();
         sitzung.Blatt = null;
-        sitzung.Meldung = sitzung.Bestand.Hinweis;
+        sitzung.Meldung = sitzung.Bestand.Hinweis ?? sitzung.Nachricht;
+        sitzung.Nachricht = null;
         groesse.BeimOeffnen();
         buehne.Oeffne();
         return Umschaltergebnis.Geoeffnet;

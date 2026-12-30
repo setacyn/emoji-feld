@@ -131,6 +131,17 @@ internal sealed class Optionen
     /// <summary>So lange Strg allein gehalten zeigt das Tastenbild; 0 schaltet das ab.</summary>
     public int TastenbildNachMs { get; set; } = 300;
 
+    /// <summary>
+    /// Abläufe aus „.ablauf“-Dateien zeigen und starten; jeder läuft erst, nachdem er hier freigegeben wurde.
+    /// </summary>
+    public bool Ablaeufe { get; set; } = true;
+
+    /// <summary>Ruhe nach jeder Taste eines Ablaufs in Millisekunden, ehe es weitergeht.</summary>
+    public int AblaufNachTasteMs { get; set; } = 150;
+
+    /// <summary>Danach endet jeder Ablauf; 0: keine Grenze.</summary>
+    public int AblaufHoechstdauerMinuten { get; set; } = 10;
+
     /// <summary>„alle“, „ohnePfeile“ oder „aus“: welche Strg-Kürzel der Bausteine gelten.</summary>
     public string Kuerzel { get; set; } = "alle";
 
@@ -261,6 +272,9 @@ internal sealed class Optionen
         Bausteine = Bausteine,
         GroesseAenderbar = GroesseAenderbar,
         TastenbildNach = TimeSpan.FromMilliseconds(TastenbildNachMs),
+        Ablaeufe = Ablaeufe,
+        AblaufNachTaste = TimeSpan.FromMilliseconds(AblaufNachTasteMs),
+        AblaufHoechstdauer = TimeSpan.FromMinutes(AblaufHoechstdauerMinuten),
     };
 
     private void Begrenze(Action<string> warne)
@@ -283,6 +297,11 @@ internal sealed class Optionen
         FusszeilePx = Zwischen(FusszeilePx, 20, 80, vorgabe.FusszeilePx, nameof(FusszeilePx), warne);
         HaeufigAnzahl = Zwischen(HaeufigAnzahl, 0, 500, vorgabe.HaeufigAnzahl, nameof(HaeufigAnzahl), warne);
         HaeufigZeilen = Zwischen(HaeufigZeilen, 0, 500, vorgabe.HaeufigZeilen, nameof(HaeufigZeilen), warne);
+        AblaufNachTasteMs = Zwischen(
+            AblaufNachTasteMs, 100, 1000, vorgabe.AblaufNachTasteMs, nameof(AblaufNachTasteMs), warne);
+        AblaufHoechstdauerMinuten = Zwischen(
+            AblaufHoechstdauerMinuten, 0, 100_000, vorgabe.AblaufHoechstdauerMinuten, nameof(AblaufHoechstdauerMinuten),
+            warne);
 
         if (Tippen is null || !(Tippen.Equals("suchen", StringComparison.OrdinalIgnoreCase)
             || Tippen.Equals("durchreichen", StringComparison.OrdinalIgnoreCase)))
