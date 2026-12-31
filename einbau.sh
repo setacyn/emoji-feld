@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Emoji-Feld einbauen oder zurücknehmen (KDE Plasma 6 unter Wayland, ohne sudo).
 #   ./einbau.sh einbauen [<veröffentlichter Ordner>]   Programm nach ~/.local/lib/emoji-feld, als
-#                                                      Eingabemethode wählen, Win+. übernehmen
-#   ./einbau.sh zurueck                                Eingabemethode und Win+. wie vorher
+#                                                      Eingabemethode wählen, Win+. übernehmen,
+#                                                      Dateityp für „.ablauf“ anmelden
+#   ./einbau.sh zurueck                                Eingabemethode und Win+. wie vorher, Dateityp weg
 # Ohne Ordner wird vorher gebaut (.NET-10-SDK, gcc, zlib1g-dev).
 # Die bisherige Eingabemethode und die Belegung des bisherigen Inhabers von Win+. werden gemerkt.
 # Notfall ohne Tastatur: Systemeinstellungen → Tastatur → Virtuelle Tastatur → „Keine“.
@@ -11,6 +12,8 @@ set -euo pipefail
 HIER="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
 ZIEL="$HOME/.local/lib/emoji-feld"
 APPS="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+MIME="${XDG_DATA_HOME:-$HOME/.local/share}/mime"
+ABLAUFTYP="$MIME/packages/emoji-feld-ablauf.xml"
 MERKER="${XDG_STATE_HOME:-$HOME/.local/state}/emoji-feld/einbau-vorher"
 DIENST="$APPS/emoji-feld.desktop"
 KURZ="emoji-feld-umschalten.desktop"
@@ -127,6 +130,32 @@ merke_vorzustand() {
   fi
 }
 
+# Liest die Dateitypen neu ein; ohne das Programm dafür bleibt nur alles beim Alten.
+lies_dateitypen_neu() {
+  if ! command -v update-mime-database >/dev/null; then
+    echo "Hinweis: update-mime-database fehlt; .ablauf-Dateien behalten ihren bisherigen Dateityp."
+  elif ! update-mime-database "$MIME" >/dev/null 2>&1; then
+    echo "Hinweis: update-mime-database ist gescheitert; .ablauf-Dateien behalten ihren bisherigen Dateityp."
+  fi
+}
+
+# Eigener Dateityp für „.ablauf“: ohne ihn hält das System eine Datei, die mit „=== “ beginnt, für einen Patch und
+# öffnet sie in einem anderen Programm als andere Texte.
+melde_ablauftyp_an() {
+  mkdir -p "$MIME/packages"
+  cat >"$ABLAUFTYP" <<'EOF'
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="text/x-emoji-feld-ablauf">
+    <comment>Emoji-Feld-Ablauf</comment>
+    <sub-class-of type="text/markdown"/>
+    <glob pattern="*.ablauf"/>
+  </mime-type>
+</mime-info>
+EOF
+  lies_dateitypen_neu
+}
+
 lege_dateien_ab() {
   local quelle="$1" datei
   mkdir -p "$ZIEL" "$HOME/.local/bin" "$APPS"
@@ -159,6 +188,7 @@ NoDisplay=true
 StartupNotify=false
 X-KDE-Shortcuts=Meta+.
 EOF
+  melde_ablauftyp_an
   kbuildsycoca6 >/dev/null 2>&1
 }
 
@@ -227,6 +257,10 @@ zurueck() {
   if [ -n "$komponente" ]; then
     # shellcheck disable=SC2086 # je Taste ein Argument
     belege "$komponente" "$aktion" $belegung
+  fi
+  if [ -f "$ABLAUFTYP" ]; then
+    rm -f "$ABLAUFTYP"
+    lies_dateitypen_neu
   fi
   if [ -f "$MERKER" ]; then
     mv -f "$MERKER" "$MERKER.zuletzt"

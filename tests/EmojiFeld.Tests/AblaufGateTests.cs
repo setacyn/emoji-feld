@@ -570,7 +570,7 @@ public sealed class AblaufGateTests
             Tippe(Tastencodes.Tab);
         }
 
-        Tippe(Tastencodes.Rechts, Tastencodes.Enter);
+        Tippe(Tastencodes.Rechts, Tastencodes.Enter, Tastencodes.Enter); // Aktion, dann der Titel
 
         Assert.Equal(_welt.Ablagefehler, _welt.Meldung);
         Assert.Null(_welt.Menuebild);

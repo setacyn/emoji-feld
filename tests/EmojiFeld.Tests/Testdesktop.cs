@@ -79,10 +79,11 @@ internal sealed class Testdesktop : IDisposable
     // waylandProtokoll: KWin schreibt jede Anfrage seiner Klienten ins Protokoll.
     // rechtepruefung: KWin prüft die Rechte wie am echten Desktop; nur die Test-Eingabe bekommt ihren Eintrag.
     // ausgaenge: Zahl der virtuellen Bildschirme nebeneinander.
+    // sprache: LANG dieses Desktops, ohne LC_ALL und LC_CTYPE; sonst gilt die Umgebung des Testlaufs.
     public Testdesktop(
         string[]? zuletzt = null, int skalierung = 1, string konfiguration = "", string belegung = "us", bool einbau = false,
         bool waylandProtokoll = false, Dictionary<string, int>? haeufigkeit = null, bool rechtepruefung = false,
-        int ausgaenge = 1)
+        int ausgaenge = 1, string? sprache = null)
     {
         _einbau = einbau;
         _waylandProtokoll = waylandProtokoll;
@@ -103,6 +104,13 @@ internal sealed class Testdesktop : IDisposable
         Heim = Directory.CreateDirectory(Path.Combine(Ordner, "home")).FullName;
         _umgebung["HOME"] = Heim;
         _umgebung["SHELL"] = "/bin/bash"; // Terminals in Kate und Dolphin: eine bekannte Shell
+
+        if (sprache is not null)
+        {
+            _umgebung["LANG"] = sprache;
+            _umgebung["LC_ALL"] = string.Empty; // leer zählt wie nicht gesetzt
+            _umgebung["LC_CTYPE"] = string.Empty;
+        }
         Schreibe("config/emoji-feld/emoji-feld.json", $$"""{ "ersatzbefehl": ["/usr/bin/touch", "{{Marke}}"], {{konfiguration}} }""");
         Schreibe("config/emoji-feld/namen.txt", "🎯 = Volltreffer\n");
         Schreibe("config/kxkbrc", $"[Layout]\nLayoutList={belegung}\nUse=true\n");

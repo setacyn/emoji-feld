@@ -2,6 +2,28 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach SemVer.
 
+## [0.4.5] – 2026-12-31
+
+### Hinzugefügt
+- Titel im Feld schreiben: „＋ Neu“, „＋ Neuer Ablauf“ und Einfg fragen nach dem Titel, vorgegeben mit dem
+  Gesuchten. Angelegt wird erst mit Enter oder „Anlegen“; Esc oder „Abbrechen“ schreibt nichts.
+- Umbenennen im ⚙ (Taste U) für eigene Bausteine, Abläufe und Verweise. In einer Sammlung ändert sich nur die
+  Markenzeile, eine Datei ohne Marke heißt um, beim Verweis ändert sich nur sein Name. Tasten, Angaben, Favorit und
+  Freigaben ziehen mit.
+- Im Titel gehen Cursor, Markieren, Wortsprünge, Klick und die Akzent-Tasten (é, ^, ´, Backtick). Alle Tasten
+  gehören dabei dem Feld. Ein geänderter, noch nicht bestätigter Titel steht beim nächsten Öffnen wieder da
+  (solange der Dienst läuft).
+- `emoji-feld stand` nennt `titel`; `einsetzen` wird abgelehnt, solange das Titelblatt offen ist.
+- `einbau.sh einbauen` meldet für `.ablauf` den Dateityp `text/x-emoji-feld-ablauf` an (Unterklasse von Markdown);
+  `zurueck` nimmt ihn zurück.
+
+### Geändert
+- „＋ Neu“ legt nicht mehr sofort an: erst Enter im Titelblatt. Danach ist alles wie bisher.
+
+### Behoben
+- Eine `.ablauf`-Datei öffnete sich außerhalb des Felds in einem anderen Programm als andere Texte, weil das System
+  sie für einen Patch hielt.
+
 ## [0.4.4] – 2026-12-30
 
 ### Hinzugefügt

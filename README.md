@@ -49,7 +49,7 @@ ist, wird nichts umsortiert: Einträge und Auswahl bleiben, wo sie sind; die neu
 | Strg+belegte Taste | den Baustein darauf einsetzen ([Bausteine](#tasten-und-bausteine)) |
 | Strg allein halten (0,3 s) | Tastenbild: was wo liegt; Loslassen blendet es aus |
 | F2, ⚙ | Zahnrad des gewählten Eintrags |
-| Einfg / Umschalt+Einfg (in „Bausteine“ und Suche) | neuer Baustein / Datenordner öffnen |
+| Einfg / Umschalt+Einfg (in „Bausteine“ und Suche) | neuer Baustein ([Titel](#titel-und-umbenennen)) / Datenordner öffnen |
 | Satzzeichen, unbelegte Strg-Kürzel, Alt-Kürzel, andere Tasten | Feld zu, die Taste geht ins Programm |
 | Mausrad | rollen |
 | Ziehen an der Kopfleiste (abschaltbar: `"verschieben": false`) | Feld verschieben; es bleibt dort bis zum Schließen |
@@ -110,6 +110,7 @@ Alles geht sichtbar (Maus) und mit der Tastatur:
 | Belegung sehen | ⌨ | Strg halten |
 | Belegtes einsetzen | Klick im Tastenbild | Strg+Taste |
 | Text bearbeiten | ⚙ → „Text bearbeiten“, Knopf in der Vorschau | F2, E |
+| Umbenennen | ⚙ → „Umbenennen“ | F2, U |
 | Neuer Baustein | „＋ Neu“ | Einfg |
 | Neuer Ablauf | „＋ Neuer Ablauf“ | |
 | Datenordner öffnen | „Ordner öffnen“ | Umschalt+Einfg |
@@ -118,8 +119,8 @@ Das Zahnrad stellt je Baustein ein: Einfügeart, ohne Vorschau, „Danach“ (Fe
 eingestellt) und Favorit; auch Emojis und Zeichen lassen sich dort auf eine Taste legen. Beim Belegen zählt
 die nächste Taste, mit oder ohne Strg; ist sie vergeben oder ein geläufiges Programmkürzel, fragt das Feld
 nach. „Text bearbeiten“ öffnet die Datei mit `editor` (eine Vorlage wird dafür nach `bausteine/Eigene.md`
-kopiert, ihre Tasten ziehen mit). „＋ Neu“ hängt einen Baustein an die gewählte Sammlung, sonst an
-`Eigene.md`; der Name ist das Gesuchte.
+kopiert, ihre Tasten ziehen mit). „＋ Neu“ fragt nach dem [Titel](#titel-und-umbenennen) und hängt den Baustein
+an die gewählte Sammlung, sonst an `Eigene.md`.
 
 Bei **offenem** Feld setzt Strg zusammen mit einer belegten Taste einen Text ein; die Taste erreicht das
 Programm dann nicht. Bei geschlossenem Feld (nie geöffnet oder nach Esc) bleibt alles wie gewohnt, Strg+Pfeil
@@ -219,6 +220,36 @@ Werk (Pfeile und Strg+.); wer sie nicht will, schreibt `"tasten": {}`. `"kuerzel
 die Pfeile ab, `"aus"` alle. Eine vorhandene Datei mit `tasten` bleibt, wie sie ist: Strg+. kommt dort mit
 der Zeile `".": { "text": "…" }` oder über das Zahnrad dazu.
 
+## Titel und Umbenennen
+
+„＋ Neu“, „＋ Neuer Ablauf“ und Einfg zeigen im Feld ein Titelblatt. Vorgegeben und markiert ist das Gesuchte:
+Tippen ersetzt es. Erst Enter oder „Anlegen“ schreibt (leer: „Neuer Baustein“ bzw. „Neuer Ablauf“), Esc oder
+„Abbrechen“ nicht.
+
+„Umbenennen“ im ⚙ (Taste U) gibt es für eigene Bausteine, Abläufe und Verweise, nicht für Vorlagen, Texttasten und
+Zeichen. In einer Sammlung ändert sich nur die Zeile `=== Name`, eine Datei ohne Marke heißt um (die Endung
+bleibt), beim Verweis ändert sich nur `name` in `bausteine.json`; die verlinkte Datei bleibt. Tasten, Angaben,
+Favorit und Freigaben ziehen auf den neuen Namen mit. Abgelehnt wird, ohne etwas zu ändern: ein leerer oder in der
+Gruppe vergebener Name, ein Dateiname mit „/“ oder führendem Punkt, eine vorhandene Datei, eine Datei, auf die ein
+Verweis zeigt, und eine `bausteine.json`, die sich nicht lesen lässt oder neuer ist.
+
+| im Titel | Taste | Maus |
+|---|---|---|
+| Anlegen bzw. umbenennen | Enter | Knopf |
+| Abbrechen, Entwurf verwerfen | Esc | „Abbrechen“ |
+| Feld zu, Entwurf behalten | Win+. | ✕ |
+| Cursor | ← → Pos1 Ende, mit Strg wortweise | Klick ins Feld |
+| Markieren | Umschalt + Cursor-Taste, Strg+A | |
+| Löschen | Rücktaste, Entf, mit Strg wortweise | |
+| Akzent | tote Taste, dann Buchstabe; `^` und Backtick mit Leertaste, `´` zweimal | |
+| Akzent-Folge abbrechen | Esc oder Rücktaste; erst das nächste Esc verwirft den Titel | |
+
+Solange das Titelblatt offen ist, gehört jede Taste dem Feld: Nichts geht ins Programm, es gelten keine
+Strg-Kürzel der Bausteine, und Alt und Meta erreichen das Programm nicht. Strg+Plus, Minus, 0 und Strg+Mausrad
+zoomen wie sonst. **Die Zwischenablage geht im Titel nicht** (Strg+C, X, V zeigen einen Hinweis). Ein geänderter
+Titel, den du nicht bestätigt hast, steht nach Fensterwechsel, ✕ oder Win+. beim nächsten Öffnen wieder da; er
+liegt nur im Speicher und geht mit dem Ende des Dienstes verloren. `einsetzen` wird währenddessen abgelehnt.
+
 ## Abläufe
 
 Ein Ablauf tippt Text, drückt Tasten und wartet, der Reihe nach, auf Wunsch wiederholt. Er liegt als Datei mit
@@ -261,7 +292,7 @@ Windows-Taste (`meta+`) und Mausklicks gibt es nicht.
 | Stoppen | Klick auf die Laufanzeige | jede Taste (oder Esc), Win+., `emoji-feld stopp` |
 | Alle Schritte ansehen | ⚙ → „Ansehen“ | F2 |
 | Ändern | ⚙ → „Text bearbeiten“ | F2, E |
-| Neu | „＋ Neuer Ablauf“ (Vorlage mit Erklärung) | |
+| Neu | „＋ Neuer Ablauf“ (fragt nach dem Titel; Vorlage mit Erklärung) | |
 | Stoppart | ⚙ → „Stopp ‹ jede Taste / nur Esc ›“ | F2 |
 | Freigabe zurücknehmen | ⚙ → „Freigabe zurücknehmen“ | F2 |
 
@@ -281,6 +312,10 @@ ins Programm. Er endet auch, sobald ein anderes Fenster aktiv wird, der Cursor i
 Passwortfeld kommt, das Textfeld verschwindet oder die Höchstdauer erreicht ist (Vorgabe 10 Minuten,
 `"ablaufHoechstdauerMinuten": 0` hebt sie auf). Nach jeder Taste ruht er 150 ms (`ablaufNachTasteMs`, nie unter
 100), weil Text sonst die Taste überholen kann. Ohne Fensterliste endet er bei jedem Verlust des Textfelds.
+
+**Außerhalb des Felds** öffnet sich eine `.ablauf`-Datei wie ein Text: `einbau.sh` meldet dafür den Dateityp
+`text/x-emoji-feld-ablauf` an (eine Unterart von Markdown). Ohne ihn hält das System die Zeile `=== Name` für den
+Anfang eines Patches.
 
 **Abschalten:** `"ablaeufe": false`. Dann werden `.ablauf`-Dateien nicht gelesen.
 
@@ -323,6 +358,9 @@ Voraussetzungen: KDE Plasma 6 unter Wayland, `libxkbcommon`, die Farbschrift Not
 ./einbau.sh einbauen <ordner>     # nimmt einen fertig veröffentlichten Ordner
 ./einbau.sh zurueck               # Eingabemethode und Win+. wie vorher
 ```
+
+`einbauen` meldet außerdem den Dateityp für `.ablauf` an (`~/.local/share/mime/packages/`), `zurueck` nimmt ihn
+zurück; fehlt `update-mime-database`, bleibt es bei einem Hinweis.
 
 Ein erneutes `einbauen` aktualisiert und behält den ursprünglichen Vorzustand. Erfolg meldet es erst, wenn
 ein neuer Dienst aus der neuen Datei antwortet; übernimmt KWin die Wahl nicht, schaltet es bis zu dreimal um
@@ -369,8 +407,9 @@ emoji-feld nachbild aus|puffer|bildschirm
 ```
 
 Für eine Maustaste legt man `emoji-feld einsetzen <Name>` als KDE-Kurzbefehl auf die Taste, die sie schickt.
-`einsetzen` endet mit 1, wenn kein Textfeld da ist, das Feld ein Passwortfeld ist, es den Namen nicht oder
-mehrfach gibt oder der Eintrag nicht lesbar ist; gleich nach einem Abbruch (eine halbe Sekunde) startet nichts.
+`einsetzen` endet mit 1, wenn kein Textfeld da ist, das Feld ein Passwortfeld ist, im Feld gerade ein Titel
+geschrieben wird, es den Namen nicht oder mehrfach gibt oder der Eintrag nicht lesbar ist; gleich nach einem
+Abbruch (eine halbe Sekunde) startet nichts.
 
 `einsetzen` setzt wie die Strg-Taste auch **Textbausteine ohne Rückfrage** ein: Jedes Programm, das unter deinem
 Benutzer läuft, kann damit einen kurzen Textbaustein (mit `sofort` auch einen langen) in das Programm mit dem
@@ -471,7 +510,9 @@ Das Programm kann Tasten sehen. Darum:
   prüfen (Virenscanner), können ein Programm, das Tasten sendet, trotzdem verdächtig finden.
 - Tasten und Getipptes werden nie protokolliert oder gespeichert, es gibt keinen Netzzugriff. Die Suche
   lebt nur im Speicher und verfällt mit dem Feld; die Tastaturbelegung wird nur bei offenem Feld befragt.
-- Gespeichert wird allein, was über das Feld eingesetzt, angeheftet oder als Hautton gewählt wurde.
+  Ein Titel, an dem du schreibst, liegt nur im Speicher, bis du ihn bestätigst.
+- Gespeichert wird allein, was über das Feld eingesetzt, angeheftet, als Hautton gewählt oder als Titel
+  bestätigt wurde.
 - Der Tastengriff kommt erst beim ersten Öffnen in einem Textfeld, nie in Passwortfeldern.
 - Das Protokoll (Version 1) kennt kein Loslassen des Griffs: Nach dem Schließen reicht der Dienst bis
   zum Fokuswechsel alles durch.

@@ -9,7 +9,8 @@ namespace EmojiFeld.Tests;
 /// <summary>Alle Ports in einem: merkt sich, was die Anwendung nach außen tut.</summary>
 internal sealed class Attrappe : ITextziel, ITastenziel, ITastengriff, ITastenbelegung, IFeldanzeige, IFeldzeichner,
     IEmojikatalog, IEigeneNamen, IVerlaufspeicher, IErsatzauswahl, IBausteinverzeichnis, IBausteininhalt, IZielerkennung,
-    IBausteinablage, IEditor, IGroessenspeicher, IAblaufinhalt, IAblaufausgabe, IFreigaben
+    IBausteinablage, IEditor, IGroessenspeicher, IAblaufinhalt, IAblaufausgabe, IFreigaben, IZeichenbildung,
+    IEintragsschreiber
 {
     private const int TasteKomma = 51;
 
@@ -71,7 +72,92 @@ internal sealed class Attrappe : ITextziel, ITastenziel, ITastengriff, ITastenbe
     public int Vorschauzeilen { get; set; } = 3;
 
     public Feldausgaenge Ausgaenge() => new(
-        this, this, this, this, this, this, this, this, this, this, this, this, this, this, this, this, this, this, this);
+        this, this, this, this, this, this, this, this, this, this, this, this, this, this, this, this, this, this, this,
+        this, this);
+
+    /// <summary>Tasten, die eine Akzent-Folge beginnen; die nächste Taste mit „e“ ergibt „é“.</summary>
+    public HashSet<int> Akzenttasten { get; } = [];
+
+    public bool Folge { get; private set; }
+
+    public string Tippe(int code)
+    {
+        if (Tastencodes.IstHaltetaste(code))
+        {
+            return string.Empty;
+        }
+
+        if (Akzenttasten.Contains(code))
+        {
+            Folge = true;
+            return string.Empty;
+        }
+
+        if (!Folge)
+        {
+            return Zeichen(code);
+        }
+
+        Folge = false;
+        return Zeichen(code) == "e" ? "é" : string.Empty;
+    }
+
+    public void Vergiss() => Folge = false;
+
+    /// <summary>Volle Namen, wo die Liste sie kappt.</summary>
+    public Dictionary<string, string> VolleNamen { get; } = [];
+
+    /// <summary>Womit das Lesen eines Namens scheitert, sofern gesetzt.</summary>
+    public string? Namensfehler { get; set; }
+
+    /// <summary>Was das Umbenennen ergibt; ohne Angabe gelingt es und der Schlüssel bekommt den neuen Namen.</summary>
+    public Func<Baustein, string, Ergebnis<Umbenannt>>? Umbenennen { get; set; }
+
+    public Ergebnis<string> Name(Baustein eintrag) => Namensfehler is { } fehler
+        ? Ergebnis<string>.Schlecht(fehler)
+        : Ergebnis<string>.Gut(VolleNamen.GetValueOrDefault(eintrag.Schluessel, eintrag.Name));
+
+    public Ergebnis<Umbenannt> Benenne(Baustein eintrag, string name)
+    {
+        var ergebnis = Umbenennen?.Invoke(eintrag, name)
+            ?? Ergebnis<Umbenannt>.Gut(new Umbenannt("datei:" + name));
+
+        if (ergebnis.Ok)
+        {
+            Getan.Add($"benenne {eintrag.Schluessel} {name}");
+            Bestand = NachDemSchreiben(Bestand);
+        }
+
+        return ergebnis;
+    }
+
+    public string? Sammlung(Baustein? nahe, bool ablauf) => ablauf ? "Abläufe" : "Eigene";
+
+    /// <summary>Ob Verlauf und Freigaben sich nicht speichern lassen.</summary>
+    public bool Speicherfehler { get; set; }
+
+    public bool Ziehe(string von, string nach)
+    {
+        if (Speicherfehler)
+        {
+            return false;
+        }
+
+        foreach (var freigabe in Freigegeben.Where(f => f.Ablauf == von).ToList())
+        {
+            Freigegeben.Remove(freigabe);
+            Freigegeben.Add((nach, freigabe.Abdruck, freigabe.Programm));
+        }
+
+        return true;
+    }
+
+    /// <summary>Das zuletzt gezeichnete Titelblatt.</summary>
+    public Titelblatt? Titelbild => Blattbild as Titelblatt;
+
+    // Zehn Punkte je Zeichen, ab dem linken Rand des Felds.
+    public int Schreibstelle(Titelblatt blatt, double x) =>
+        Math.Clamp((int)(x - Mass.Titelfeld.X) / 10, 0, blatt.Entwurf.Titel.Text.Length);
 
     public Feldmass Mass { get; set; } = new(40, Beispiele.Klein);
 
@@ -234,7 +320,16 @@ internal sealed class Attrappe : ITextziel, ITastenziel, ITastengriff, ITastenbe
 
     Verlauf IVerlaufspeicher.Lade() => Verlauf;
 
-    public void Speichere(Verlauf verlauf) => Verlauf = verlauf;
+    public bool Speichere(Verlauf verlauf)
+    {
+        if (Speicherfehler)
+        {
+            return false;
+        }
+
+        Verlauf = verlauf;
+        return true;
+    }
 
     public bool Oeffne()
     {

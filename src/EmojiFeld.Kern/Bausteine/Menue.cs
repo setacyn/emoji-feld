@@ -12,6 +12,7 @@ public enum Menuewahl
     Favorit,
     Stopp,
     FreigabeEntziehen,
+    Umbenennen,
 }
 
 public sealed record Menuepunkt(Menuewahl Wahl, string Text);
@@ -51,6 +52,12 @@ public sealed record Menue(IEintrag Eintrag, IReadOnlyList<Menuepunkt> Punkte) :
         {
             var angaben = baustein.Angaben;
             punkte.Add(new(Menuewahl.Bearbeiten, "Text bearbeiten   (E)"));
+
+            if (Umbenennbar(baustein))
+            {
+                punkte.Add(Umbenennpunkt);
+            }
+
             punkte.Add(new(Menuewahl.Vorschau, "Vorschau"));
             punkte.Add(new(Menuewahl.Art, $"Einfügen als ‹ {Artname(angaben.Einfuegen)} ›"));
             punkte.Add(new(Menuewahl.Sofort, "Ohne Vorschau einsetzen: " + (angaben.Sofort ? "an" : "aus")));
@@ -61,11 +68,21 @@ public sealed record Menue(IEintrag Eintrag, IReadOnlyList<Menuepunkt> Punkte) :
         return new Menue(eintrag, punkte);
     }
 
+    /// <summary>
+    /// Nur was im Datenordner einen eigenen Namen hat: Dateien, Abläufe und Verweise. Vorlagen gehören zum
+    /// Programm, eine Texttaste heißt nach ihrer Taste.
+    /// </summary>
+    public static bool Umbenennbar(Baustein baustein) =>
+        baustein.Herkunft is Herkunft.Datei or Herkunft.Ablauf or Herkunft.Verweis;
+
+    private static Menuepunkt Umbenennpunkt => new(Menuewahl.Umbenennen, "Umbenennen   (U)");
+
     // Ein Ablauf hat weder Einfügeart noch „ohne Vorschau“: vor dem ersten Lauf wird er immer gezeigt.
     private static IEnumerable<Menuepunkt> FuerAblauf(Ablaufpunkte ablauf)
     {
         yield return new(Menuewahl.Vorschau, "Ansehen (alle Schritte)");
         yield return new(Menuewahl.Bearbeiten, "Text bearbeiten   (E)");
+        yield return Umbenennpunkt;
         yield return new(Menuewahl.Stopp, $"Stopp ‹ {(ablauf.Stopp == Stoppart.Esc ? "nur Esc" : "jede Taste")} ›");
 
         if (ablauf.Freigegeben)

@@ -10,7 +10,7 @@ namespace EmojiFeld.Anwendung;
 /// </summary>
 internal sealed class Blaetter(
     Feldsitzung sitzung, Vorschaubedienung vorschauen, Menuebedienung menues, Tastenbedienung tasten,
-    Ablaufvorschaubedienung ablaufschauen)
+    Ablaufvorschaubedienung ablaufschauen, Schreibbedienung schreiben)
 {
     public static Blattart Art(Blatt? blatt) => blatt switch
     {
@@ -18,6 +18,7 @@ internal sealed class Blaetter(
         Menue => Blattart.Menue,
         Tastenbild { Modus: Tastenbildmodus.Belegen } => Blattart.Belegen,
         Tastenbild => Blattart.Tastenbild,
+        Titelblatt => Blattart.Schreiben,
         _ => Blattart.Keines,
     };
 
@@ -51,12 +52,14 @@ internal sealed class Blaetter(
             case Tastenbild bild:
                 tasten.Wende(bild, deutung);
                 return false;
+            case Titelblatt titel:
+                return schreiben.Wende(titel, deutung);
             default:
                 return false;
         }
     }
 
-    public void Klick(Platz platz)
+    public void Klick(Platz platz, double x)
     {
         switch (sitzung.Blatt)
         {
@@ -71,6 +74,9 @@ internal sealed class Blaetter(
                 break;
             case Tastenbild bild:
                 tasten.Klick(bild, platz);
+                break;
+            case Titelblatt titel:
+                schreiben.Klick(titel, platz, x);
                 break;
         }
     }

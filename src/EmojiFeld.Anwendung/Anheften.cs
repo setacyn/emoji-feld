@@ -26,6 +26,21 @@ internal sealed class Anheften(Feldsitzung sitzung, Feldbuehne buehne, IVerlaufs
         }
     }
 
+    /// <summary>Favorit, „Zuletzt“ und Zählstand folgen ihrem Eintrag auf den neuen Schlüssel.</summary>
+    /// <returns>Ob der Verlauf danach gespeichert ist.</returns>
+    public bool Benenne(string von, string nach)
+    {
+        var verlauf = sitzung.Verlauf.Umbenannt(von, nach);
+
+        if (verlauf == sitzung.Verlauf)
+        {
+            return true;
+        }
+
+        sitzung.Verlauf = verlauf;
+        return speicher.Speichere(verlauf);
+    }
+
     public void Ausfuehren(IEintrag eintrag)
     {
         if (sitzung.Auswahl is { } auswahl)

@@ -31,7 +31,8 @@ internal sealed class TasteVerarbeiten(
     ITastenziel ziel,
     ITastenbelegung belegung,
     Feldeinstellungen einstellungen,
-    Ablauflauf lauf)
+    Ablauflauf lauf,
+    IZeichenbildung zeichenbildung)
 {
     // F2, Einfg und das Tastenbild gibt es nur mit Ansicht „Bausteine“ und eingeschalteten Kürzeln.
     private bool Funktionen => einstellungen.Bausteine && einstellungen.Kuerzel != Kuerzelmodus.Aus;
@@ -66,6 +67,12 @@ internal sealed class TasteVerarbeiten(
             }
 
             ziel.Taste(zeit, code, gedrueckt: true);
+            return;
+        }
+
+        // Eine verschluckte Zusatztaste stört eine laufende Wiederholung nicht.
+        if (Tastencodes.IstHaltetaste(code))
+        {
             return;
         }
 
@@ -121,8 +128,11 @@ internal sealed class TasteVerarbeiten(
                 befehle.Groesse.Standard();
                 return false;
             case Tastenbefehl.BlattBewegen or Tastenbefehl.BlattWert or Tastenbefehl.BlattZurueck
-                or Tastenbefehl.TasteGewaehlt or Tastenbefehl.TasteLoesen or Tastenbefehl.Bearbeiten:
+                or Tastenbefehl.TasteGewaehlt or Tastenbefehl.TasteLoesen or Tastenbefehl.Bearbeiten
+                or Tastenbefehl.Umbenennen or Tastenbefehl.Puffer or Tastenbefehl.Zwischenablage:
                 return befehle.Blaetter.Wende(deutung);
+            case Tastenbefehl.Verschlucken:
+                return false;
             case Tastenbefehl.Einsetzen when sitzung.Blatt is not null:
                 return befehle.Blaetter.Wende(deutung);
             default:
@@ -195,24 +205,54 @@ internal sealed class TasteVerarbeiten(
 
         var haltung = sitzung.Spur.Haltung;
         var blatt = Blaetter.Art(sitzung.Blatt);
+
+        if (blatt == Blattart.Schreiben)
+        {
+            return DeuteBeimSchreiben(code, haltung);
+        }
+
         var funktionen = Funktionen;
         var lage = new Tastenlage(haltung, einstellungen.Tippen, auswahl.Suche.Length == 0, einstellungen.Schliesstaste)
         {
             LeertasteVerschlucken = einstellungen.LeertasteVerschlucken,
             Blatt = blatt,
+            Umbenennbar = sitzung.Blatt is Menue { Eintrag: Baustein eintrag } && Menue.Umbenennbar(eintrag),
             Funktionen = funktionen,
             Anlegen = funktionen && auswahl.Aktuell.Art is Ansichtsart.Bausteine or Ansichtsart.Suche,
             Belegt = haltung.Strg ? Belegt(code, haltung.Umschalt) : null,
             Taste = blatt == Blattart.Belegen ? Taste(code, haltung.Umschalt) : null,
-            Groessentaste = einstellungen.GroesseAenderbar && haltung.Strg
-                ? Tastendeutung.Groessentaste(code, belegung.Grundzeichen(code))
-                : null,
+            Groessentaste = Groessentaste(code, haltung),
         };
         // Im Menü zählt „e“ auch ohne Suche.
         var zeichen = einstellungen.Tippen == Tippmodus.Suchen || blatt == Blattart.Menue ? belegung.Zeichen(code) : null;
 
         return Tastendeutung.Deute(code, lage, zeichen);
     }
+
+    // Jede Taste geht durch die Zeichenbildung, auch Zusatztasten: auf einer kann die Compose-Taste liegen.
+    private Deutung DeuteBeimSchreiben(int code, Haltung haltung)
+    {
+        var folge = zeichenbildung.Folge;
+        var zeichen = zeichenbildung.Tippe(code);
+        var lage = new Schreiblage(haltung, einstellungen.Schliesstaste)
+        {
+            Beschriftung = haltung.Strg ? belegung.Grundzeichen(code) : null,
+            Groessentaste = Groessentaste(code, haltung),
+            Folge = folge,
+        };
+
+        if (folge && code is Tastencodes.Esc or Tastencodes.Ruecktaste)
+        {
+            zeichenbildung.Vergiss();
+        }
+
+        return Schreibtasten.Deute(code, lage, zeichen);
+    }
+
+    private Tastenbefehl? Groessentaste(int code, Haltung haltung) =>
+        einstellungen.GroesseAenderbar && haltung.Strg
+            ? Tastendeutung.Groessentaste(code, belegung.Grundzeichen(code))
+            : null;
 
     // Die Beschriftung der Taste wird nur gefragt, wenn Strg gehalten ist und Kürzel gelten.
     private string? Belegt(int code, bool umschalt) =>

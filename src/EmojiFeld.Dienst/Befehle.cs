@@ -18,6 +18,7 @@ internal static class Befehle
         Einsetzausgang.Passwortfeld => "passwortfeld-gesperrt",
         Einsetzausgang.Unbekannt => "unbekannter-name",
         Einsetzausgang.Mehrdeutig => "name-mehrdeutig",
+        Einsetzausgang.TitelOffen => "titel-offen",
         _ => "nicht-lesbar",
     };
 
@@ -29,6 +30,7 @@ internal static class Befehle
         "unbekannter-name" => "Keinen Baustein und keinen Ablauf mit diesem Namen.",
         "name-mehrdeutig" => "Den Namen gibt es mehrfach: bitte den Schlüssel nennen (etwa datei:… oder ablauf:…).",
         "nicht-lesbar" => "Er lässt sich nicht lesen; das Feld nennt beim Eintrag den Grund.",
+        "titel-offen" => "Im Feld wird gerade ein Titel geschrieben: nichts eingesetzt.",
         _ => null,
     };
 }

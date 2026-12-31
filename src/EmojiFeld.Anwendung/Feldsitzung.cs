@@ -88,8 +88,14 @@ internal sealed class Feldsitzung
 
     public Bausteinbestand Bestand { get; set; } = Bausteinbestand.Leer;
 
-    /// <summary>Gesetzt, solange statt des Rasters Vorschau, Menü oder Tastenbild zu sehen ist.</summary>
+    /// <summary>Gesetzt, solange statt des Rasters Vorschau, Menü, Tastenbild oder Titelblatt zu sehen ist.</summary>
     public Blatt? Blatt { get; set; }
+
+    /// <summary>
+    /// Der Titel, an dem gerade geschrieben wird. Er überlebt das Blatt: ein geänderter steht beim nächsten Öffnen
+    /// wieder da. Nur im Speicher.
+    /// </summary>
+    public Entwurf? Entwurf { get; set; }
 
     /// <summary>Steht in der Fußzeile, bis die nächste Taste etwas tut.</summary>
     public string? Meldung { get; set; }

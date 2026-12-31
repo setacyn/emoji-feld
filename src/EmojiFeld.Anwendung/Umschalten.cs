@@ -24,7 +24,8 @@ internal sealed class Umschalten(
     Groessenwahl groesse,
     ITastengriff griff,
     IErsatzauswahl ersatz,
-    IBausteinverzeichnis bausteine)
+    IBausteinverzeichnis bausteine,
+    Schreibbedienung schreiben)
 {
     public Umschaltergebnis Ausfuehren()
     {
@@ -56,6 +57,7 @@ internal sealed class Umschalten(
         sitzung.Meldung = sitzung.Bestand.Hinweis ?? sitzung.Nachricht;
         sitzung.Nachricht = null;
         groesse.BeimOeffnen();
+        schreiben.Wiederaufnehmen();
         buehne.Oeffne();
         return Umschaltergebnis.Geoeffnet;
     }

@@ -89,6 +89,8 @@ public sealed class AblaufFlaecheIntegrationTests
         // „＋ Neuer Ablauf“ am Ende der Liste.
         OeffneBausteine(desktop);
         KlickeNeuerAblauf(desktop);
+        Assert.True(desktop.Ist("titel"), "„Neuer Ablauf“ fragt nicht nach dem Titel");
+        desktop.Tippe(Tastencodes.Enter);
         Assert.True(desktop.Ist("menue"), "nach „Neuer Ablauf“ fehlt das Zahnrad");
         var neu = Path.Combine(desktop.Datenordner, "bausteine", "Abläufe.ablauf");
         Assert.Contains("=== Neuer Ablauf", File.ReadAllText(neu), StringComparison.Ordinal);

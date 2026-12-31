@@ -68,7 +68,7 @@ internal sealed class Feldbuehne(
 
     /// <summary>
     /// Neue Maße: ab jetzt wird so gezeichnet. Ein offenes Feld bleibt, wie es ist, nur neu umbrochen; ändert sich
-    /// das Raster, weicht das Blatt, weil sein Text dafür umbrochen war.
+    /// das Raster, weicht das Blatt, weil sein Text dafür umbrochen war. Das Titelblatt ist nicht umbrochen und bleibt.
     /// </summary>
     public void Bemesse(Feldmass mass)
     {
@@ -84,7 +84,7 @@ internal sealed class Feldbuehne(
 
         if (neuesRaster)
         {
-            sitzung.Blatt = null;
+            sitzung.Blatt = sitzung.Blatt as Titelblatt;
             sitzung.Auswahl = sitzung.Auswahl?.MitRaster(mass.Raster);
         }
 
@@ -116,7 +116,8 @@ internal sealed class Feldbuehne(
 
         sitzung.Auswahl = _naechste!;
 
-        if (sitzung.Meldung is null)
+        // Vorgezeichnet ist nur das Raster; eine Meldung oder ein schon gesetztes Blatt wird jetzt gemalt.
+        if (sitzung.Meldung is null && sitzung.Blatt is null)
         {
             anzeige.Zeige(_bild!);
         }

@@ -125,6 +125,18 @@ public enum Tastenbefehl
 
     /// <summary>Zurück zur Größe aus der Konfiguration.</summary>
     Standardgroesse,
+
+    /// <summary>Beim Schreiben im Feld: den Text oder den Cursor ändern.</summary>
+    Puffer,
+
+    /// <summary>Beim Schreiben im Feld: die Taste tut nichts, auch das Programm bekommt sie nicht.</summary>
+    Verschlucken,
+
+    /// <summary>Beim Schreiben im Feld: ein Kürzel der Zwischenablage, die es dort noch nicht gibt.</summary>
+    Zwischenablage,
+
+    /// <summary>Im Menü: dem Eintrag einen anderen Namen geben.</summary>
+    Umbenennen,
 }
 
 /// <summary>Was statt des Rasters zu sehen ist.</summary>
@@ -137,6 +149,9 @@ public enum Blattart
 
     /// <summary>Das Tastenbild wartet auf die Taste, die belegt werden soll.</summary>
     Belegen,
+
+    /// <summary>Im Feld wird geschrieben; die Tasten deutet <see cref="Schreibtasten"/>.</summary>
+    Schreiben,
 }
 
 public readonly record struct Deutung(Tastenbefehl Befehl, Bewegung Bewegung = default, string? Zeichen = null)
@@ -146,6 +161,12 @@ public readonly record struct Deutung(Tastenbefehl Befehl, Bewegung Bewegung = d
 
     /// <summary>Beim Belegen: die gewählte Taste.</summary>
     public Kuerzel? Kuerzel { get; init; }
+
+    /// <summary>Beim Schreiben im Feld: was mit dem Text geschieht.</summary>
+    public Pufferschritt? Schritt { get; init; }
+
+    /// <summary>Halten wiederholt diesen Befehl nicht.</summary>
+    public bool Einmalig { get; init; }
 }
 
 /// <summary>Der Zustand, von dem die Bedeutung einer Taste abhängt.</summary>
@@ -158,6 +179,9 @@ public readonly record struct Tastenlage(Haltung Haltung, Tippmodus Modus, bool 
     public string? Belegt { get; init; }
 
     public Blattart Blatt { get; init; }
+
+    /// <summary>Im Menü: ob sich sein Eintrag umbenennen lässt; sonst sucht „u“ wie jeder Buchstabe.</summary>
+    public bool Umbenennbar { get; init; }
 
     /// <summary>F2 gehört dem Feld (Ansicht und Kürzel der Bausteine sind an).</summary>
     public bool Funktionen { get; init; }
@@ -261,6 +285,7 @@ public static class Tastendeutung
         (_, Tastencodes.Ende) => new(Tastenbefehl.BlattBewegen, Bewegung.Ende),
         (Blattart.Menue, Tastencodes.Entf) => new(Tastenbefehl.TasteLoesen),
         (Blattart.Menue, _) when zeichen is "e" or "E" => new(Tastenbefehl.Bearbeiten),
+        (Blattart.Menue, _) when lage.Umbenennbar && zeichen is "u" or "U" => new(Tastenbefehl.Umbenennen),
         _ => null,
     };
 

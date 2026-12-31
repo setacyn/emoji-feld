@@ -20,6 +20,9 @@ public enum Einsetzausgang
 
     /// <summary>Es gibt ihn, aber er lässt sich nicht lesen.</summary>
     Unlesbar,
+
+    /// <summary>Im Feld wird gerade ein Titel geschrieben.</summary>
+    TitelOffen,
 }
 
 /// <summary>
@@ -53,6 +56,11 @@ internal sealed class Direkteinsatz(
         if (sitzung.Passwort)
         {
             return Einsetzausgang.Passwortfeld;
+        }
+
+        if (sitzung.Blatt is Titelblatt)
+        {
+            return Einsetzausgang.TitelOffen;
         }
 
         sitzung.Bestand = verzeichnis.Lies();

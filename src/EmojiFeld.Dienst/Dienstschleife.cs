@@ -26,7 +26,8 @@ internal sealed record Standantwort(
     bool Meldung,
     bool Menue,
     bool Tastenbild,
-    bool Ablauf);
+    bool Ablauf,
+    bool Titel);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(Standantwort))]
@@ -158,7 +159,7 @@ internal sealed class Dienstschleife
             feld.Textfeld, feld.Passwort, feld.Offen, feld.Griff, _flaeche.Abgebildet, _flaeche.Frei,
             _flaeche.Nachputzen.ToString().ToLowerInvariant(), feld.Ansicht, feld.Abschnitt, feld.Index,
             _oeffnungen, _oeffnungMs, Environment.ProcessId, feld.Vorschau, feld.Meldung,
-            feld.Menue, feld.Tastenbild, feld.Ablauf);
+            feld.Menue, feld.Tastenbild, feld.Ablauf, feld.Titel);
 
         return JsonSerializer.Serialize(antwort, StandJson.Default.Standantwort);
     }

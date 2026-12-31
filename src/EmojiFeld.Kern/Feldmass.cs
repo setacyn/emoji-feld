@@ -30,6 +30,9 @@ public enum Zielart
     Punkt,
     Kappe,
     Loesen,
+
+    // Auf dem Titelblatt.
+    Titelfeld,
 }
 
 // Index je Art: Ansicht, Abschnitt (Reiter und Überschrift) oder Eintrag der Ansicht.
@@ -42,6 +45,7 @@ public readonly record struct Platz(Zielart Art, int Index, Rechteck Feld);
 public sealed record Feldmass(int Zelle, Rastermass Raster)
 {
     private const int Griffseite = 14;
+    private const int Titelrand = 40;
 
     public int Rand { get; init; } = 8;
 
@@ -110,8 +114,29 @@ public sealed record Feldmass(int Zelle, Rastermass Raster)
         Ablaufvorschau => Ablaufplaetze(),
         Menue menue => Menueplaetze(menue),
         Tastenbild bild => Tastenplaetze(bild),
+        Titelblatt => Titelplaetze(),
         _ => [],
     };
+
+    /// <summary>
+    /// Titelblatt: das Feld für den Titel. Es liegt unter der Zieh-Zone des Kopfs, sonst zöge ein Zug darin das Feld.
+    /// </summary>
+    public Rechteck Titelfeld => new(Rand + Titelrand, Kopfhoehe + 2, (Raster.Spalten * Zelle) - Titelrand, Suchzeile);
+
+    /// <summary>Titelblatt: „Titel“ links neben dem Feld.</summary>
+    public Rechteck Titelbezeichnung => Titelfeld with { X = Rand, Breite = Titelrand };
+
+    /// <summary>Titelblatt: ✕ oben rechts, das Titelfeld und unten die zwei Knöpfe.</summary>
+    public IEnumerable<Platz> Titelplaetze()
+    {
+        var kopf = Vorschaukopf;
+        yield return new(Zielart.Schliessen, 0, kopf with { X = kopf.X + kopf.Breite - kopf.Hoehe, Breite = kopf.Hoehe });
+        yield return new(Zielart.Titelfeld, 0, Titelfeld);
+        var knoepfe = Knopfzeile;
+        var breite = Math.Min(170, (knoepfe.Breite - 8) / 2);
+        yield return new(Zielart.Einsetzen, 0, knoepfe with { Breite = breite });
+        yield return new(Zielart.Zurueck, 0, knoepfe with { X = knoepfe.X + breite + 8, Breite = breite });
+    }
 
     public Platz Blatttreffer(double x, double y, Blatt blatt) =>
         Blattplaetze(blatt).LastOrDefault(p => p.Feld.Enthaelt(x, y));
