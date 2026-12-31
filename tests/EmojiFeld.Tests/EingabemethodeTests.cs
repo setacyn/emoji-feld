@@ -466,6 +466,12 @@ public sealed class EingabemethodeTests : IDisposable
         {
         }
 
+        public bool GreifeText(double x, double y) => false;
+
+        public void ZieheText(double x, double y)
+        {
+        }
+
         public void Rechtsklick(double x, double y)
         {
         }

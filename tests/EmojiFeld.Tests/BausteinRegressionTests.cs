@@ -57,7 +57,7 @@ public sealed class BausteinRegressionTests : IDisposable
         };
         var ausgaenge = new Feldausgaenge(
             welt, welt, welt, welt, welt, welt, welt, welt, welt, welt, verzeichnis, verzeichnis, welt, ablage, welt, welt,
-            verzeichnis, welt, welt, welt, welt);
+            verzeichnis, welt, welt, welt, welt, welt, welt, welt, welt);
         var feld = new Feldsteuerung(ausgaenge, einstellungen, new Feldmass(40, Beispiele.Klein) { Knoepfe = true }, new Uhr());
         Assert.True(feld.Starte().Ok);
         feld.TextfeldAktiviert();
@@ -565,7 +565,8 @@ public sealed class BausteinRegressionTests : IDisposable
         Assert.True(feld.Starte().Ok);
         feld.TextfeldAktiviert();
         using var steuerung = Steuersocket.Oeffne(Pfad("s")).Wert!;
-        var schleife = new Dienstschleife(verbindung, new Feldflaeche(verbindung), feld, steuerung);
+        using var zwischenablage = new Zwischenablage(verbindung);
+        var schleife = new Dienstschleife(verbindung, new Feldflaeche(verbindung), zwischenablage, feld, steuerung);
         var fertig = false;
         var wachhund = new Wachhund(TimeSpan.FromMilliseconds(500), () => Volatile.Read(ref fertig), () => { });
         welt.Lesefehler = new FormatException();

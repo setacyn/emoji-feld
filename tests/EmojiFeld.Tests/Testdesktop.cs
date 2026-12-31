@@ -318,6 +318,9 @@ internal sealed class Testdesktop : IDisposable
         Thread.Sleep(1000);
     }
 
+    /// <summary>Eine eigene Verbindung zum Compositor dieses Desktops, als weiteres Programm.</summary>
+    public Verbindung Verbinde() => Verbindung.Zu(Path.Combine(_umgebung["XDG_RUNTIME_DIR"], "ef-test"));
+
     public void Druecke(int code, bool gedrueckt)
     {
         _eingabe!.Sende(_fake, 10, new Schreiber().U((uint)code).U(gedrueckt ? 1u : 0u));
@@ -374,6 +377,13 @@ internal sealed class Testdesktop : IDisposable
         _eingabe!.Sende(_fake, 9, new Schreiber().Fix(x).Fix(y));
         _eingabe.Rundreise();
         Thread.Sleep(150);
+    }
+
+    /// <summary>Wie <see cref="Maus"/>, ohne zu warten: so dicht kommen die Meldungen einer schnellen Maus.</summary>
+    public void MausOhneWarten(double x, double y)
+    {
+        _eingabe!.Sende(_fake, 9, new Schreiber().Fix(x).Fix(y));
+        _eingabe.Rundreise();
     }
 
     /// <summary>Drückt oder löst die linke Taste, um mitten in einem Zug nachzusehen.</summary>

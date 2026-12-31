@@ -28,7 +28,6 @@ public sealed class AblaufFlaecheIntegrationTests
         Datei(desktop, "bausteine/klick.ablauf", string.Concat(schritte.Select(s => $"text \"{s}\"\n")));
         Datei(desktop, "bausteine.json", """{ "tasten": { "g": { "baustein": "ablauf:klick.ablauf" } } }""");
         var dialog = desktop.MitTextfeld("kdialog", "--inputbox", "Probe");
-        var eigene = Path.Combine(desktop.Datenordner, "bausteine", "klick.ablauf");
 
         // Zahnrad: „Ansehen“ und „Zurück“.
         OeffneBausteine(desktop);
@@ -77,30 +76,39 @@ public sealed class AblaufFlaecheIntegrationTests
         KlickeZeile(desktop);
         Assert.True(desktop.Ist("vorschau"));
 
-        // „Bearbeiten“ unter der Vorschau und „Text bearbeiten“ im Zahnrad.
+        // „Bearbeiten“ unter der Vorschau und „Text bearbeiten“ im Zahnrad: der Editor im Feld, Esc führt zurück.
         KlickeVorschauknopf(desktop, Zielart.Bearbeiten);
-        Editoraufrufe(desktop, eigene);
-        Assert.False(desktop.Ist("offen"));
-        OeffneBausteine(desktop);
+        Assert.True(desktop.Ist("editor"), "„Bearbeiten“ öffnet den Editor nicht");
+        Schirmfoto(desktop, "editor-ablauf");
+        desktop.Tippe(Tastencodes.Esc);
+        Assert.True(desktop.Ist("vorschau"));
+        desktop.Tippe(Tastencodes.Esc);
         KlickeZahnrad(desktop);
         KlickePunkt(desktop, Menuewahl.Bearbeiten);
-        Editoraufrufe(desktop, eigene, eigene);
+        Assert.True(desktop.Ist("editor"));
+        desktop.Tippe(Tastencodes.Esc);
+        Assert.True(desktop.Ist("menue"));
+        desktop.Tippe(Tastencodes.Esc);
 
         // „＋ Neuer Ablauf“ am Ende der Liste.
-        OeffneBausteine(desktop);
         KlickeNeuerAblauf(desktop);
-        Assert.True(desktop.Ist("titel"), "„Neuer Ablauf“ fragt nicht nach dem Titel");
-        desktop.Tippe(Tastencodes.Enter);
-        Assert.True(desktop.Ist("menue"), "nach „Neuer Ablauf“ fehlt das Zahnrad");
+        Assert.True(desktop.Ist("editor"), "„Neuer Ablauf“ öffnet den Editor nicht");
         var neu = Path.Combine(desktop.Datenordner, "bausteine", "Abläufe.ablauf");
-        Assert.Contains("=== Neuer Ablauf", File.ReadAllText(neu), StringComparison.Ordinal);
+        Assert.False(File.Exists(neu));
         Schirmfoto(desktop, "neuer-ablauf");
-        desktop.Tippe(Tastencodes.Enter); // „Text bearbeiten“ ist vorgewählt
-        Editoraufrufe(desktop, eigene, eigene, neu);
-
-        // Gesendet wurde genau der eine freigegebene Lauf.
+        desktop.Druecke(Tastencodes.StrgLinks, true);
         desktop.Tippe(Tastencodes.Enter);
+        desktop.Druecke(Tastencodes.StrgLinks, false);
+        desktop.Warte(() => File.Exists(neu), "nicht gespeichert", 3000);
+        Assert.StartsWith("=== Neuer Ablauf\n# Je Zeile ein Schritt", File.ReadAllText(neu), StringComparison.Ordinal);
+        Assert.False(desktop.Ist("editor"));
+        desktop.Tippe(Tastencodes.Enter); // der neue Eintrag ist gewählt: noch ohne Freigabe, also erst seine Vorschau
+        Assert.True(desktop.Ist("vorschau"));
+
+        // Gesendet wurde genau der eine freigegebene Lauf, und kein fremder Editor wurde gerufen.
+        desktop.Tippe(Tastencodes.Esc, Tastencodes.Esc, Tastencodes.Enter);
         Assert.Equal(string.Concat(schritte), Testdesktop.Inhalt(dialog));
+        Assert.False(File.Exists(Path.Combine(desktop.Heim, "editor.log")));
     }
 
     // Ein großes Feld, das jeden Stand festhält: nach „ende“ lässt sich nichts mehr abschicken.
@@ -281,14 +289,6 @@ public sealed class AblaufFlaecheIntegrationTests
     {
         var panel = desktop.Panel();
         desktop.Klicke(panel.X + feld.X + (feld.Breite / 2), panel.Y + feld.Y + (feld.Hoehe / 2));
-    }
-
-    private static void Editoraufrufe(Testdesktop desktop, params string[] erwartet)
-    {
-        var protokoll = Path.Combine(desktop.Heim, "editor.log");
-        desktop.Warte(() => File.Exists(protokoll) && File.ReadAllLines(protokoll).Length == erwartet.Length,
-            "der Editor wurde nicht gerufen", 5000);
-        Assert.Equal(erwartet, File.ReadAllLines(protokoll));
     }
 
     private static void WarteAufStoppart(Testdesktop desktop, string art) => desktop.Warte(

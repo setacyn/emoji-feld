@@ -68,7 +68,8 @@ internal sealed class Feldbuehne(
 
     /// <summary>
     /// Neue Maße: ab jetzt wird so gezeichnet. Ein offenes Feld bleibt, wie es ist, nur neu umbrochen; ändert sich
-    /// das Raster, weicht das Blatt, weil sein Text dafür umbrochen war. Das Titelblatt ist nicht umbrochen und bleibt.
+    /// das Raster, weicht das Blatt, weil sein Text dafür umbrochen war. Titelblatt und Editor bleiben: sie werden
+    /// beim Zeichnen umbrochen.
     /// </summary>
     public void Bemesse(Feldmass mass)
     {
@@ -84,7 +85,12 @@ internal sealed class Feldbuehne(
 
         if (neuesRaster)
         {
-            sitzung.Blatt = sitzung.Blatt as Titelblatt;
+            sitzung.Blatt = sitzung.Blatt switch
+            {
+                Titelblatt titel => titel,
+                Editorblatt editor => editor with { Spalte = null }, // die gemerkte Spalte gilt für die alte Breite
+                _ => null,
+            };
             sitzung.Auswahl = sitzung.Auswahl?.MitRaster(mass.Raster);
         }
 
@@ -116,8 +122,8 @@ internal sealed class Feldbuehne(
 
         sitzung.Auswahl = _naechste!;
 
-        // Vorgezeichnet ist nur das Raster; eine Meldung oder ein schon gesetztes Blatt wird jetzt gemalt.
-        if (sitzung.Meldung is null && sitzung.Blatt is null)
+        // Vorgezeichnet ist nur das Raster ohne Zusätze; Meldung, Blatt und Entwurfsmarke werden jetzt gemalt.
+        if (sitzung.Meldung is null && sitzung.Blatt is null && sitzung.Ungespeichert is null)
         {
             anzeige.Zeige(_bild!);
         }
@@ -210,7 +216,7 @@ internal sealed class Feldbuehne(
         {
             anzeige.Zeige(sitzung.Blatt is { } blatt
                 ? zeichner.ZeichneBlatt(blatt, anzeige.Skalierung)
-                : zeichner.Zeichne(auswahl, sitzung.Verlauf, anzeige.Skalierung, sitzung.Meldung));
+                : zeichner.Zeichne(auswahl, sitzung.Verlauf, anzeige.Skalierung, sitzung.Meldung, sitzung.Ungespeichert));
         }
     }
 

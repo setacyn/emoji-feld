@@ -138,9 +138,12 @@ public sealed class BausteinFlaecheIntegrationTests(ITestOutputHelper ausgabe)
     }
 
     [DesktopFact]
-    public void Text_bearbeiten_und_Neu_rufen_den_Editor_mit_dem_Pfad()
+    public void Text_bearbeiten_oeffnet_den_Editor_im_Feld_und_fuer_Verweise_den_eingestellten()
     {
         using var desktop = new Testdesktop(konfiguration: Werkzeuge);
+        var fremd = Path.Combine(desktop.Ordner, "fremd.txt");
+        File.WriteAllText(fremd, "fremd");
+        Vorbereiten(desktop, $$"""{ "verweise": [ { "id": "v", "name": "vv", "datei": "{{fremd}}" } ] }""");
         var dialog = desktop.MitTextfeld("kdialog", "--inputbox", "Probe");
         var editorlog = Path.Combine(desktop.Heim, "editor.log");
         var eigene = Path.Combine(desktop.Datenordner, "bausteine", "Eigene.md");
@@ -148,18 +151,25 @@ public sealed class BausteinFlaecheIntegrationTests(ITestOutputHelper ausgabe)
 
         desktop.Tippe(45, 21); // „xy“ suchen
         desktop.Tippe(Tastencodes.Einfg);
-        Assert.True(desktop.Ist("titel"));
-        desktop.Tippe(Tastencodes.Enter);
-        Assert.True(desktop.Ist("menue"));
-        desktop.Tippe(TasteE);
-        desktop.Warte(() => Zeilen(editorlog).Count == 1, "der Editor wurde nicht gerufen", 5000);
-        Assert.Equal(eigene, Zeilen(editorlog)[0]);
-        Assert.False(desktop.Ist("offen"));
+        Assert.True(desktop.Ist("editor"));
+        Strg(desktop, Tastencodes.Enter);
+        desktop.Warte(() => File.Exists(eigene), "nicht angelegt", 3000);
         Assert.Equal("=== xy\n", File.ReadAllText(eigene));
 
+        desktop.Tippe(F2, TasteE); // der neue ist gewählt: sein Text, hier im Feld
+        Assert.True(desktop.Ist("editor"));
+        desktop.Tippe(TasteE);
+        Strg(desktop, Tastencodes.Enter);
+        desktop.Warte(() => File.ReadAllText(eigene) == "=== xy\ne\n", "nicht gespeichert", 3000);
+        Assert.Empty(Zeilen(editorlog));
+
+        desktop.Tippe(Tastencodes.Esc);
         Oeffne(desktop);
-        desktop.Tippe(45, 21, F2, TasteE); // derselbe Baustein, über F2
-        desktop.Warte(() => Zeilen(editorlog).Count == 2, "kein zweiter Aufruf", 5000);
+        desktop.Tippe(47, 47, F2, TasteE); // „vv“: ein Verweis geht an den eingestellten Editor
+        desktop.Warte(() => Zeilen(editorlog).Count == 1, "der Editor wurde nicht gerufen", 5000);
+        Assert.Equal(fremd, Zeilen(editorlog)[0]);
+        Assert.False(desktop.Ist("offen"));
+        Assert.Equal("fremd", File.ReadAllText(fremd));
         Oeffne(desktop);
         desktop.Tippe(45);
         desktop.Druecke(Tastencodes.UmschaltLinks, true);

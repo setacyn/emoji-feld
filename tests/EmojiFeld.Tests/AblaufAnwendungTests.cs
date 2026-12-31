@@ -758,7 +758,7 @@ public sealed class AblaufAnwendungTests
         Zahnrad();
         Assert.Equal(
             [Menuewahl.TasteLegen, Menuewahl.TasteLoesen, Menuewahl.Vorschau, Menuewahl.Bearbeiten, Menuewahl.Umbenennen,
-                Menuewahl.Stopp, Menuewahl.Favorit],
+                Menuewahl.Oeffnen, Menuewahl.Stopp, Menuewahl.Favorit],
             _welt.Menuebild!.Punkte.Select(p => p.Wahl));
         Tippe(Tastencodes.Esc);
         Tippe(Tastencodes.Esc);
@@ -842,7 +842,7 @@ public sealed class AblaufAnwendungTests
     }
 
     [Fact]
-    public void Neuer_Ablauf_in_der_Liste_legt_an_und_waehlt_Bearbeiten_vor()
+    public void Neuer_Ablauf_in_der_Liste_oeffnet_den_Editor_mit_der_Vorlage_und_legt_erst_beim_Speichern_an()
     {
         Bausteine();
         var eintraege = _welt.Rasterbild!.Aktuell;
@@ -855,9 +855,13 @@ public sealed class AblaufAnwendungTests
         }
 
         Tippe(Tastencodes.Rechts, Tastencodes.Enter);
-        Assert.Empty(_welt.Getan); // erst der Titel
+        Assert.Empty(_welt.Getan); // erst der Editor
+        Assert.Equal(_welt.Ablaufvorlage, _welt.Editorbild!.Entwurf.Inhalt!.Puffer.Text);
+        _feld.Taste(1, Tastencodes.StrgLinks, gedrueckt: true);
         Tippe(Tastencodes.Enter);
+        _feld.Taste(2, Tastencodes.StrgLinks, gedrueckt: false);
 
         Assert.StartsWith("lege Ablauf an Neuer Ablauf", Assert.Single(_welt.Getan));
+        Assert.Equal([_welt.Ablaufvorlage], _welt.Angelegt);
     }
 }

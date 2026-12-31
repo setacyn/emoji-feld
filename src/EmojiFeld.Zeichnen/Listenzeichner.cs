@@ -71,11 +71,11 @@ internal sealed class Listenzeichner(Func<Feldmass> masse, Schriftbild schrift)
     }
 
     /// <summary>
-    /// Links der Name, beim Baustein seine erste Zeile oder der Grund, warum er fehlt; rechts die Knöpfe.
+    /// Links der Name, beim Baustein seine erste Zeile oder der Grund, warum er fehlt; rechts die Knöpfe. Der Text
+    /// beginnt am linken Rand von <paramref name="fuss"/>: steht dort schon eine Marke, ist er kürzer.
     /// </summary>
-    public void MaleFuss(SKCanvas leinwand, SKPaint pinsel, Auswahl auswahl)
+    public void MaleFuss(SKCanvas leinwand, SKPaint pinsel, Auswahl auswahl, Rechteck fuss)
     {
-        var fuss = Mass.Fuss;
         var text = auswahl.Gewaehlt switch
         {
             Baustein { Grund: { } grund } => grund,
@@ -85,6 +85,14 @@ internal sealed class Listenzeichner(Func<Feldmass> masse, Schriftbild schrift)
         };
         var links = Mass.Fussknoepfe().Min(p => p.Feld.X) - fuss.X - 6;
         schrift.Schreibe(leinwand, pinsel, text, fuss with { Breite = links }, schrift.Textgrad, Farben.Schrift);
+    }
+
+    /// <summary>Die Marke für einen zurückgestellten Entwurf: F3 oder ein Klick darauf schreibt weiter.</summary>
+    public void MaleEntwurf(SKCanvas leinwand, SKPaint pinsel)
+    {
+        var feld = Mass.Entwurfsfeld;
+        var text = schrift.Passend(feld, ["✎ Ungespeichert · F3", "✎ offen · F3", "✎ F3", "✎"]);
+        schrift.Knopf(leinwand, pinsel, feld, text, Farben.Mulde, Schriftbild.Warnfarbe);
     }
 
     // „Strg+G“ als kleine Kappe; liefert ihren linken Rand.

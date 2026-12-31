@@ -12,7 +12,8 @@ internal sealed class Menuebedienung(
     Anheften anheften,
     Tastenbedienung tasten,
     Ablaufbedienung ablaeufe,
-    Schreibbedienung schreiben)
+    Schreibbedienung schreiben,
+    Bearbeitungswahl wahlen)
 {
     public void Oeffne(IEintrag? eintrag, Menuewahl? vorwahl = null)
     {
@@ -23,7 +24,8 @@ internal sealed class Menuebedienung(
 
         var menue = Menue.Fuer(
             eintrag, pflege.TastenVon(eintrag).Count > 0, sitzung.Verlauf.Favoriten.Contains(eintrag.Schluessel),
-            eintrag is Baustein { Herkunft: Herkunft.Ablauf } ablauf ? ablaeufe.Punkte(ablauf) : null);
+            eintrag is Baustein { Herkunft: Herkunft.Ablauf } ablauf ? ablaeufe.Punkte(ablauf) : null,
+            eintrag is Baustein baustein ? schreiben.Aussengrund(baustein) : null, wahlen.Aussen);
         var index = menue.Punkte.ToList().FindIndex(p => p.Wahl == vorwahl);
         buehne.Zeige(menue with { Index = Math.Max(0, index) });
     }
@@ -59,7 +61,8 @@ internal sealed class Menuebedienung(
                 Rolle(menue, deutung.Bewegung == Bewegung.Hoch ? -1 : 1);
                 break;
             case Tastenbefehl.BlattWert when menue.Gewaehlt.Wahl
-                is Menuewahl.Art or Menuewahl.Danach or Menuewahl.Sofort or Menuewahl.Favorit or Menuewahl.Stopp:
+                is Menuewahl.Art or Menuewahl.Danach or Menuewahl.Sofort or Menuewahl.Favorit or Menuewahl.Stopp
+                or Menuewahl.Oeffnen:
                 Waehle(menue, deutung.Bewegung == Bewegung.Links ? -1 : 1);
                 break;
             case Tastenbefehl.Einsetzen:
@@ -69,7 +72,7 @@ internal sealed class Menuebedienung(
                 pflege.Loese(pflege.TastenVon(menue.Eintrag));
                 break;
             case Tastenbefehl.Bearbeiten when menue.Eintrag is Baustein baustein:
-                pflege.Bearbeite(baustein);
+                schreiben.Bearbeite(baustein, Rueckweg.Zahnrad);
                 break;
             case Tastenbefehl.Umbenennen when menue.Eintrag is Baustein baustein:
                 schreiben.Umbenenne(baustein);
@@ -100,12 +103,16 @@ internal sealed class Menuebedienung(
             case Menuewahl.TasteLoesen:
                 pflege.Loese(pflege.TastenVon(menue.Eintrag));
                 break;
+            case Menuewahl.Oeffnen:
+                wahlen.Merke(wahlen.Aussen ? Bearbeitungsart.Feld : Bearbeitungsart.Extern);
+                Oeffne(menue.Eintrag, wahl);
+                break;
             case Menuewahl.Favorit:
                 anheften.Ausfuehren(menue.Eintrag);
                 Oeffne(menue.Eintrag, wahl);
                 break;
             case Menuewahl.Bearbeiten when menue.Eintrag is Baustein baustein:
-                pflege.Bearbeite(baustein);
+                schreiben.Bearbeite(baustein, Rueckweg.Zahnrad);
                 break;
             case Menuewahl.Umbenennen when menue.Eintrag is Baustein baustein:
                 schreiben.Umbenenne(baustein);

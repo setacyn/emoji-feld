@@ -16,6 +16,9 @@ internal static unsafe partial class Libc
     private const int MsgCmsgCloexec = 0x40000000;
     private const int Eintr = 4;
     private const int Eagain = 11;
+    private const int OCloexec = 0x80000;
+    private const int ONonblock = 0x800;
+    private const int FSetfl = 4;
 
     public static SafeFileHandle SpeicherDatei(string name, long groesse)
     {
@@ -28,6 +31,62 @@ internal static unsafe partial class Libc
         var griff = new SafeFileHandle(fd, ownsHandle: true);
         RandomAccess.SetLength(griff, groesse);
         return griff;
+    }
+
+    /// <summary>
+    /// Eine Pipe; nur das Lese-Ende wartet nicht. Das Schreib-Ende geht an ein fremdes Programm, das mit dem
+    /// gewohnten Verhalten rechnet.
+    /// </summary>
+    public static (SafeFileHandle Lesen, SafeFileHandle Schreiben) Pipe()
+    {
+        var enden = stackalloc int[2];
+
+        if (Pipe2(enden, OCloexec) < 0)
+        {
+            throw new Win32Exception(Marshal.GetLastPInvokeError(), "pipe2");
+        }
+
+        var lesen = new SafeFileHandle(enden[0], ownsHandle: true);
+        var schreiben = new SafeFileHandle(enden[1], ownsHandle: true);
+
+        if (Fcntl(enden[0], FSetfl, ONonblock) < 0)
+        {
+            var fehler = Marshal.GetLastPInvokeError();
+            lesen.Dispose();
+            schreiben.Dispose();
+            throw new Win32Exception(fehler, "fcntl");
+        }
+
+        return (lesen, schreiben);
+    }
+
+    /// <summary>Liest, was gerade da ist: die Byte-Zahl, 0 am Ende und -1, wenn noch nichts da ist.</summary>
+    public static int LiesSofort(SafeFileHandle fd, Span<byte> ziel)
+    {
+        fixed (byte* anfang = ziel)
+        {
+            while (true)
+            {
+                var gelesen = Read(fd, anfang, (nuint)ziel.Length);
+
+                if (gelesen >= 0)
+                {
+                    return (int)gelesen;
+                }
+
+                var fehler = Marshal.GetLastPInvokeError();
+
+                if (fehler == Eagain)
+                {
+                    return -1;
+                }
+
+                if (fehler != Eintr)
+                {
+                    throw new Win32Exception(fehler, "read");
+                }
+            }
+        }
     }
 
     public static void SchliesseBeiExec(int fd)
@@ -128,6 +187,12 @@ internal static unsafe partial class Libc
             beilagen = weiter < beilagen.Length ? beilagen[weiter..] : [];
         }
     }
+
+    [LibraryImport("libc.so.6", EntryPoint = "pipe2", SetLastError = true)]
+    private static partial int Pipe2(int* enden, int flags);
+
+    [LibraryImport("libc.so.6", EntryPoint = "read", SetLastError = true)]
+    private static partial nint Read(SafeFileHandle fd, byte* ziel, nuint laenge);
 
     [LibraryImport("libc.so.6", EntryPoint = "recvmsg", SetLastError = true)]
     private static partial nint Recvmsg(int socket, Msghdr* nachricht, int flags);

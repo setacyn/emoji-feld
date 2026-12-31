@@ -14,6 +14,10 @@ internal static class Pfade
 
     public static string Freigaben => Path.Combine(Basis("XDG_STATE_HOME", ".local/state"), Name, "freigaben.json");
 
+    public static string Entwurf => Path.Combine(Basis("XDG_STATE_HOME", ".local/state"), Name, "entwurf.json");
+
+    public static string Bearbeiten => Path.Combine(Basis("XDG_STATE_HOME", ".local/state"), Name, "bearbeiten.json");
+
     public static string FruehereListe => Path.Combine(Basis("XDG_STATE_HOME", ".local/state"), Name, "zuletzt.txt");
 
     public static string EigeneNamen => Path.Combine(Basis("XDG_CONFIG_HOME", ".config"), Name, "namen.txt");

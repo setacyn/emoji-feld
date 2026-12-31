@@ -3,8 +3,9 @@ using EmojiFeld.Anwendung;
 namespace EmojiFeld.Wayland;
 
 /// <summary>
-/// Die Maus auf dem Feld: Klick, Rechtsklick, Rad, das Ziehen an der Kopfleiste und am Griff für die Größe. In
-/// der Kopfleiste zählt ein Klick erst beim Loslassen, damit er vom Ziehen zu unterscheiden ist.
+/// Die Maus auf dem Feld: Klick, Rechtsklick, Rad, das Ziehen an der Kopfleiste, am Griff für die Größe und zum
+/// Markieren in einem Schreibfeld. In der Kopfleiste zählt ein Klick erst beim Loslassen, damit er vom Ziehen zu
+/// unterscheiden ist.
 /// </summary>
 internal sealed class Feldzeiger(Verbindung verbindung, Feldflaeche flaeche, IEingabeereignisse an)
 {
@@ -25,6 +26,7 @@ internal sealed class Feldzeiger(Verbindung verbindung, Feldflaeche flaeche, IEi
     private double _rad;
     private (double X, double Y)? _griff; // gedrückt in der Kopfleiste
     private bool _zieht;
+    private bool _markiert; // gedrückt in einem Schreibfeld
 
     // Am Griff für die Größe: der Weg seit dem Druck. Relativ gemessen, weil KWin das wachsende Feld versetzen
     // darf; die Lage auf der Fläche verschöbe sich dann mit.
@@ -56,6 +58,7 @@ internal sealed class Feldzeiger(Verbindung verbindung, Feldflaeche flaeche, IEi
     {
         _rad = 0;
         _weg = null;
+        _markiert = false;
     }
 
     private void Verlasse()
@@ -131,6 +134,13 @@ internal sealed class Feldzeiger(Verbindung verbindung, Feldflaeche flaeche, IEi
     {
         (_x, _y) = (x, y);
 
+        // Die Taste ist noch unten: auch außerhalb der Fläche kommen die Bewegungen an.
+        if (_markiert)
+        {
+            an.ZieheText(x, y);
+            return;
+        }
+
         if (_griff is not { } griff)
         {
             if (_drauf && _weg is null)
@@ -159,6 +169,7 @@ internal sealed class Feldzeiger(Verbindung verbindung, Feldflaeche flaeche, IEi
         {
             if (taste == LinkeMaustaste)
             {
+                _markiert = false;
                 LasseGroesse();
                 Losgelassen();
             }
@@ -175,6 +186,10 @@ internal sealed class Feldzeiger(Verbindung verbindung, Feldflaeche flaeche, IEi
         else if (_drauf && taste == LinkeMaustaste && _y < flaeche.KopfhoeheImBild)
         {
             _griff = (_x, _y);
+        }
+        else if (_drauf && taste == LinkeMaustaste && an.GreifeText(_x, _y))
+        {
+            _markiert = true;
         }
         else if (_drauf && taste == LinkeMaustaste)
         {

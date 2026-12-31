@@ -5,7 +5,7 @@ namespace EmojiFeld.Anwendung;
 
 /// <summary>Die Vorschau eines langen Textes: rollen, Art wählen, einsetzen, bearbeiten, zurück.</summary>
 internal sealed class Vorschaubedienung(
-    Feldbuehne buehne, BausteinEinsetzen einsetzen, Bausteinpflege pflege, Feldeinstellungen einstellungen)
+    Feldbuehne buehne, BausteinEinsetzen einsetzen, Schreibbedienung schreiben, Feldeinstellungen einstellungen)
 {
     /// <returns>Ob das Halten der Taste den Befehl wiederholen darf.</returns>
     public bool Wende(Vorschau vorschau, Deutung deutung)
@@ -40,7 +40,7 @@ internal sealed class Vorschaubedienung(
                 buehne.Raeume();
                 break;
             case Zielart.Bearbeiten:
-                pflege.Bearbeite(vorschau.Baustein);
+                schreiben.Bearbeite(vorschau.Baustein, Rueckweg.Vorschau);
                 break;
             case Zielart.Art:
                 Zeige(vorschau, vorschau.AndereArt(1));

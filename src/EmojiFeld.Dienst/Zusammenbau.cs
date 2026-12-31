@@ -47,6 +47,7 @@ internal static class Zusammenbau
         using var verbindung = Verbindung.AusDeskriptor(waylandDeskriptor);
         using var methode = new Eingabemethode(verbindung, Sprachraum(Environment.GetEnvironmentVariable), melde);
         var flaeche = new Feldflaeche(verbindung);
+        using var zwischenablage = new Zwischenablage(verbindung);
         var verlauf = new VerlaufDatei(
             Pfade.Aufgeloest(optionen.VerlaufPfad ?? Pfade.Verlauf),
             Pfade.Aufgeloest(optionen.StartbestandPfad ?? Pfade.Startbestand),
@@ -61,6 +62,7 @@ internal static class Zusammenbau
             new Terminalliste(optionen.Terminals, optionen.TerminalsImFenster),
             () => methode.SchlichtesFeld);
         IZielerkennung ziel = optionen.ErkenntZiele() ? fenster : new OhneZielerkennung();
+        var namen = new Eintragsschreiber(ablage, bausteine, melde);
         var ausgaenge = new Feldausgaenge(
             methode,
             methode,
@@ -82,7 +84,11 @@ internal static class Zusammenbau
             methode,
             new FreigabenDatei(Pfade.Freigaben, melde),
             methode,
-            new Eintragsschreiber(ablage, bausteine, melde));
+            namen,
+            new Eintragstexte(ablage, bausteine, namen, melde),
+            new EntwurfDatei(Pfade.Entwurf, melde),
+            new BearbeitenDatei(Pfade.Bearbeiten, melde),
+            zwischenablage);
         var steuerung = new Feldsteuerung(ausgaenge, optionen.Einstellungen(), mass, TimeProvider.System);
         var katalog = steuerung.Starte();
 
@@ -93,7 +99,7 @@ internal static class Zusammenbau
         }
 
         // Zuerst die Schleife samt Fläche, die Eingabemethode zuletzt: ab dann kommen Textfelder.
-        var schleife = new Dienstschleife(verbindung, flaeche, steuerung, steuersocket);
+        var schleife = new Dienstschleife(verbindung, flaeche, zwischenablage, steuerung, steuersocket);
         flaeche.Nachputzen = Optionen.NachputzenVon(optionen.Nachbild) ?? Nachputzen.Bildschirm;
         flaeche.Kopfhoehe = optionen.Verschieben ? mass.Kopfhoehe : 0; // 0: kein Griff zum Ziehen
         flaeche.Binde(steuerung);
@@ -117,7 +123,19 @@ internal static class Zusammenbau
             melde("Ereignisschleife hängt bei aktivem Tastengriff: Abbruch.");
             Beende();
         });
-        schleife.Laufe(wachhund, new Absturzschutz(melde, steuerung.Abbrechen, Beende));
+        // Vor dem Ende aus der Schleife heraus steht der Entwurf auf der Platte; der Wachhund darf das nicht, die
+        // Schleife hängt dann ja.
+        schleife.Laufe(wachhund, new Absturzschutz(melde, steuerung.Abbrechen, () =>
+        {
+            try
+            {
+                steuerung.SichereEntwurf();
+            }
+            finally
+            {
+                Beende();
+            }
+        }));
         return 0;
     }
 

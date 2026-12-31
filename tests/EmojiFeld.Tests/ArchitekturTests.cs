@@ -82,12 +82,36 @@ public sealed class ArchitekturTests
     // Ohne Kommentare und Zeichenketten: es zählt, was der Code benutzt.
     private static string Code(string datei) => Regex.Replace(File.ReadAllText(datei), "//.*|\"[^\"\n]*\"", string.Empty);
 
-    // Die Zwischenablage hängt an wl_data_device bzw. an Ablage-Werkzeugen; nichts davon kommt vor.
+    // Gelesen wird die Zwischenablage an genau einer Stelle, über die Datenkontrolle. Die Wege, die den Fokus nehmen
+    // oder ein zweites Programm brauchen, kommen nirgends vor.
+    private const string Fremdwege = "wl_data_|primary_selection|wl-copy|wl-paste|klipper|clipboard";
+    private const string Ablageadapter = "/EmojiFeld.Wayland/Zwischenablage.cs";
+
     [Fact]
     public void Kein_Quelltext_greift_auf_die_Zwischenablage_zu()
     {
-        Assert.All(Quelltexte(), datei => Assert.DoesNotMatch(
-            "(?i)wl_data_|data_control|primary_selection|wl-copy|wl-paste|klipper|clipboard", File.ReadAllText(datei)));
+        var andere = Quelltexte().Where(d => !d.EndsWith(Ablageadapter, StringComparison.Ordinal));
+
+        Assert.All(andere, datei => Assert.DoesNotMatch($"(?i){Fremdwege}|data_control", File.ReadAllText(datei)));
+    }
+
+    // Nur lesend: keine Quelle, kein Setzen der Auswahl. An das Gerät geht allein sein Abbau.
+    [Fact]
+    public void Der_Adapter_der_Zwischenablage_liest_nur()
+    {
+        var text = File.ReadAllText(Assert.Single(
+            Quelltexte(), d => d.EndsWith(Ablageadapter, StringComparison.Ordinal)));
+
+        Assert.DoesNotMatch($"(?i){Fremdwege}|set_selection|data_source", text);
+        var anfragen = Regex.Matches(text, @"verbindung\.Sende\(([^,]+), (\w+)")
+            .Select(m => $"{m.Groups[1].Value} {m.Groups[2].Value}")
+            .Order(StringComparer.Ordinal);
+        Assert.Equal(
+            [
+                "_verwaltung HoleGeraet", "angebot Empfange", "angebot GibAngebotFrei",
+                "vorgang.Geraet GibGeraetFrei",
+            ],
+            anfragen);
     }
 
     // Ausgaben gibt es nur im Dienst; Adapter und Kern schreiben nirgends hin.

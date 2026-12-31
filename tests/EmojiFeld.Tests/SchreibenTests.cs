@@ -103,8 +103,7 @@ public sealed class SchreibenTests
     [Theory]
     [InlineData("c")]
     [InlineData("x")]
-    [InlineData("v")]
-    public void Die_Kuerzel_der_Zwischenablage_sagen_nur_dass_es_sie_nicht_gibt(string beschriftung)
+    public void Kopieren_und_Ausschneiden_gibt_es_beim_Schreiben_nicht(string beschriftung)
     {
         var strg = new Haltung(false, true, false, false);
 

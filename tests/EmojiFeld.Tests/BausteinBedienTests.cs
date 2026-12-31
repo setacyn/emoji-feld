@@ -130,8 +130,8 @@ public sealed class BausteinBedienTests
 
         if (aktion == "aktion:neu")
         {
-            Assert.Empty(_welt.Getan); // erst der Titel
-            Tippe(Tastencodes.Enter);
+            Assert.Empty(_welt.Getan); // erst der Editor, geschrieben wird beim Speichern
+            Strg(Tastencodes.Enter);
         }
 
         Assert.Equal([getan], _welt.Getan);
@@ -143,6 +143,7 @@ public sealed class BausteinBedienTests
     public void Startet_der_Editor_nicht_bleibt_das_Feld_offen_und_nennt_es()
     {
         _feld = Baue(_welt.Ausgaenge() with { Editor = new OhneEditor() });
+        _welt.NurAussen["datei:kurz"] = Aussengrund.ZuGross; // nur dann wird er gestartet
         Waehle("datei:kurz");
 
         Tippe(Tastencodes.F2, TasteE);
@@ -172,6 +173,7 @@ public sealed class BausteinBedienTests
     [Fact]
     public void Taste_loesen_und_Text_bearbeiten_wirken_auch_mit_Enter()
     {
+        _welt.NurAussen["datei:lang"] = Aussengrund.ZuGross; // der Weg nach außen
         Waehle("datei:lang");
         Tippe(Tastencodes.F2);
         Menuepunkt(Menuewahl.TasteLoesen);

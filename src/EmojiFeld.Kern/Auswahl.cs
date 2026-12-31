@@ -85,6 +85,41 @@ public sealed record Auswahl
     });
 
     /// <summary>
+    /// Wählt diesen Eintrag: in der gezeigten Ansicht, sonst in der Ansicht „Bausteine“. Gibt es ihn in keiner,
+    /// bleibt alles.
+    /// </summary>
+    public Auswahl WaehleEintrag(string schluessel)
+    {
+        if (Stelle(Aktuell, schluessel) is { } hier)
+        {
+            return Waehle(hier);
+        }
+
+        for (var i = 0; i < Ansichten.Count; i++)
+        {
+            if (Ansichten[i].Art == Ansichtsart.Bausteine && Stelle(Ansichten[i], schluessel) is { } dort)
+            {
+                return ZeigeAnsicht(i).Waehle(dort);
+            }
+        }
+
+        return this;
+    }
+
+    private static int? Stelle(Ansicht ansicht, string schluessel)
+    {
+        for (var i = 0; i < ansicht.Anzahl; i++)
+        {
+            if (ansicht.Eintrag(i)!.Schluessel == schluessel)
+            {
+                return i;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// Springt an den Anfang des nächsten oder vorigen Abschnitts und über den Rand in die benachbarte
     /// Ansicht; in einer Sonderansicht nur im Kreis.
     /// </summary>

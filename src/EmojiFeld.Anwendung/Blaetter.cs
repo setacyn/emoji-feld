@@ -10,7 +10,7 @@ namespace EmojiFeld.Anwendung;
 /// </summary>
 internal sealed class Blaetter(
     Feldsitzung sitzung, Vorschaubedienung vorschauen, Menuebedienung menues, Tastenbedienung tasten,
-    Ablaufvorschaubedienung ablaufschauen, Schreibbedienung schreiben)
+    Ablaufvorschaubedienung ablaufschauen, Schreibbedienung schreiben, Editorbedienung editor)
 {
     public static Blattart Art(Blatt? blatt) => blatt switch
     {
@@ -18,7 +18,7 @@ internal sealed class Blaetter(
         Menue => Blattart.Menue,
         Tastenbild { Modus: Tastenbildmodus.Belegen } => Blattart.Belegen,
         Tastenbild => Blattart.Tastenbild,
-        Titelblatt => Blattart.Schreiben,
+        Titelblatt or Editorblatt => Blattart.Schreiben,
         _ => Blattart.Keines,
     };
 
@@ -37,6 +37,8 @@ internal sealed class Blaetter(
 
     public void NeuerBaustein() => menues.NeuerBaustein();
 
+    public void Weiterschreiben() => schreiben.Weiter();
+
     /// <returns>Ob das Halten der Taste den Befehl wiederholen darf.</returns>
     public bool Wende(Deutung deutung)
     {
@@ -54,12 +56,14 @@ internal sealed class Blaetter(
                 return false;
             case Titelblatt titel:
                 return schreiben.Wende(titel, deutung);
+            case Editorblatt text:
+                return editor.Wende(text, deutung);
             default:
                 return false;
         }
     }
 
-    public void Klick(Platz platz, double x)
+    public void Klick(Platz platz, double x, double y)
     {
         switch (sitzung.Blatt)
         {
@@ -76,7 +80,31 @@ internal sealed class Blaetter(
                 tasten.Klick(bild, platz);
                 break;
             case Titelblatt titel:
-                schreiben.Klick(titel, platz, x);
+                schreiben.Klick(titel, platz, x, y);
+                break;
+            case Editorblatt text:
+                editor.Klick(text, platz, x, y);
+                break;
+        }
+    }
+
+    /// <returns>Ob dort geschrieben wird: dann markiert die Maus, solange die Taste unten ist.</returns>
+    public bool Greife(Platz platz, double x, double y) => sitzung.Blatt switch
+    {
+        Titelblatt titel => schreiben.Greife(titel, platz, x, y),
+        Editorblatt text => editor.Greife(text, platz, x, y),
+        _ => false,
+    };
+
+    public void Ziehe(double x, double y)
+    {
+        switch (sitzung.Blatt)
+        {
+            case Titelblatt titel:
+                schreiben.Ziehe(titel, x);
+                break;
+            case Editorblatt text:
+                editor.Ziehe(text, x, y);
                 break;
         }
     }
@@ -93,6 +121,9 @@ internal sealed class Blaetter(
                 break;
             case Menue menue:
                 menues.Rolle(menue, schritte);
+                break;
+            case Editorblatt text:
+                editor.Rolle(text, schritte);
                 break;
         }
     }

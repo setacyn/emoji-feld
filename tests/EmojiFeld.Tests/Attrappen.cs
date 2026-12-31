@@ -10,7 +10,7 @@ namespace EmojiFeld.Tests;
 internal sealed class Attrappe : ITextziel, ITastenziel, ITastengriff, ITastenbelegung, IFeldanzeige, IFeldzeichner,
     IEmojikatalog, IEigeneNamen, IVerlaufspeicher, IErsatzauswahl, IBausteinverzeichnis, IBausteininhalt, IZielerkennung,
     IBausteinablage, IEditor, IGroessenspeicher, IAblaufinhalt, IAblaufausgabe, IFreigaben, IZeichenbildung,
-    IEintragsschreiber
+    IEintragsschreiber, IEintragstexte, IEntwurfsspeicher, IBearbeitungsspeicher, IZwischenablage
 {
     private const int TasteKomma = 51;
 
@@ -73,7 +73,52 @@ internal sealed class Attrappe : ITextziel, ITastenziel, ITastengriff, ITastenbe
 
     public Feldausgaenge Ausgaenge() => new(
         this, this, this, this, this, this, this, this, this, this, this, this, this, this, this, this, this, this, this,
-        this, this);
+        this, this, this, this, this, this);
+
+    /// <summary>Jedes verlangte Lesen der Zwischenablage; der Test liefert selbst, wann er will.</summary>
+    public List<Action<Ablagelesung>> Ablagelesen { get; } = [];
+
+    void IZwischenablage.Lies(Action<Ablagelesung> fertig) => Ablagelesen.Add(fertig);
+
+    /// <summary>Was als Entwurf auf der Platte steht; beim Start wird es geladen.</summary>
+    public Entwurf? GemerkterEntwurf { get; set; }
+
+    /// <summary>Was beim Laden gemeldet wird, sofern gesetzt.</summary>
+    public string? Entwurfshinweis { get; set; }
+
+    /// <summary>Jeder Schreibversuch in seiner Reihenfolge; nichts heißt entfernt.</summary>
+    public List<Entwurf?> Entwurfsschreiben { get; } = [];
+
+    /// <summary>Ob sich der Entwurf nicht speichern lässt.</summary>
+    public bool Entwurfsfehler { get; set; }
+
+    Entwurfsladung IEntwurfsspeicher.Lade() => new(GemerkterEntwurf, Entwurfshinweis);
+
+    bool IEntwurfsspeicher.Speichere(Entwurf? entwurf)
+    {
+        Entwurfsschreiben.Add(entwurf);
+
+        if (Entwurfsfehler)
+        {
+            return false;
+        }
+
+        GemerkterEntwurf = entwurf;
+        return true;
+    }
+
+    /// <summary>Was das Häkchen gemerkt hat.</summary>
+    public Bearbeitungsart? Wahl { get; set; }
+
+    Bearbeitungsart? IBearbeitungsspeicher.Lade() => Wahl;
+
+    void IBearbeitungsspeicher.Speichere(Bearbeitungsart? wahl) => Wahl = wahl;
+
+    /// <summary>Ob das Programm zum Öffnen nicht startet.</summary>
+    public bool Editorfehler { get; set; }
+
+    /// <summary>Die Hinweiszeile des zuletzt gezeichneten Rasters.</summary>
+    public string? Entwurfszeile { get; private set; }
 
     /// <summary>Tasten, die eine Akzent-Folge beginnen; die nächste Taste mit „e“ ergibt „é“.</summary>
     public HashSet<int> Akzenttasten { get; } = [];
@@ -156,8 +201,57 @@ internal sealed class Attrappe : ITextziel, ITastenziel, ITastengriff, ITastenbe
     public Titelblatt? Titelbild => Blattbild as Titelblatt;
 
     // Zehn Punkte je Zeichen, ab dem linken Rand des Felds.
-    public int Schreibstelle(Titelblatt blatt, double x) =>
-        Math.Clamp((int)(x - Mass.Titelfeld.X) / 10, 0, blatt.Entwurf.Titel.Text.Length);
+    public int Schreibstelle(Editierpuffer titel, double x) =>
+        Math.Clamp((int)(x - Mass.Titelfeld.X) / 10, 0, titel.Text.Length);
+
+    /// <summary>Der zuletzt gezeichnete Editor.</summary>
+    public Editorblatt? Editorbild => Blattbild as Editorblatt;
+
+    /// <summary>So viele Zeichen fasst eine Zeile des nachgestellten Textfelds, so viele Zeilen zeigt es.</summary>
+    public (int Spalten, int Zeilen) Textfeld { get; set; } = (10, 3);
+
+    public ITextbild Setze(string text, bool ablauf = false) => new Attrappenbild(text, Textfeld.Spalten, Textfeld.Zeilen);
+
+    /// <summary>Einträge, die nur außen bearbeitet werden können.</summary>
+    public Dictionary<string, Aussengrund> NurAussen { get; } = [];
+
+    public Oeffnung Oeffne(Baustein eintrag)
+    {
+        if (eintrag.Herkunft == Herkunft.Verweis)
+        {
+            return new Oeffnung.NurAussen(Aussengrund.Verweis);
+        }
+
+        if (NurAussen.TryGetValue(eintrag.Schluessel, out var grund))
+        {
+            return new Oeffnung.NurAussen(grund);
+        }
+
+        var text = Lies(eintrag);
+        return text.Ok
+            ? new Oeffnung.Gelesen(VolleNamen.GetValueOrDefault(eintrag.Schluessel, eintrag.Name), text.Wert, "stand")
+            : new Oeffnung.Gescheitert(text.Fehler);
+    }
+
+    /// <summary>Was das Speichern ergibt; ohne Angabe gelingt es, mit neuem Namen unter neuem Schlüssel.</summary>
+    public Func<Baustein, string?, string, Speicherung>? Speichern { get; set; }
+
+    public Speicherung Speichere(Baustein eintrag, string? name, string text, string stand)
+    {
+        var ergebnis = Speichern?.Invoke(eintrag, name, text)
+            ?? new Speicherung.Gespeichert(name is null ? eintrag.Schluessel : "datei:" + name);
+
+        if (ergebnis is Speicherung.Gespeichert)
+        {
+            Getan.Add($"speichere {eintrag.Schluessel} {name ?? "-"} {text}");
+            Bestand = NachDemSchreiben(Bestand);
+        }
+
+        return ergebnis;
+    }
+
+    /// <summary>Die Texte, mit denen angelegt wurde.</summary>
+    public List<string> Angelegt { get; } = [];
 
     public Feldmass Mass { get; set; } = new(40, Beispiele.Klein);
 
@@ -227,10 +321,19 @@ internal sealed class Attrappe : ITextziel, ITastenziel, ITastengriff, ITastenbe
 
     public void Entziehe(string ablauf) => Freigegeben.RemoveWhere(f => f.Ablauf == ablauf);
 
-    public Ergebnis<string> LegeAnAblauf(string name, Baustein? nahe)
+    public string Ablaufvorlage => "# Vorlage\ntext \"Hallo\"";
+
+    public Ergebnis<string> LegeAnAblauf(string name, Baustein? nahe, string text)
     {
         var ergebnis = Schreibe($"lege Ablauf an {name} bei {nahe?.Schluessel ?? "-"}");
-        return ergebnis.Ok ? Ergebnis<string>.Gut("ablauf:neu") : ergebnis;
+
+        if (!ergebnis.Ok)
+        {
+            return ergebnis;
+        }
+
+        Angelegt.Add(text);
+        return Ergebnis<string>.Gut("ablauf:neu");
     }
 
     public Laufanzeige? Laufbild { get; private set; }
@@ -253,10 +356,11 @@ internal sealed class Attrappe : ITextziel, ITastenziel, ITastengriff, ITastenbe
 
     public bool KannDarstellen(string zeichen) => true;
 
-    public Feldbild Zeichne(Auswahl auswahl, Verlauf verlauf, int skalierung, string? meldung = null)
+    public Feldbild Zeichne(
+        Auswahl auswahl, Verlauf verlauf, int skalierung, string? meldung = null, string? ungespeichert = null)
     {
         Zeichnungen++;
-        (Blattbild, Rasterbild, Meldung) = (null, auswahl, meldung);
+        (Blattbild, Rasterbild, Meldung, Entwurfszeile) = (null, auswahl, meldung, ungespeichert);
         return new Feldbild(1, 1, skalierung, new byte[4]);
     }
 
@@ -280,10 +384,17 @@ internal sealed class Attrappe : ITextziel, ITastenziel, ITastengriff, ITastenbe
         Schreibe($"stelle {schluessel} {angaben.Einfuegen} {angaben.Sofort} {angaben.Danach}"
             + (angaben.Stopp is { } stopp ? $" {stopp}" : string.Empty));
 
-    public Ergebnis<string> LegeAn(string name, Baustein? nahe)
+    public Ergebnis<string> LegeAn(string name, Baustein? nahe, string text)
     {
         var ergebnis = Schreibe($"lege an {name} bei {nahe?.Schluessel ?? "-"}");
-        return ergebnis.Ok ? Ergebnis<string>.Gut("datei:neu") : ergebnis;
+
+        if (!ergebnis.Ok)
+        {
+            return ergebnis;
+        }
+
+        Angelegt.Add(text);
+        return Ergebnis<string>.Gut("datei:neu");
     }
 
     public Ergebnis<string> Datei(Baustein baustein) => Ergebnis<string>.Gut("/daten/" + baustein.Schluessel);
@@ -291,7 +402,7 @@ internal sealed class Attrappe : ITextziel, ITastenziel, ITastengriff, ITastenbe
     bool IEditor.Oeffne(string datei)
     {
         Getan.Add("editor " + datei);
-        return true;
+        return !Editorfehler;
     }
 
     public bool OeffneOrdner(string ordner)
@@ -344,6 +455,53 @@ internal sealed class Attrappe : ITextziel, ITastenziel, ITastengriff, ITastenbe
 
     public Ergebnis<string> Lies(Baustein baustein) =>
         Texte.GetValueOrDefault(baustein.Schluessel) ?? Ergebnis<string>.Schlecht("nicht lesbar");
+}
+
+/// <summary>Ein Textfeld mit fester Spaltenzahl, zehn Punkte je Zeichen und zwanzig je Zeile, ohne Ränder.</summary>
+internal sealed class Attrappenbild : ITextbild
+{
+    private readonly string _text;
+    private readonly List<(int Anfang, int Ende, bool Letzte)> _zeilen = [];
+
+    public Attrappenbild(string text, int spalten, int sichtbar)
+    {
+        _text = text;
+        Sichtbar = sichtbar;
+        var anfang = 0;
+
+        foreach (var zeile in text.Split('\n'))
+        {
+            var ab = 0;
+
+            do
+            {
+                var bis = Math.Min(ab + spalten, zeile.Length);
+                _zeilen.Add((anfang + ab, anfang + bis, bis == zeile.Length));
+                ab = bis;
+            }
+            while (ab < zeile.Length);
+
+            anfang += zeile.Length + 1;
+        }
+    }
+
+    public int Zeilen => _zeilen.Count;
+
+    public int Sichtbar { get; }
+
+    public int ZeileVon(int stelle) => _zeilen.FindLastIndex(z => z.Anfang <= stelle);
+
+    public int Anfang(int zeile) => _zeilen[zeile].Anfang;
+
+    public int Ende(int zeile) => _zeilen[zeile].Letzte ? _zeilen[zeile].Ende : _zeilen[zeile].Ende - 1;
+
+    public double X(int stelle) => (stelle - Anfang(ZeileVon(stelle))) * 10;
+
+    public int Stelle(int zeile, double x) =>
+        Math.Clamp(Anfang(zeile) + (int)Math.Round(x / 10), Anfang(zeile), Ende(zeile));
+
+    public int Treffer(double x, double y, int erste) =>
+        Stelle(Math.Clamp(erste + (int)Math.Floor(y / 20), 0, Zeilen - 1), x);
 }
 
 internal sealed class Uhr : TimeProvider

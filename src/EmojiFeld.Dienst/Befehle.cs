@@ -19,6 +19,7 @@ internal static class Befehle
         Einsetzausgang.Unbekannt => "unbekannter-name",
         Einsetzausgang.Mehrdeutig => "name-mehrdeutig",
         Einsetzausgang.TitelOffen => "titel-offen",
+        Einsetzausgang.EditorOffen => "editor-offen",
         _ => "nicht-lesbar",
     };
 
@@ -31,6 +32,7 @@ internal static class Befehle
         "name-mehrdeutig" => "Den Namen gibt es mehrfach: bitte den Schlüssel nennen (etwa datei:… oder ablauf:…).",
         "nicht-lesbar" => "Er lässt sich nicht lesen; das Feld nennt beim Eintrag den Grund.",
         "titel-offen" => "Im Feld wird gerade ein Titel geschrieben: nichts eingesetzt.",
+        "editor-offen" => "Im Feld ist gerade der Editor offen: nichts eingesetzt.",
         _ => null,
     };
 }

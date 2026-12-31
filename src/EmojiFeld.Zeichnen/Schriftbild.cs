@@ -9,7 +9,12 @@ internal sealed class Schriftbild(Aussehen aussehen) : IDisposable
     /// <summary>Für Hinweise, Rückfragen und Favoriten.</summary>
     public static readonly SKColor Warnfarbe = new(0xF5, 0xB9, 0x1E);
 
+    private const string Festbreite = "Noto Sans Mono";
+
     public Textsatz Satz { get; } = new();
+
+    /// <summary>Dicktengleich und eingehegt, für Texte, die unverändert zu sehen sein müssen.</summary>
+    public Textsatz Fest { get; } = new(Festbreite, eingehegt: true);
 
     public Farbschema Farben => aussehen.Farben;
 
@@ -17,7 +22,11 @@ internal sealed class Schriftbild(Aussehen aussehen) : IDisposable
 
     public float Kleingrad => aussehen.Schriftgrad * 0.88f;
 
-    public void Dispose() => Satz.Dispose();
+    public void Dispose()
+    {
+        Satz.Dispose();
+        Fest.Dispose();
+    }
 
     public static float Grundlinie(Rechteck feld, float grad) => feld.Y + (feld.Hoehe / 2f) + (grad * 0.36f);
 
@@ -44,11 +53,16 @@ internal sealed class Schriftbild(Aussehen aussehen) : IDisposable
         Satz.Zeichne(leinwand, gekuerzt, x, Grundlinie(feld, grad), grad, pinsel);
     }
 
-    public void Knopf(SKCanvas leinwand, SKPaint pinsel, Rechteck feld, string text, SKColor grund)
+    /// <summary>Die längste Beschriftung, die ungekürzt in den Knopf passt, sonst die letzte.</summary>
+    public string Passend(Rechteck knopf, string[] wege) =>
+        wege.FirstOrDefault(w => Satz.Breite(w, Textgrad) <= knopf.Breite - 4) ?? wege[^1];
+
+    public void Knopf(
+        SKCanvas leinwand, SKPaint pinsel, Rechteck feld, string text, SKColor grund, SKColor? farbe = null)
     {
         pinsel.Color = grund;
         leinwand.DrawRoundRect(feld.X, feld.Y + 1, feld.Breite, feld.Hoehe - 2, 6, 6, pinsel);
-        Mittig(leinwand, pinsel, text, feld, Textgrad, Farben.Schrift);
+        Mittig(leinwand, pinsel, text, feld, Textgrad, farbe ?? Farben.Schrift);
     }
 
     /// <summary>Bricht an Leerzeichen um, höchstens <paramref name="zeilen"/> Zeilen; der Rest wird gekürzt.</summary>

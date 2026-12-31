@@ -122,7 +122,16 @@ internal sealed class Optionen
     /// <summary>Ansicht „Bausteine“, Zahnrad, Tastenbild und die Knöpfe dazu; false: das Feld sieht aus wie 0.3.</summary>
     public bool Bausteine { get; set; } = true;
 
-    /// <summary>Womit „Text bearbeiten“ Dateien öffnet; der Pfad wird angehängt.</summary>
+    /// <summary>
+    /// Wo „Text bearbeiten“ und „＋ Neu“ schreiben: „feld“ (der Editor im Feld) oder „extern“ (das Programm unter
+    /// „editor“). Das Häkchen „extern öffnen“ und das Zahnrad ändern die Wahl für alle Einträge.
+    /// </summary>
+    public string Bearbeiten { get; set; } = "feld";
+
+    /// <summary>
+    /// Das Programm, mit dem extern bearbeitet wird; der Pfad wird angehängt. Im Feld nur für Verweise und was der
+    /// Editor nicht kann.
+    /// </summary>
     public string[] Editor { get; set; } = ["xdg-open"];
 
     /// <summary>Womit „Ordner öffnen“ den Datenordner zeigt.</summary>
@@ -248,6 +257,11 @@ internal sealed class Optionen
         };
     }
 
+    public Bearbeitungsart BearbeitenWert() =>
+        string.Equals(Bearbeiten, "extern", StringComparison.OrdinalIgnoreCase)
+            ? Bearbeitungsart.Extern
+            : Bearbeitungsart.Feld;
+
     public Tippmodus Tippmodus() =>
         string.Equals(Tippen, "durchreichen", StringComparison.OrdinalIgnoreCase)
             ? Kern.Tippmodus.Durchreichen
@@ -273,6 +287,7 @@ internal sealed class Optionen
         GroesseAenderbar = GroesseAenderbar,
         TastenbildNach = TimeSpan.FromMilliseconds(TastenbildNachMs),
         Ablaeufe = Ablaeufe,
+        Bearbeiten = BearbeitenWert(),
         AblaufNachTaste = TimeSpan.FromMilliseconds(AblaufNachTasteMs),
         AblaufHoechstdauer = TimeSpan.FromMinutes(AblaufHoechstdauerMinuten),
     };
@@ -329,6 +344,13 @@ internal sealed class Optionen
         {
             warne($"Kuerzel = {Kuerzel} ist weder „alle“, „ohnePfeile“ noch „aus“, es gilt „{vorgabe.Kuerzel}“.");
             Kuerzel = vorgabe.Kuerzel;
+        }
+
+        if (Bearbeiten is null || !(Bearbeiten.Equals("feld", StringComparison.OrdinalIgnoreCase)
+            || Bearbeiten.Equals("extern", StringComparison.OrdinalIgnoreCase)))
+        {
+            warne($"Bearbeiten = {Bearbeiten} ist weder „feld“ noch „extern“, es gilt „{vorgabe.Bearbeiten}“.");
+            Bearbeiten = vorgabe.Bearbeiten;
         }
 
         if (string.IsNullOrWhiteSpace(Datenordner))

@@ -24,6 +24,7 @@ public sealed class Feldzeichner : IFeldzeichner, IDisposable
     private readonly Vorschauzeichner _vorschau;
     private readonly Blattzeichner _blaetter;
     private readonly Titelzeichner _titel;
+    private readonly Editorzeichner _editor;
     private readonly Listenzeichner _liste;
 
     private Feldzeichner(Feldmass mass, SKTypeface emoji, Aussehen aussehen, bool mitSuche)
@@ -42,6 +43,7 @@ public sealed class Feldzeichner : IFeldzeichner, IDisposable
             () => Mass, _schrift, (leinwand, pinsel, zeichen, feld) => MaleEmoji(leinwand, pinsel, zeichen, _reiterSchrift, feld));
         _liste = new Listenzeichner(() => Mass, _schrift);
         _titel = new Titelzeichner(() => Mass, _schrift);
+        _editor = new Editorzeichner(() => Mass, _schrift, _titel);
     }
 
     // Die Zellengröße ist fest; Spalten, Zeilen und Zoom ändern sich zur Laufzeit.
@@ -82,7 +84,9 @@ public sealed class Feldzeichner : IFeldzeichner, IDisposable
 
     public IReadOnlyList<string> UmbrecheGenau(string text) => _vorschau.UmbrecheGenau(text);
 
-    public int Schreibstelle(Titelblatt blatt, double x) => _titel.Stelle(blatt, x);
+    public int Schreibstelle(Editierpuffer titel, double x) => _titel.Stelle(titel, x);
+
+    public ITextbild Setze(string text, bool ablauf = false) => _editor.Setze(text, ablauf);
 
     // Ein Balken in der Breite des Feldes: links was läuft, rechts wie es stoppt; das Rechte bleibt immer ganz.
     public Feldbild ZeichneLauf(Laufanzeige anzeige, int skalierung)
@@ -99,8 +103,9 @@ public sealed class Feldzeichner : IFeldzeichner, IDisposable
         });
     }
 
-    public Feldbild Zeichne(Auswahl auswahl, Verlauf verlauf, int skalierung, string? meldung = null) =>
-        Bild(skalierung, (leinwand, pinsel) => Male(leinwand, pinsel, auswahl, verlauf, meldung));
+    public Feldbild Zeichne(
+        Auswahl auswahl, Verlauf verlauf, int skalierung, string? meldung = null, string? ungespeichert = null) =>
+        Bild(skalierung, (leinwand, pinsel) => Male(leinwand, pinsel, auswahl, verlauf, meldung, ungespeichert));
 
     public Feldbild ZeichneBlatt(Blatt blatt, int skalierung) => Bild(skalierung, (leinwand, pinsel) =>
     {
@@ -120,6 +125,9 @@ public sealed class Feldzeichner : IFeldzeichner, IDisposable
                 break;
             case Titelblatt titel:
                 _titel.Male(leinwand, pinsel, titel);
+                break;
+            case Editorblatt editor:
+                _editor.Male(leinwand, pinsel, editor);
                 break;
         }
     });
@@ -152,7 +160,6 @@ public sealed class Feldzeichner : IFeldzeichner, IDisposable
 
     public void Dispose()
     {
-        _vorschau.Dispose();
         _schrift.Dispose();
         _reiterSchrift.Dispose();
         _emojiSchrift.Dispose();
@@ -160,7 +167,8 @@ public sealed class Feldzeichner : IFeldzeichner, IDisposable
         _emoji.Dispose();
     }
 
-    private void Male(SKCanvas leinwand, SKPaint pinsel, Auswahl auswahl, Verlauf verlauf, string? meldung)
+    private void Male(
+        SKCanvas leinwand, SKPaint pinsel, Auswahl auswahl, Verlauf verlauf, string? meldung, string? ungespeichert)
     {
         if (_mitSuche)
         {
@@ -178,13 +186,9 @@ public sealed class Feldzeichner : IFeldzeichner, IDisposable
         {
             MaleMeldung(leinwand, pinsel, meldung);
         }
-        else if (Mass.Knoepfe)
-        {
-            _liste.MaleFuss(leinwand, pinsel, auswahl);
-        }
         else
         {
-            MaleFuss(leinwand, pinsel, auswahl);
+            MaleFusszeile(leinwand, pinsel, auswahl, ungespeichert is not null);
         }
 
         MaleRollbalken(leinwand, pinsel, auswahl);
@@ -318,9 +322,28 @@ public sealed class Feldzeichner : IFeldzeichner, IDisposable
         }
     }
 
-    private void MaleFuss(SKCanvas leinwand, SKPaint pinsel, Auswahl auswahl)
+    // Zum gewählten Eintrag; wartet ein Entwurf, steht links davor seine Marke.
+    private void MaleFusszeile(SKCanvas leinwand, SKPaint pinsel, Auswahl auswahl, bool entwurf)
     {
-        var fuss = Mass.Fuss;
+        if (entwurf)
+        {
+            _liste.MaleEntwurf(leinwand, pinsel);
+        }
+
+        var fuss = Mass.Namensfeld(entwurf);
+
+        if (Mass.Knoepfe)
+        {
+            _liste.MaleFuss(leinwand, pinsel, auswahl, fuss);
+        }
+        else
+        {
+            MaleFuss(leinwand, pinsel, auswahl, fuss);
+        }
+    }
+
+    private void MaleFuss(SKCanvas leinwand, SKPaint pinsel, Auswahl auswahl, Rechteck fuss)
+    {
         var (name, hinweis) = auswahl.Gewaehlt is { } eintrag
             ? (eintrag.Name, eintrag is Emoji { Toene.Count: > 0 } ? "⇧⏎ Hautton · Strg+⏎ Favorit" : "Strg+⏎ Favorit")
             : (auswahl.Suche.Length > 0 ? "Nichts gefunden" : "Noch nichts benutzt", "Tab: weiter");
