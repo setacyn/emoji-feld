@@ -37,6 +37,11 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
   es wie bisher.
 - „＋ Neu“ legt nicht mehr sofort an: erst „Speichern“ im Editor bzw. „Anlegen“ im Titelblatt schreibt.
 
+### Entfernt
+- Die acht mitgelieferten Vorlagen der Gruppe „Prompts“ (`vorlage:prompt-…`). Eigene Bausteine einer Gruppe
+  „Prompts“ und eigene Fassungen bleiben; eine Taste, die noch auf eine der acht zeigt, meldet, dass es den Baustein
+  nicht mehr gibt.
+
 ### Behoben
 - Eine `.ablauf`-Datei öffnete sich außerhalb des Felds in einem anderen Programm als andere Texte, weil das System
   sie für einen Patch hielt.

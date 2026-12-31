@@ -4,12 +4,8 @@ namespace EmojiFeld.Kern.Bausteine;
 public static class Bausteinansicht
 {
     private const string Vorlagen = "Vorlagen";
-    private const string Prompts = "Prompts";
 
-    /// <summary>
-    /// Belegtes zuerst, dann die eigenen Gruppen, die Vorlagen und die zwei Aktionen. Die mitgelieferten
-    /// Prompts stehen als Gruppe bei den eigenen, hinter den eigenen Einträgen gleichen Namens.
-    /// </summary>
+    /// <summary>Belegtes zuerst, dann die eigenen Gruppen, die Vorlagen und die zwei Aktionen.</summary>
     public static Ansicht Baue(Bausteinbestand bestand, Kuerzelmodus modus, bool mitAblaeufen = false)
     {
         var alle = Bausteine(bestand, modus).ToList();
@@ -28,17 +24,14 @@ public static class Bausteinansicht
         Fuege("Belegt", "⌨", alle.Where(b => b.Taste is not null)
             .OrderBy(b => b.Taste!.Value.Taste, StringComparer.Ordinal));
 
-        static bool IstPrompt(Baustein b) => b.Herkunft == Herkunft.Vorlage && b.Kategorie == Prompts;
-
         foreach (var gruppe in alle
             .Where(b => b.Herkunft is Herkunft.Datei or Herkunft.Verweis or Herkunft.Ablauf)
-            .Concat(alle.Where(IstPrompt))
             .GroupBy(b => b.Kategorie.Length == 0 ? "Eigene" : b.Kategorie, StringComparer.Ordinal))
         {
             Fuege(gruppe.Key, "📁", gruppe);
         }
 
-        Fuege(Vorlagen, "★", alle.Where(b => b.Herkunft == Herkunft.Vorlage && !IstPrompt(b)));
+        Fuege(Vorlagen, "★", alle.Where(b => b.Herkunft == Herkunft.Vorlage));
         Fuege(string.Empty, "＋", mitAblaeufen ? [Aktion.Neu, Aktion.NeuerAblauf, Aktion.Ordner] : [Aktion.Neu, Aktion.Ordner]);
         return new Ansicht(Ansichtsart.Bausteine, abschnitte);
     }
