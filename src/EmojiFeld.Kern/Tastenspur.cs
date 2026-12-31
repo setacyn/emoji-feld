@@ -27,6 +27,9 @@ public sealed class Tastenspur
         AltGr = Haelt(Tastencodes.AltGr, Tastencodes.AltGr, AltGrBit),
     };
 
+    /// <summary>Dieselbe Maske ohne Alt und Meta: so erfährt das Programm sie, solange im Feld geschrieben wird.</summary>
+    public static uint OhneAltUndMeta(uint maske) => maske & ~(AltBit | MetaBit);
+
     public void Maske(uint gedrueckt) => _maske = gedrueckt;
 
     public void Gedrueckt(int code, bool verbraucht)

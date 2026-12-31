@@ -757,8 +757,8 @@ public sealed class AblaufAnwendungTests
     {
         Zahnrad();
         Assert.Equal(
-            [Menuewahl.TasteLegen, Menuewahl.TasteLoesen, Menuewahl.Vorschau, Menuewahl.Bearbeiten, Menuewahl.Stopp,
-                Menuewahl.Favorit],
+            [Menuewahl.TasteLegen, Menuewahl.TasteLoesen, Menuewahl.Vorschau, Menuewahl.Bearbeiten, Menuewahl.Umbenennen,
+                Menuewahl.Stopp, Menuewahl.Favorit],
             _welt.Menuebild!.Punkte.Select(p => p.Wahl));
         Tippe(Tastencodes.Esc);
         Tippe(Tastencodes.Esc);
@@ -855,6 +855,8 @@ public sealed class AblaufAnwendungTests
         }
 
         Tippe(Tastencodes.Rechts, Tastencodes.Enter);
+        Assert.Empty(_welt.Getan); // erst der Titel
+        Tippe(Tastencodes.Enter);
 
         Assert.StartsWith("lege Ablauf an Neuer Ablauf", Assert.Single(_welt.Getan));
     }

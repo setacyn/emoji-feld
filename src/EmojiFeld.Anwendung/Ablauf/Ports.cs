@@ -45,6 +45,10 @@ public interface IFreigaben
     void Erteile(string ablauf, string abdruck, string programm);
 
     void Entziehe(string ablauf);
+
+    /// <summary>Die Freigaben gehen mit dem Ablauf auf seinen neuen Schlüssel.</summary>
+    /// <returns>Ob sie mitgegangen sind; auch ohne eine Freigabe ja.</returns>
+    bool Ziehe(string von, string nach);
 }
 
 /// <summary>Die Schritte eines Ablaufs, frisch gelesen.</summary>

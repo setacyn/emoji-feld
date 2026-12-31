@@ -11,7 +11,8 @@ internal sealed class Menuebedienung(
     Bausteinpflege pflege,
     Anheften anheften,
     Tastenbedienung tasten,
-    Ablaufbedienung ablaeufe)
+    Ablaufbedienung ablaeufe,
+    Schreibbedienung schreiben)
 {
     public void Oeffne(IEintrag? eintrag, Menuewahl? vorwahl = null)
     {
@@ -36,7 +37,7 @@ internal sealed class Menuebedienung(
         }
         else if (aktion == Aktion.NeuerAblauf)
         {
-            Bearbeite(pflege.NeuerAblauf());
+            schreiben.Neu(ablauf: true);
         }
         else
         {
@@ -44,16 +45,8 @@ internal sealed class Menuebedienung(
         }
     }
 
-    /// <summary>Legt an und zeigt gleich das Zahnrad, „Text bearbeiten“ vorgewählt.</summary>
-    public void NeuerBaustein() => Bearbeite(pflege.Neu());
-
-    private void Bearbeite(Baustein? neu)
-    {
-        if (neu is not null)
-        {
-            Oeffne(neu, Menuewahl.Bearbeiten);
-        }
-    }
+    /// <summary>Fragt im Feld nach dem Titel; angelegt wird erst mit der Bestätigung.</summary>
+    public void NeuerBaustein() => schreiben.Neu(ablauf: false);
 
     public void Wende(Menue menue, Deutung deutung)
     {
@@ -77,6 +70,9 @@ internal sealed class Menuebedienung(
                 break;
             case Tastenbefehl.Bearbeiten when menue.Eintrag is Baustein baustein:
                 pflege.Bearbeite(baustein);
+                break;
+            case Tastenbefehl.Umbenennen when menue.Eintrag is Baustein baustein:
+                schreiben.Umbenenne(baustein);
                 break;
         }
     }
@@ -110,6 +106,9 @@ internal sealed class Menuebedienung(
                 break;
             case Menuewahl.Bearbeiten when menue.Eintrag is Baustein baustein:
                 pflege.Bearbeite(baustein);
+                break;
+            case Menuewahl.Umbenennen when menue.Eintrag is Baustein baustein:
+                schreiben.Umbenenne(baustein);
                 break;
             case Menuewahl.Vorschau when menue.Eintrag is Baustein baustein:
                 einsetzen.Zeige(baustein);

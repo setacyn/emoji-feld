@@ -23,6 +23,7 @@ public sealed class Feldzeichner : IFeldzeichner, IDisposable
     private readonly Schriftbild _schrift;
     private readonly Vorschauzeichner _vorschau;
     private readonly Blattzeichner _blaetter;
+    private readonly Titelzeichner _titel;
     private readonly Listenzeichner _liste;
 
     private Feldzeichner(Feldmass mass, SKTypeface emoji, Aussehen aussehen, bool mitSuche)
@@ -40,6 +41,7 @@ public sealed class Feldzeichner : IFeldzeichner, IDisposable
         _blaetter = new Blattzeichner(
             () => Mass, _schrift, (leinwand, pinsel, zeichen, feld) => MaleEmoji(leinwand, pinsel, zeichen, _reiterSchrift, feld));
         _liste = new Listenzeichner(() => Mass, _schrift);
+        _titel = new Titelzeichner(() => Mass, _schrift);
     }
 
     // Die Zellengröße ist fest; Spalten, Zeilen und Zoom ändern sich zur Laufzeit.
@@ -80,6 +82,8 @@ public sealed class Feldzeichner : IFeldzeichner, IDisposable
 
     public IReadOnlyList<string> UmbrecheGenau(string text) => _vorschau.UmbrecheGenau(text);
 
+    public int Schreibstelle(Titelblatt blatt, double x) => _titel.Stelle(blatt, x);
+
     // Ein Balken in der Breite des Feldes: links was läuft, rechts wie es stoppt; das Rechte bleibt immer ganz.
     public Feldbild ZeichneLauf(Laufanzeige anzeige, int skalierung)
     {
@@ -113,6 +117,9 @@ public sealed class Feldzeichner : IFeldzeichner, IDisposable
                 break;
             case Ablaufvorschau ablauf:
                 _vorschau.Male(leinwand, pinsel, ablauf);
+                break;
+            case Titelblatt titel:
+                _titel.Male(leinwand, pinsel, titel);
                 break;
         }
     });

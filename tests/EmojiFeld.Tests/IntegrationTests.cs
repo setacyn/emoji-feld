@@ -480,6 +480,39 @@ public sealed class IntegrationTests(ITestOutputHelper ausgabe)
     }
 
     [EinbauFact]
+    public void Ablaeufe_haben_nach_dem_Einbau_ihren_eigenen_Dateityp_und_nach_dem_Rueckweg_nicht_mehr()
+    {
+        const string Typ = "text/x-emoji-feld-ablauf";
+        using var desktop = new Testdesktop(einbau: true);
+        var skript = Path.Combine(Quelle(), "einbau.sh");
+        var dateien = Path.GetDirectoryName(Testdesktop.Dienstdatei)!;
+        var ablauf = Path.Combine(desktop.Heim, "formular.ablauf");
+        File.WriteAllText(ablauf, "=== Formular\ntext \"x\"\n"); // die erste Zeile sieht wie ein Patch aus
+        string Gio() => desktop.Ausgabe("gio", "info", "-a", "standard::content-type", ablauf)
+            .Split('\n').Single(z => z.Contains("standard::content-type:", StringComparison.Ordinal)).Split(": ")[^1].Trim();
+        Assert.NotEqual(Typ, Gio());
+
+        // Ohne funktionierendes update-mime-database: ein Hinweis, kein Abbruch.
+        var ohne = Path.Combine(desktop.Ordner, "ohne-mime.sh");
+        File.WriteAllText(ohne, "update-mime-database() { return 1; }\nsource \"$1\" \"${@:2}\"\n");
+        var (endwert, ausgabe, fehler) = desktop.Versuche(ohne, skript, "einbauen", dateien);
+        Assert.True(endwert == 0, fehler);
+        Assert.Contains("Hinweis: update-mime-database ist gescheitert", ausgabe);
+
+        desktop.Skript(skript, "einbauen", dateien);
+
+        Assert.Equal(Typ, Gio());
+        Assert.Equal(Typ, desktop.Ausgabe("xdg-mime", "query", "filetype", ablauf));
+        Assert.Contains($"{Typ} text/markdown", File.ReadAllLines(Path.Combine(desktop.Ordner, "data/mime/subclasses")));
+
+        desktop.Skript(skript, "zurueck");
+
+        Assert.NotEqual(Typ, Gio());
+        Assert.NotEqual(Typ, desktop.Ausgabe("xdg-mime", "query", "filetype", ablauf));
+        Assert.False(File.Exists(Path.Combine(desktop.Ordner, "data/mime/packages/emoji-feld-ablauf.xml")));
+    }
+
+    [EinbauFact]
     public void Ein_Update_gilt_erst_wenn_ein_neuer_Dienst_aus_der_neuen_Datei_antwortet()
     {
         using var desktop = new Testdesktop(einbau: true);

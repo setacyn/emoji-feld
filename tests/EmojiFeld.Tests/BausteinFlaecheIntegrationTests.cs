@@ -148,6 +148,8 @@ public sealed class BausteinFlaecheIntegrationTests(ITestOutputHelper ausgabe)
 
         desktop.Tippe(45, 21); // „xy“ suchen
         desktop.Tippe(Tastencodes.Einfg);
+        Assert.True(desktop.Ist("titel"));
+        desktop.Tippe(Tastencodes.Enter);
         Assert.True(desktop.Ist("menue"));
         desktop.Tippe(TasteE);
         desktop.Warte(() => Zeilen(editorlog).Count == 1, "der Editor wurde nicht gerufen", 5000);

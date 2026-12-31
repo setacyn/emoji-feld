@@ -53,6 +53,40 @@ public static class Sammlung
         return anfaenge.Count == 0 ? [1] : anfaenge;
     }
 
+    /// <summary>
+    /// Der Dateiinhalt mit anderem Namen in der ersten Marke, die <paramref name="alt"/> nennt. Alles andere,
+    /// auch Kennung (BOM), Umbrüche und Dateiende, bleibt Zeichen für Zeichen. Nichts, wenn es die Marke nicht gibt.
+    /// </summary>
+    /// <param name="roh">Der Inhalt, wie er in der Datei steht.</param>
+    /// <param name="alt">Der Name in der Marke, ohne Leerraum am Rand.</param>
+    /// <param name="neu">Was statt seiner dort stehen soll.</param>
+    public static string? Benenne(string roh, string alt, string neu)
+    {
+        for (var anfang = 0; anfang < roh.Length;)
+        {
+            var umbruch = roh.IndexOf('\n', anfang);
+            var naechste = umbruch < 0 ? roh.Length : umbruch + 1;
+            var ende = umbruch < 0 ? roh.Length : umbruch;
+            ende -= ende > anfang && roh[ende - 1] == '\r' ? 1 : 0;
+
+            while (anfang == 0 && anfang < ende && roh[anfang] == (char)0xFEFF)
+            {
+                anfang++;
+            }
+
+            var zeile = roh[anfang..ende];
+
+            if (IstMarke(zeile) && zeile[Marke.Length..].Trim() == alt)
+            {
+                return string.Concat(roh.AsSpan(0, anfang), Marke, neu, roh.AsSpan(ende));
+            }
+
+            anfang = naechste;
+        }
+
+        return null;
+    }
+
     /// <summary>Ein Text, wie er in einer Sammlung stehen muss: Zeilen wie Marken bekommen ein „\“.</summary>
     public static string Maskiert(string text) => string.Join('\n', text.Split('\n')
         .Select(z => z.AsSpan().TrimStart('\\').StartsWith(Marke) ? "\\" + z : z));

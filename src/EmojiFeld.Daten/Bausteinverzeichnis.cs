@@ -128,7 +128,7 @@ public sealed class Bausteinverzeichnis(
     }
 
     // Null, wenn daraus kein Pfad wird (etwa ein Nullzeichen): das trifft nur diesen Verweis.
-    private string? Zielpfad(string datei)
+    internal string? Zielpfad(string datei)
     {
         try
         {

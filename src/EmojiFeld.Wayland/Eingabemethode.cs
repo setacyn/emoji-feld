@@ -5,8 +5,11 @@ using EmojiFeld.Kern.Ablaeufe;
 namespace EmojiFeld.Wayland;
 
 /// <summary>zwp_input_method_v1: Textfeld, Einsetzen, Tastengriff, Belegung, Durchreichen.</summary>
-public sealed class Eingabemethode(Verbindung verbindung)
-    : ITextziel, ITastenziel, ITastengriff, ITastenbelegung, IAblaufausgabe, IDisposable
+/// <param name="verbindung">Die Verbindung zum Compositor.</param>
+/// <param name="sprachraum">Bestimmt die Folgen der Akzent-Tasten, etwa „de_DE.UTF-8“.</param>
+/// <param name="warne">Wohin Hinweise gehen.</param>
+public sealed class Eingabemethode(Verbindung verbindung, string sprachraum, Action<string> warne)
+    : ITextziel, ITastenziel, ITastengriff, ITastenbelegung, IZeichenbildung, IAblaufausgabe, IDisposable
 {
     // text-input-unstable-v1: content_purpose.password, content_hint.hidden_text | sensitive_data
     private const uint ZweckPasswort = 8;
@@ -18,7 +21,7 @@ public sealed class Eingabemethode(Verbindung verbindung)
     private const uint AltBit = 8;
     private const uint Haltebits = UmschaltBit | StrgBit | AltBit | 64 | 128; // dazu Meta und AltGr; keine Sperren
 
-    private readonly Belegung _belegung = new();
+    private readonly Belegung _belegung = new(sprachraum, warne);
     private IEingabeereignisse? _an;
     private uint _kontext;
     private uint _tastatur;
@@ -53,6 +56,12 @@ public sealed class Eingabemethode(Verbindung verbindung)
     public string Zeichen(int code) => _belegung.Zeichen(code);
 
     public string Grundzeichen(int code) => _belegung.Grundzeichen(code);
+
+    public bool Folge => _belegung.Folge;
+
+    public string Tippe(int code) => _belegung.Tippe(code);
+
+    public void Vergiss() => _belegung.Vergiss();
 
     public void Dispose() => _belegung.Dispose();
 

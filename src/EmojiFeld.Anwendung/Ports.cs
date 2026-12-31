@@ -74,6 +74,9 @@ public interface IFeldzeichner
     /// <summary>So viele Zeilen zeigt die Vorschau auf einmal.</summary>
     int Vorschauzeilen { get; }
 
+    /// <summary>Die Stelle im Titel, die ein Klick bei <paramref name="x"/> meint.</summary>
+    int Schreibstelle(Titelblatt blatt, double x);
+
     /// <summary>
     /// Für die Vorschau eines Ablaufs: allein nach der gezeichneten Breite umbrochen, die Fortsetzung eingerückt.
     /// Was die Schrift leer malen würde, steht mit seinem Namen da. Wie bei <see cref="Umbreche"/> ragt nichts aus
@@ -128,6 +131,22 @@ public interface IBausteinablage
     Ergebnis<string> Datei(Baustein baustein);
 }
 
+/// <summary>Nach dem Umbenennen: der Schlüssel, der jetzt gilt, und was dabei nicht gelang.</summary>
+public sealed record Umbenannt(string Schluessel, string? Warnung = null);
+
+/// <summary>Was das Schreiben im Feld am Datenordner braucht.</summary>
+public interface IEintragsschreiber
+{
+    /// <summary>Der ganze Name, wie er jetzt in der Datei bzw. in „bausteine.json“ steht (die Liste kappt lange).</summary>
+    Ergebnis<string> Name(Baustein eintrag);
+
+    /// <summary>Gibt dem Eintrag diesen Namen; Tasten und Angaben in „bausteine.json“ ziehen mit.</summary>
+    Ergebnis<Umbenannt> Benenne(Baustein eintrag, string name);
+
+    /// <summary>In welche Sammlung ein neuer Eintrag käme; nichts, wenn keine frei ist.</summary>
+    string? Sammlung(Baustein? nahe, bool ablauf);
+}
+
 /// <summary>Öffnet Dateien und Ordner in fremden Programmen.</summary>
 public interface IEditor
 {
@@ -151,7 +170,8 @@ public interface IVerlaufspeicher
 {
     Verlauf Lade();
 
-    void Speichere(Verlauf verlauf);
+    /// <returns>Ob er gespeichert ist.</returns>
+    bool Speichere(Verlauf verlauf);
 }
 
 /// <summary>Die gemerkte Größe des Feldes.</summary>
@@ -177,6 +197,21 @@ public interface ITastenbelegung
 
     /// <summary>Die Beschriftung der Taste (Grundebene, klein); leer, wenn sie keine hat.</summary>
     string Grundzeichen(int code);
+}
+
+/// <summary>Setzt beim Schreiben im Feld aus gedrückten Tasten Zeichen zusammen (Akzent-Tasten, Compose).</summary>
+public interface IZeichenbildung
+{
+    /// <summary>Ob eine Folge angefangen ist, etwa nach „´“.</summary>
+    bool Folge { get; }
+
+    /// <summary>
+    /// Die gedrückte Taste: was sie jetzt schreibt; leer, solange eine Folge läuft oder wenn sie nichts schreibt.
+    /// </summary>
+    string Tippe(int code);
+
+    /// <summary>Vergisst eine angefangene Folge.</summary>
+    void Vergiss();
 }
 
 /// <summary>Auswahl für Programme, die kein Textfeld melden.</summary>

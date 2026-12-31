@@ -128,6 +128,12 @@ public sealed class BausteinBedienTests
 
         Tippe(Tastencodes.Enter);
 
+        if (aktion == "aktion:neu")
+        {
+            Assert.Empty(_welt.Getan); // erst der Titel
+            Tippe(Tastencodes.Enter);
+        }
+
         Assert.Equal([getan], _welt.Getan);
         Assert.Equal(offen, _feld.Stand.Offen);
         Assert.Empty(_welt.Eingesetzt);

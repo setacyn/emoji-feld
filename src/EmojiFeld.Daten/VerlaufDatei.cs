@@ -61,11 +61,11 @@ public sealed class VerlaufDatei(string pfad, string? startbestandPfad, Action<s
         return Verlauf.Leer;
     }
 
-    public void Speichere(Verlauf verlauf)
+    public bool Speichere(Verlauf verlauf)
     {
         if (_gesperrt)
         {
-            return;
+            return false;
         }
 
         var inhalt = new Verlaufsinhalt
@@ -80,10 +80,12 @@ public sealed class VerlaufDatei(string pfad, string? startbestandPfad, Action<s
         {
             SichereDatei.Schreibe(
                 pfad, datei => JsonSerializer.Serialize(datei, inhalt, VerlaufJson.Default.Verlaufsinhalt));
+            return true;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             warne($"Verlauf nicht speicherbar: {e.Message}");
+            return false;
         }
     }
 

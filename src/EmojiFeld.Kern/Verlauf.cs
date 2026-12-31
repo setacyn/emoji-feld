@@ -65,6 +65,36 @@ public sealed record Verlauf
             Favoriten = Favoriten.Select(f => f == von ? nach : f).OfType<string>().Distinct().ToList(),
         };
 
+    /// <summary>
+    /// Ein Eintrag hat einen neuen Schlüssel: Favorit, „Zuletzt“ und Zählstand folgen ihm. Ohne Änderung
+    /// dieselbe Instanz.
+    /// </summary>
+    public Verlauf Umbenannt(string von, string nach)
+    {
+        if (von == nach || !(Favoriten.Contains(von) || Zuletzt.Contains(von) || Zaehler.ContainsKey(von)))
+        {
+            return this;
+        }
+
+        var zaehler = new Dictionary<string, int>(Zaehler, StringComparer.Ordinal);
+
+        if (zaehler.Remove(von, out var mal))
+        {
+            zaehler[nach] = mal;
+        }
+
+        return this with
+        {
+            Favoriten = Ersetzt(Favoriten, von, nach),
+            Zuletzt = Ersetzt(Zuletzt, von, nach),
+            Zaehler = zaehler,
+        };
+    }
+
+    // Ein alter Rest unter dem neuen Schlüssel weicht: sonst stünde der Eintrag doppelt da.
+    private static IReadOnlyList<string> Ersetzt(IReadOnlyList<string> liste, string von, string nach) =>
+        liste.Contains(von) ? liste.Where(e => e != nach).Select(e => e == von ? nach : e).ToList() : liste;
+
     public Verlauf MitTon(string basis, string fassung)
     {
         var toene = new Dictionary<string, string>(Toene, StringComparer.Ordinal) { [basis] = fassung };

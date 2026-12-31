@@ -9,7 +9,7 @@ namespace EmojiFeld.Wayland;
 /// Die Tastaturbelegung des Tastengriffs, ausgewertet mit libxkbcommon. Sie sagt nur, was eine Taste
 /// gerade schreiben würde; gespeichert wird nichts davon.
 /// </summary>
-internal sealed unsafe partial class Belegung : IDisposable
+internal sealed unsafe partial class Belegung(string sprachraum, Action<string> warne) : IDisposable
 {
     private const string Bibliothek = "libxkbcommon.so.0";
     private const uint TextFassung1 = 1;
@@ -18,6 +18,7 @@ internal sealed unsafe partial class Belegung : IDisposable
     private const char LateinischBis = (char)0x24F; // Ende von „Latin Extended-B“
 
     private readonly nint _kontext = KontextNeu(0);
+    private readonly Zusammensetzung _zusammensetzung = new(sprachraum, warne);
     private nint _keymap;
     private nint _zustand;
     private Modifikatoren _stand;
@@ -70,6 +71,16 @@ internal sealed unsafe partial class Belegung : IDisposable
         var laenge = Utf8DerTaste(_zustand, (uint)(code + EvdevVersatz), puffer, Platz);
         return laenge is > 0 and < Platz ? System.Text.Encoding.UTF8.GetString(puffer, laenge) : string.Empty;
     }
+
+    /// <summary>Ob eine Akzent-Folge angefangen ist.</summary>
+    public bool Folge => _zusammensetzung.Folge;
+
+    public void Vergiss() => _zusammensetzung.Vergiss();
+
+    /// <summary>Wie <see cref="Zeichen"/>, mit den Akzent-Tasten zusammengesetzt. Jeder Aufruf führt die Folge fort.</summary>
+    public string Tippe(int code) => _zustand == 0
+        ? string.Empty
+        : _zusammensetzung.Fuettere(_kontext, SymbolDerTaste(_zustand, (uint)(code + EvdevVersatz)), Zeichen(code));
 
     /// <summary>
     /// Die Beschriftung der Taste: Grundebene der gerade gewählten Belegung, klein. Schreibt diese keine
@@ -139,6 +150,7 @@ internal sealed unsafe partial class Belegung : IDisposable
 
     public void Dispose()
     {
+        _zusammensetzung.Dispose();
         Gib();
         KontextFrei(_kontext);
     }
@@ -168,6 +180,9 @@ internal sealed unsafe partial class Belegung : IDisposable
 
     [LibraryImport(Bibliothek, EntryPoint = "xkb_state_key_get_utf8")]
     private static partial int Utf8DerTaste(nint zustand, uint taste, byte* puffer, nuint groesse);
+
+    [LibraryImport(Bibliothek, EntryPoint = "xkb_state_key_get_one_sym")]
+    private static partial uint SymbolDerTaste(nint zustand, uint taste);
 
     [LibraryImport(Bibliothek, EntryPoint = "xkb_state_key_get_layout")]
     private static partial uint BelegungDerTaste(nint zustand, uint taste);

@@ -9,10 +9,11 @@ using EmojiFeld.Kern.Bausteine;
 namespace EmojiFeld.Daten;
 
 /// <summary>
-/// Der einzige Schreiber im Datenordner. „bausteine.json“ wird als Baum geändert (unbekannte Felder bleiben,
-/// Kommentare nicht: eine kommentierte Fassung wird als „.kommentiert-&lt;Zeit&gt;“ aufgehoben). Eine Datei, die
-/// der Leser des Feldes ablehnt, oder eine neuere bleibt, wie sie ist. Jede Änderung geschieht atomar, die
-/// Vorgängerfassung bleibt als „.vorher“.
+/// Der Schreiber im Datenordner. Nur das Umbenennen liegt in <see cref="Eintragsschreiber"/>; auch das ändert
+/// „bausteine.json“ über diese Klasse. Die Datei wird als Baum geändert (unbekannte Felder bleiben, Kommentare
+/// nicht: eine kommentierte Fassung wird als „.kommentiert-&lt;Zeit&gt;“ aufgehoben). Eine Datei, die der Leser des
+/// Feldes ablehnt, oder eine neuere bleibt, wie sie ist. Jede Änderung geschieht atomar, die Vorgängerfassung
+/// bleibt als „.vorher“.
 /// </summary>
 public sealed class Bausteinablage(Bausteinverzeichnis verzeichnis, Action<string> warne) : IBausteinablage
 {
@@ -105,23 +106,29 @@ public sealed class Bausteinablage(Bausteinverzeichnis verzeichnis, Action<strin
         }
     });
 
-    public Ergebnis<string> LegeAn(string name, Baustein? nahe)
+    public Ergebnis<string> LegeAn(string name, Baustein? nahe) => Zieldatei(nahe, ablauf: false) is { } ziel
+        ? Haenge(ziel, name, string.Empty)
+        : KeineSammlung(EigeneSammlung);
+
+    public Ergebnis<string> LegeAnAblauf(string name, Baustein? nahe) => Zieldatei(nahe, ablauf: true) is { } ziel
+        ? Haenge(ziel, name, Ablaufvorlage.ReplaceLineEndings("\n"))
+        : KeineSammlung(EigeneAblaeufe);
+
+    /// <summary>
+    /// In welche Datei ein neuer Eintrag kommt: in die Sammlung von <paramref name="nahe"/>, sonst in die eigene;
+    /// nichts, wenn keine frei ist.
+    /// </summary>
+    internal string? Zieldatei(Baustein? nahe, bool ablauf)
     {
         // Angehängt wird nur an Sammlungen: eine Datei ohne Marke würde sonst zur bloßen Notiz.
-        var ziel = nahe is { Herkunft: Herkunft.Datei } && verzeichnis.Pfad(nahe) is { } datei && IstSammlung(datei)
-            ? datei
-            : EigeneDatei();
-        return ziel is null ? KeineSammlung(EigeneSammlung) : Haenge(ziel, name, string.Empty);
-    }
+        var herkunft = ablauf ? Herkunft.Ablauf : Herkunft.Datei;
 
-    public Ergebnis<string> LegeAnAblauf(string name, Baustein? nahe)
-    {
-        var ziel = nahe is { Herkunft: Herkunft.Ablauf } && verzeichnis.Pfad(nahe) is { } datei && IstSammlung(datei)
-            ? datei
-            : Eigene(EigeneAblaeufe, Ordnerquelle.Ablaufendung);
-        return ziel is null
-            ? KeineSammlung(EigeneAblaeufe)
-            : Haenge(ziel, name, Ablaufvorlage.ReplaceLineEndings("\n"));
+        if (nahe?.Herkunft == herkunft && verzeichnis.Pfad(nahe) is { } datei && IstSammlung(datei))
+        {
+            return datei;
+        }
+
+        return ablauf ? Eigene(EigeneAblaeufe, Ordnerquelle.Ablaufendung) : EigeneDatei();
     }
 
     public Ergebnis<string> Datei(Baustein baustein)
@@ -236,10 +243,10 @@ public sealed class Bausteinablage(Bausteinverzeichnis verzeichnis, Action<strin
         return frei;
     }
 
-    private sealed record Zustand(byte[] Alt, JsonObject Baum);
+    internal sealed record Zustand(byte[] Alt, JsonObject Baum);
 
     // Geändert wird nur, was der Leser des Feldes annimmt: gültiges JSON allein genügt nicht.
-    private Ergebnis<Zustand> LiesZumAendern()
+    internal Ergebnis<Zustand> LiesZumAendern()
     {
         try
         {
@@ -268,7 +275,7 @@ public sealed class Bausteinablage(Bausteinverzeichnis verzeichnis, Action<strin
         }
     }
 
-    private Ergebnis<string> Aendere(Action<JsonObject> aendere)
+    internal Ergebnis<string> Aendere(Action<JsonObject> aendere)
     {
         var stand = LiesZumAendern();
 
@@ -351,10 +358,10 @@ public sealed class Bausteinablage(Bausteinverzeichnis verzeichnis, Action<strin
         Wert(wurzel, name) as JsonObject ?? Fuege(wurzel, name, []);
 
     // Gelesen wird ohne Rücksicht auf Groß und Klein, also auch hier.
-    private static List<string> Namen(JsonObject objekt, string name) =>
+    internal static List<string> Namen(JsonObject objekt, string name) =>
         objekt.Select(p => p.Key).Where(k => k.Equals(name, StringComparison.OrdinalIgnoreCase)).ToList();
 
-    private static JsonNode? Wert(JsonObject objekt, string name) =>
+    internal static JsonNode? Wert(JsonObject objekt, string name) =>
         Namen(objekt, name) is [.., var letzter] ? objekt[letzter] : null;
 
     private static void Setze(JsonObject objekt, string name, JsonNode wert)

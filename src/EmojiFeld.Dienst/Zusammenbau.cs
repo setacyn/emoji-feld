@@ -45,7 +45,7 @@ internal static class Zusammenbau
         using var steuersocket = socket.Wert;
         using var schrift = zeichner.Wert;
         using var verbindung = Verbindung.AusDeskriptor(waylandDeskriptor);
-        using var methode = new Eingabemethode(verbindung);
+        using var methode = new Eingabemethode(verbindung, Sprachraum(Environment.GetEnvironmentVariable), melde);
         var flaeche = new Feldflaeche(verbindung);
         var verlauf = new VerlaufDatei(
             Pfade.Aufgeloest(optionen.VerlaufPfad ?? Pfade.Verlauf),
@@ -55,6 +55,7 @@ internal static class Zusammenbau
             FruehereListe = Pfade.Aufgeloest(optionen.ZuletztPfad ?? Pfade.FruehereListe),
         };
         var bausteine = Bausteine(optionen, melde);
+        var ablage = new Bausteinablage(bausteine, melde);
         var fenster = new Fensterbeobachter(
             verbindung,
             new Terminalliste(optionen.Terminals, optionen.TerminalsImFenster),
@@ -74,12 +75,14 @@ internal static class Zusammenbau
             bausteine,
             bausteine,
             ziel,
-            new Bausteinablage(bausteine, melde),
+            ablage,
             Editor(optionen, melde),
             new GroessenDatei(Pfade.Groesse, melde),
             bausteine,
             methode,
-            new FreigabenDatei(Pfade.Freigaben, melde));
+            new FreigabenDatei(Pfade.Freigaben, melde),
+            methode,
+            new Eintragsschreiber(ablage, bausteine, melde));
         var steuerung = new Feldsteuerung(ausgaenge, optionen.Einstellungen(), mass, TimeProvider.System);
         var katalog = steuerung.Starte();
 
@@ -117,6 +120,13 @@ internal static class Zusammenbau
         schleife.Laufe(wachhund, new Absturzschutz(melde, steuerung.Abbrechen, Beende));
         return 0;
     }
+
+    /// <summary>
+    /// Der Sprachraum der Zeichen (für die Akzent-Tasten), wie libc ihn wählt: LC_ALL, sonst LC_CTYPE, sonst LANG.
+    /// </summary>
+    internal static string Sprachraum(Func<string, string?> umgebung) =>
+        new[] { "LC_ALL", "LC_CTYPE", "LANG" }.Select(umgebung).FirstOrDefault(wert => !string.IsNullOrEmpty(wert))
+        ?? "en_US.UTF-8";
 
     // Beim ersten Start entsteht der Datenordner mit den Tasten ab Werk und zwei Beispielen, sofern etwas ihn nutzt.
     private static Bausteinverzeichnis Bausteine(Optionen optionen, Action<string> melde)

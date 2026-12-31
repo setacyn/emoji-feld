@@ -16,6 +16,9 @@ public sealed record Feldstand(
 
     public bool Tastenbild { get; init; }
 
+    /// <summary>Das Titelblatt ist offen; der Titel selbst gehört nicht in den Zustand.</summary>
+    public bool Titel { get; init; }
+
     /// <summary>Ein Ablauf läuft.</summary>
     public bool Ablauf { get; init; }
 
@@ -43,7 +46,9 @@ public sealed record Feldausgaenge(
     IGroessenspeicher Groesse,
     IAblaufinhalt Ablaufinhalt,
     IAblaufausgabe Ablaufausgabe,
-    IFreigaben Freigaben);
+    IFreigaben Freigaben,
+    IZeichenbildung Zeichenbildung,
+    IEintragsschreiber Eintraege);
 
 /// <summary>Eingang der Anwendung: verteilt Ereignisse auf die Anwendungsfälle.</summary>
 public sealed class Feldsteuerung : IEingabeereignisse
@@ -95,7 +100,12 @@ public sealed class Feldsteuerung : IEingabeereignisse
             _sitzung, _buehne, ausgaenge.Textziel, ausgaenge.Verlauf, baustein, aktion => _befehle!.Blaetter.Fuehre(aktion));
         var vorschauen = new Vorschaubedienung(_buehne, baustein, pflege, einstellungen);
         var tasten = new Tastenbedienung(_sitzung, _buehne, baustein, pflege, ausgaenge.Belegung, einstellungen);
-        var menues = new Menuebedienung(_sitzung, _buehne, baustein, pflege, anheften, tasten, _ablauf);
+        Menuebedienung? menues = null; // Schreiben und Zahnrad rufen einander
+        var schreiben = new Schreibbedienung(
+            _sitzung, _buehne, schliessen, _wiederholung, pflege, anheften,
+            new Schreibwege(ausgaenge.Zeichenbildung, ausgaenge.Eintraege, ausgaenge.Zeichner, ausgaenge.Freigaben),
+            (eintrag, wahl) => menues!.Oeffne(eintrag, wahl));
+        menues = new Menuebedienung(_sitzung, _buehne, baustein, pflege, anheften, tasten, _ablauf, schreiben);
         var ablaufschauen = new Ablaufvorschaubedienung(_buehne, _ablauf, pflege, einstellungen);
         _befehle = new(
             einsetzen,
@@ -105,13 +115,14 @@ public sealed class Feldsteuerung : IEingabeereignisse
             schliessen,
             baustein,
             pflege,
-            new Blaetter(_sitzung, vorschauen, menues, tasten, ablaufschauen),
+            new Blaetter(_sitzung, vorschauen, menues, tasten, ablaufschauen, schreiben),
             _groesse);
         _umschalten = new(
-            _sitzung, _buehne, schliessen, _groesse, ausgaenge.Tastengriff, ausgaenge.Ersatz, ausgaenge.Bausteine);
+            _sitzung, _buehne, schliessen, _groesse, ausgaenge.Tastengriff, ausgaenge.Ersatz, ausgaenge.Bausteine,
+            schreiben);
         _taste = new(
             _sitzung, _buehne, _befehle, new Tastenuhren(_wiederholung, _strg), ausgaenge.Tastenziel, ausgaenge.Belegung,
-            einstellungen, lauf);
+            einstellungen, lauf, ausgaenge.Zeichenbildung);
         _direkt = new(_sitzung, ausgaenge.Bausteine, baustein, _ablauf, _umschalten);
     }
 
@@ -127,6 +138,7 @@ public sealed class Feldsteuerung : IEingabeereignisse
         Vorschau = _sitzung.Blatt is Vorschau or Ablaufvorschau,
         Menue = _sitzung.Blatt is Menue,
         Tastenbild = _sitzung.Blatt is Tastenbild,
+        Titel = _sitzung.Blatt is Titelblatt,
         Meldung = _sitzung.Meldung is not null,
         Ablauf = _ablauf.Lauf.Aktiv,
     };
@@ -187,18 +199,27 @@ public sealed class Feldsteuerung : IEingabeereignisse
 
         if (_wiederholung.Faellig() is { } deutung)
         {
-            // Ein Baustein wiederholt sich nur, solange auch Strg gehalten ist.
-            if (deutung.Befehl == Tastenbefehl.Baustein && !_sitzung.Spur.Haltung.Strg)
+            if (NochGehalten(deutung))
             {
-                _wiederholung.Stoppe();
+                _taste.Wende(deutung);
             }
             else
             {
-                _taste.Wende(deutung);
+                _wiederholung.Stoppe();
             }
         }
 
         _ablauf.Takt();
+    }
+
+    // Wiederholt wird mit den Zusatztasten des ersten Drucks, aber nur, solange die gehalten sind, die er braucht:
+    // Strg für einen Baustein und für Wortschritte beim Schreiben, Umschalt für das Markieren.
+    private bool NochGehalten(Deutung deutung)
+    {
+        var haltung = _sitzung.Spur.Haltung;
+        var brauchtStrg = deutung.Befehl == Tastenbefehl.Baustein || deutung.Schritt is { Wortweise: true };
+        var brauchtUmschalt = deutung.Schritt is { Markierend: true };
+        return (!brauchtStrg || haltung.Strg) && (!brauchtUmschalt || haltung.Umschalt);
     }
 
     /// <summary>Nach einem unerwarteten Fehler: Feld zu, ohne weiter zu zeichnen.</summary>
@@ -246,7 +267,14 @@ public sealed class Feldsteuerung : IEingabeereignisse
     {
         _sitzung.Spur.Maske(stand.Gedrueckt);
         _sitzung.Modifikatoren = stand;
-        _aus.Tastenziel.Modifikatoren(stand);
+        // Beim Schreiben im Feld soll das Programm weder Alt noch Meta sehen (sonst öffnet etwa sein Menü).
+        _aus.Tastenziel.Modifikatoren(_sitzung.Blatt is Titelblatt
+            ? stand with
+            {
+                Gedrueckt = Tastenspur.OhneAltUndMeta(stand.Gedrueckt),
+                Eingerastet = Tastenspur.OhneAltUndMeta(stand.Eingerastet),
+            }
+            : stand);
     }
 
     // Die Maus meldet Bildpunkte des gezeigten Feldes, die Maße gelten bei 100 %.
@@ -289,7 +317,7 @@ public sealed class Feldsteuerung : IEingabeereignisse
 
         if (_sitzung.Blatt is { } blatt)
         {
-            _befehle.Blaetter.Klick(_sitzung.Mass.Blatttreffer(x, y, blatt));
+            _befehle.Blaetter.Klick(_sitzung.Mass.Blatttreffer(x, y, blatt), x);
             return;
         }
 

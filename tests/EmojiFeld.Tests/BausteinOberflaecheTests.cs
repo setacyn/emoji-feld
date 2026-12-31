@@ -224,8 +224,8 @@ public sealed class BausteinOberflaecheTests
         Assert.True(_feld.Stand.Menue);
         Assert.Equal(
             [
-                Menuewahl.TasteLegen, Menuewahl.TasteLoesen, Menuewahl.Bearbeiten, Menuewahl.Vorschau, Menuewahl.Art,
-                Menuewahl.Sofort, Menuewahl.Danach, Menuewahl.Favorit,
+                Menuewahl.TasteLegen, Menuewahl.TasteLoesen, Menuewahl.Bearbeiten, Menuewahl.Umbenennen,
+                Menuewahl.Vorschau, Menuewahl.Art, Menuewahl.Sofort, Menuewahl.Danach, Menuewahl.Favorit,
             ],
             _welt.Menuebild!.Punkte.Select(p => p.Wahl));
         Tippe(F2);
@@ -375,6 +375,8 @@ public sealed class BausteinOberflaecheTests
         Waehle("datei:konzept");
 
         Tippe(Tastencodes.Einfg);
+        Assert.Empty(_welt.Getan); // erst der Titel
+        Tippe(Tastencodes.Enter);
 
         Assert.Equal(["lege an Neuer Baustein bei datei:konzept"], _welt.Getan);
         Assert.Equal(("datei:neu", Menuewahl.Bearbeiten), (_welt.Menuebild!.Eintrag.Schluessel, _welt.Menuebild.Gewaehlt.Wahl));
@@ -386,6 +388,8 @@ public sealed class BausteinOberflaecheTests
         Offen();
         _welt.Belegung[101] = "x";
         Tippe(101, Tastencodes.Einfg);
+        Assert.Empty(_welt.Getan);
+        Tippe(Tastencodes.Enter);
         Assert.Equal("lege an x bei -", _welt.Getan[^1]);
 
         _feld.Umschalten();

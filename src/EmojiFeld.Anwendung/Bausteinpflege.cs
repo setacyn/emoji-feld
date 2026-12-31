@@ -21,9 +21,6 @@ internal sealed class Bausteinpflege(
     Bausteinquellen quellen,
     Feldeinstellungen einstellungen)
 {
-    private const string NeuerName = "Neuer Baustein";
-    private const string NeuerAblaufname = "Neuer Ablauf";
-
     /// <summary>Die Tasten, auf denen ein Eintrag liegt; bei Zeichen zählt der Text der Taste.</summary>
     public IReadOnlyList<Kuerzel> TastenVon(IEintrag eintrag)
     {
@@ -111,22 +108,17 @@ internal sealed class Bausteinpflege(
             ? sitzung.Bestand.Finde(baustein.Schluessel)
             : null;
 
-    /// <summary>Legt einen Baustein an; der Name ist das Gesuchte, sonst „Neuer Baustein“.</summary>
-    public Baustein? Neu() => LegeAn(NeuerName, quellen.Ablage.LegeAn);
-
-    /// <summary>Legt einen Ablauf aus der Vorlage an.</summary>
-    public Baustein? NeuerAblauf() => LegeAn(NeuerAblaufname, quellen.Ablage.LegeAnAblauf);
-
-    private Baustein? LegeAn(string sonst, Func<string, Baustein?, Ergebnis<string>> lege)
+    /// <summary>Legt einen leeren Baustein an bzw. einen Ablauf aus der Vorlage.</summary>
+    /// <param name="ablauf">Ob es ein Ablauf wird.</param>
+    /// <param name="name">Sein Name; ist er vergeben, hängt eine Zahl daran.</param>
+    /// <param name="nahe">In dessen Sammlung er kommt; ohne ihn in die eigene.</param>
+    /// <returns>
+    /// Ob gespeichert wurde (sonst steht der Grund in der Fußzeile), und der neue Eintrag, wie ihn der Bestand kennt.
+    /// </returns>
+    public (bool Gespeichert, Baustein? Neu) LegeAn(bool ablauf, string name, Baustein? nahe)
     {
-        if (sitzung.Auswahl is not { } auswahl)
-        {
-            return null;
-        }
-
-        var name = auswahl.Suche.Trim().Length > 0 ? auswahl.Suche.Trim() : sonst;
-        var angelegt = lege(name, auswahl.Gewaehlt as Baustein);
-        return Uebernimm(angelegt, null) ? sitzung.Bestand.Finde(angelegt.Wert!) : null;
+        var angelegt = ablauf ? quellen.Ablage.LegeAnAblauf(name, nahe) : quellen.Ablage.LegeAn(name, nahe);
+        return Uebernimm(angelegt, null) ? (true, sitzung.Bestand.Finde(angelegt.Wert!)) : (false, null);
     }
 
     public void Bearbeite(Baustein baustein) => Oeffne(quellen.Ablage.Datei(baustein), quellen.Editor.Oeffne);
@@ -158,6 +150,13 @@ internal sealed class Bausteinpflege(
             return false;
         }
 
+        Erneuere(meldung);
+        return true;
+    }
+
+    /// <summary>Nach geschriebenen Bausteinen: Bestand und Ansichten neu, ohne Blatt.</summary>
+    public void Erneuere(string? meldung = null)
+    {
         sitzung.Bestand = quellen.Verzeichnis.Lies();
         sitzung.Blatt = null;
         sitzung.Meldung = meldung;
@@ -167,8 +166,6 @@ internal sealed class Bausteinpflege(
             buehne.BaueNeu();
             nachzug.Suchen.Erneuere();
         }
-
-        return true;
     }
 
     // Der Favorit einer Texttaste verfällt mit ihr: der nächste Text dort erbt ihn nicht.

@@ -57,6 +57,19 @@ public sealed class FreigabenDatei(string pfad, Action<string> warne) : IFreigab
         }
     }
 
+    public bool Ziehe(string von, string nach)
+    {
+        var (liste, schreibbar) = Lies();
+
+        if (!schreibbar)
+        {
+            return false;
+        }
+
+        return !liste.Exists(f => f.Ablauf == von)
+            || Speichere(liste.Select(f => f.Ablauf == von ? f with { Ablauf = nach } : f).Distinct().ToList());
+    }
+
     // Neueres und Unlesbares bleibt, wie es ist; Beschädigtes wird beiseitegelegt.
     private (List<Freigabe> Liste, bool Schreibbar) Lies()
     {
@@ -90,7 +103,7 @@ public sealed class FreigabenDatei(string pfad, Action<string> warne) : IFreigab
         }
     }
 
-    private void Speichere(List<Freigabe> liste)
+    private bool Speichere(List<Freigabe> liste)
     {
         try
         {
@@ -98,10 +111,12 @@ public sealed class FreigabenDatei(string pfad, Action<string> warne) : IFreigab
             var inhalt = new Freigabeninhalt { Freigaben = [.. liste] };
             SichereDatei.Schreibe(
                 pfad, datei => JsonSerializer.Serialize(datei, inhalt, FreigabenJson.Default.Freigabeninhalt), NurIch);
+            return true;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             warne($"Freigaben nicht speicherbar: {e.GetType().Name}");
+            return false;
         }
     }
 

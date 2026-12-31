@@ -1,6 +1,7 @@
 using System.Net.Sockets;
 using System.Text;
 using EmojiFeld.Anwendung;
+using EmojiFeld.Kern;
 using EmojiFeld.Kern.Ablaeufe;
 using EmojiFeld.Wayland;
 
@@ -22,7 +23,7 @@ public sealed class EingabemethodeTests : IDisposable
 
     public EingabemethodeTests()
     {
-        _methode = new Eingabemethode(_draht.Verbindung);
+        _methode = new Eingabemethode(_draht.Verbindung, "de_DE.UTF-8", _ => { });
 
         // Angebot (Registry, Objekt 2) und Ende der Rundreise (Objekt 3) liegen schon bereit.
         _draht.Lege(2, 0, new Schreiber().U(1).S("zwp_input_method_v1").U(1));
@@ -229,6 +230,105 @@ public sealed class EingabemethodeTests : IDisposable
 
         Assert.Equal("A", _methode.Zeichen(30));
         Assert.Equal("y", _methode.Grundzeichen(44));
+    }
+
+    // ---- Akzent-Tasten (Compose) ----
+
+    private const int Akut = 13; // tote Taste neben der Rücktaste: ´, mit Umschalt `
+    private const int Zirkumflex = 41; // tote Taste links der 1: ^
+    private const int TasteE = 18;
+
+    private void Deutsch()
+    {
+        Greife();
+        Belegung("pc+de+inet(evdev)");
+    }
+
+    [Theory]
+    [InlineData(Akut, 0u, TasteE, 0u, "é")]
+    [InlineData(Akut, 1u, TasteE, 0u, "è")]
+    [InlineData(Zirkumflex, 0u, TasteE, 0u, "ê")]
+    [InlineData(Zirkumflex, 0u, TasteE, 1u, "Ê")]
+    [InlineData(Zirkumflex, 0u, 57, 0u, "^")]
+    [InlineData(Akut, 1u, 57, 0u, "`")]
+    [InlineData(Akut, 0u, Akut, 0u, "´")]
+    [InlineData(Zirkumflex, 0u, Zirkumflex, 0u, "^")]
+    [InlineData(Akut, 0u, 45, 0u, "")] // „´x“ gibt es nicht: die Folge bricht ab
+    public void Eine_tote_Taste_setzt_mit_der_naechsten_zusammen(int erste, uint maskeErste, int zweite, uint maske, string zeichen)
+    {
+        Deutsch();
+        Zusatz(maskeErste);
+
+        Assert.Equal("", _methode.Tippe(erste));
+        Assert.True(_methode.Folge);
+        Zusatz(maske);
+
+        Assert.Equal(zeichen, _methode.Tippe(zweite));
+        Assert.False(_methode.Folge);
+        Zusatz(0);
+        Assert.Equal("e", _methode.Tippe(TasteE)); // danach wieder wie gewohnt
+    }
+
+    [Fact]
+    public void Zusatztasten_lassen_die_Folge_stehen_und_Vergiss_beendet_sie()
+    {
+        Deutsch();
+        _methode.Tippe(Akut);
+
+        Assert.Equal("", _methode.Tippe(Tastencodes.UmschaltLinks));
+        Assert.True(_methode.Folge);
+        _methode.Vergiss();
+
+        Assert.False(_methode.Folge);
+        Assert.Equal("e", _methode.Tippe(TasteE));
+    }
+
+    // Die Suche fragt „Zeichen“: daran ändert eine angefangene Folge nichts, und sie führt sie nicht fort.
+    [Fact]
+    public void Das_Zeichen_der_Suche_bleibt_von_der_Folge_unberuehrt()
+    {
+        Deutsch();
+
+        Assert.Equal("", _methode.Zeichen(Akut));
+        Assert.False(_methode.Folge);
+        _methode.Tippe(Akut);
+        Assert.Equal("e", _methode.Zeichen(TasteE));
+        Assert.True(_methode.Folge);
+    }
+
+    [Fact]
+    public void Ohne_Belegung_schreibt_keine_Taste_etwas()
+    {
+        Greife();
+
+        Assert.Equal("", _methode.Tippe(TasteE));
+        Assert.False(_methode.Folge);
+    }
+
+    [Fact]
+    public void Ein_unbekannter_Sprachraum_nimmt_die_Folgen_von_en_US()
+    {
+        var warnungen = new List<string>();
+        using var draht = new Gegenstelle();
+        using var fremd = new Eingabemethode(draht.Verbindung, "xx_XX.unbekannt", warnungen.Add);
+        draht.Lege(2, 0, new Schreiber().U(1).S("zwp_input_method_v1").U(1));
+        draht.Lege(3, 0, new Schreiber().U(0));
+        fremd.Binde(new Ereignisse());
+        draht.Melde(Methode, 0, new Schreiber().U(Kontext));
+        fremd.Greife();
+        draht.Keymap(Tastatur, """
+            xkb_keymap {
+              xkb_keycodes { include "evdev+aliases(qwerty)" };
+              xkb_types { include "complete" };
+              xkb_compat { include "complete" };
+              xkb_symbols { include "pc+de+inet(evdev)" };
+            };
+            """);
+
+        fremd.Tippe(Akut);
+
+        Assert.Equal("é", fremd.Tippe(TasteE));
+        Assert.Empty(warnungen);
     }
 
     // ---- Abläufe: Tasten beim Namen, Rücksetzen, Griff ----
