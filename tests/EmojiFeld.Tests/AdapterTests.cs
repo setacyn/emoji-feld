@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Net.Sockets;
 using System.Text;
 using EmojiFeld.Anwendung;
 using EmojiFeld.Daten;
@@ -293,5 +295,82 @@ public sealed class AdapterTests : IDisposable
         socket.Bediene(_ => "belegt");
         Assert.False((await zweiter).Ok);
         Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(pfad));
+    }
+
+    [Fact]
+    public async Task Eine_volle_Warteschlange_haelt_die_Befehlszeile_nicht_ohne_Ende_fest()
+    {
+        var pfad = Path.Combine(_ordner, "voll");
+        var lauscher = Lauscher(pfad);
+        var wartende = FuelleWarteschlange(pfad);
+
+        try
+        {
+            var uhr = Stopwatch.StartNew();
+            var antwort = await Task.Run(() => Steuersocket.Sende(pfad, "umschalten"))
+                .WaitAsync(TimeSpan.FromSeconds(10));
+
+            Assert.False(antwort.Ok);
+            Assert.InRange(uhr.Elapsed, TimeSpan.FromSeconds(2.5), TimeSpan.FromSeconds(8));
+        }
+        finally
+        {
+            lauscher.Dispose(); // weckt auch einen Anrufer, der noch beim Verbinden wartet
+            wartende.ForEach(s => s.Dispose());
+        }
+    }
+
+    [Fact]
+    public async Task Wird_in_der_Frist_wieder_angenommen_kommt_der_Befehl_an()
+    {
+        var pfad = Path.Combine(_ordner, "spaet");
+        using var lauscher = Lauscher(pfad);
+        var wartende = FuelleWarteschlange(pfad);
+        var gesendet = Task.Run(() => Steuersocket.Sende(pfad, "umschalten"));
+        await Task.Delay(300);
+        Assert.False(gesendet.IsCompleted);
+
+        wartende.ForEach(_ => lauscher.Accept().Dispose());
+        using var kunde = await lauscher.AcceptAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        var puffer = new byte[64];
+        var gelesen = kunde.Receive(puffer);
+        kunde.Send(Encoding.UTF8.GetBytes("geoeffnet\n"));
+
+        Assert.Equal("umschalten\n", Encoding.UTF8.GetString(puffer, 0, gelesen));
+        Assert.Equal("geoeffnet", (await gesendet).Wert);
+        wartende.ForEach(s => s.Dispose());
+    }
+
+    private static Socket Lauscher(string pfad)
+    {
+        var lauscher = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+        lauscher.Bind(new UnixDomainSocketEndPoint(pfad));
+        lauscher.Listen(0);
+        return lauscher;
+    }
+
+    // Verbindet, ohne dass jemand annimmt, bis kein weiterer Anrufer mehr Platz hat.
+    private static List<Socket> FuelleWarteschlange(string pfad)
+    {
+        var wartende = new List<Socket>();
+
+        while (wartende.Count < 16)
+        {
+            var anrufer = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified) { Blocking = false };
+
+            try
+            {
+                anrufer.Connect(new UnixDomainSocketEndPoint(pfad));
+            }
+            catch (SocketException)
+            {
+                anrufer.Dispose();
+                return wartende;
+            }
+
+            wartende.Add(anrufer);
+        }
+
+        throw new InvalidOperationException("Die Warteschlange wird nicht voll.");
     }
 }

@@ -16,6 +16,7 @@ MIME="${XDG_DATA_HOME:-$HOME/.local/share}/mime"
 ABLAUFTYP="$MIME/packages/emoji-feld-ablauf.xml"
 MERKER="${XDG_STATE_HOME:-$HOME/.local/state}/emoji-feld/einbau-vorher"
 DIENST="$APPS/emoji-feld.desktop"
+PROGRAMMDATEIEN=(libSkiaSharp.so libHarfBuzzSharp.so emoji-feld) # in dieser Reihenfolge, das Programm zuletzt
 KURZ="emoji-feld-umschalten.desktop"
 WIN_PUNKT=$((0x1000002e)) # Qt: Meta + Punkt
 # Ab Werk gehört Win+. der KDE-Emoji-Auswahl, die außerdem auf Meta+Strg+Alt+Umschalt+Leertaste liegt.
@@ -61,8 +62,8 @@ waehle() {
   sleep 1
 }
 
-# PID des Dienstes, der gerade antwortet; nichts, wenn keiner antwortet. Mit Zeitgrenze: hängt der Dienst und ist
-# seine Warteschlange voll, käme der Aufruf sonst nie zurück.
+# PID des Dienstes, der gerade antwortet; nichts, wenn keiner antwortet. Mit Zeitgrenze: eine schon eingebaute ältere
+# Fassung kommt bei hängendem Dienst und voller Warteschlange sonst nie zurück.
 dienst_pid() {
   timeout -k 1 4 "$ZIEL/emoji-feld" stand 2>/dev/null |
     python3 -I -c 'import json,sys; print(json.load(sys.stdin)["pid"])' 2>/dev/null || true
@@ -156,11 +157,25 @@ EOF
   lies_dateitypen_neu
 }
 
+# Legt alle Programmdateien als „.neu“ neben die bisherigen. Scheitert eine Kopie, bleibt der bisherige Stand ganz.
+kopiere_programm() {
+  local quelle="$1" datei rest
+  mkdir -p "$ZIEL"
+  for datei in "${PROGRAMMDATEIEN[@]}"; do
+    if ! install -m 755 "$quelle/$datei" "$ZIEL/$datei.neu"; then
+      for rest in "${PROGRAMMDATEIEN[@]}"; do
+        rm -f "$ZIEL/$rest.neu"
+      done
+      abbruch "$datei ließ sich nicht nach $ZIEL kopieren, nichts geändert."
+    fi
+  done
+}
+
 lege_dateien_ab() {
-  local quelle="$1" datei
-  mkdir -p "$ZIEL" "$HOME/.local/bin" "$APPS"
-  for datei in libSkiaSharp.so libHarfBuzzSharp.so emoji-feld; do
-    install -m 755 "$quelle/$datei" "$ZIEL/$datei.neu"
+  local datei
+  mkdir -p "$HOME/.local/bin" "$APPS"
+  # Erst jetzt, da alle Kopien liegen, ersetzen die neuen Dateien die bisherigen.
+  for datei in "${PROGRAMMDATEIEN[@]}"; do
     mv -f "$ZIEL/$datei.neu" "$ZIEL/$datei"
   done
   ln -sfn "$ZIEL/emoji-feld" "$HOME/.local/bin/emoji-feld"
@@ -212,15 +227,16 @@ einbauen() {
     quelle="$(mktemp -d)"
     dotnet publish "$HIER/src/EmojiFeld.Dienst" -c Release -r linux-x64 -o "$quelle"
   fi
-  for datei in emoji-feld libSkiaSharp.so libHarfBuzzSharp.so; do
+  for datei in "${PROGRAMMDATEIEN[@]}"; do
     [ -f "$quelle/$datei" ] || abbruch "$quelle/$datei fehlt, nichts geändert."
   done
 
   bisher="$(dienst_pid)"
+  kopiere_programm "$quelle"
   # Ab hier ändert sich etwas: auch ein unerwarteter Abbruch nennt den Rückweg.
   trap '[ $? -eq 0 ] || echo "Abbruch: Einbau unvollständig. Rückweg: $0 zurueck" >&2' EXIT
   merke_vorzustand
-  lege_dateien_ab "$quelle"
+  lege_dateien_ab
   uebernimm_win_punkt
 
   if starte_neuen_dienst "$bisher"; then

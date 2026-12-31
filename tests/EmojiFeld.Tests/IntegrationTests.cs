@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Security.Cryptography;
 using EmojiFeld.Kern;
 using Xunit.Abstractions;
 
@@ -536,6 +537,59 @@ public sealed class IntegrationTests(ITestOutputHelper ausgabe)
         Assert.True(zweiter == 0, meldung);
         Assert.NotEqual(alt, Pid(desktop));
         Assert.Equal(EingebauteDatei(desktop), Programm(Pid(desktop)));
+    }
+
+    [EinbauFact]
+    public void Scheitert_eine_Kopie_beim_Update_bleiben_alle_Programmdateien_die_alten()
+    {
+        string[] namen = ["libSkiaSharp.so", "libHarfBuzzSharp.so", "emoji-feld"];
+        using var desktop = new Testdesktop(einbau: true);
+        var skript = Path.Combine(Quelle(), "einbau.sh");
+        var dateien = Path.GetDirectoryName(Testdesktop.Dienstdatei)!;
+        desktop.Skript(skript, "einbauen", dateien);
+        var ziel = Path.GetDirectoryName(EingebauteDatei(desktop))!;
+        byte[][] Stand() => [.. namen.Select(n => SHA256.HashData(File.ReadAllBytes(Path.Combine(ziel, n))))];
+        var alt = Stand();
+        var pid = Pid(desktop);
+
+        // Eine „neue Fassung“, deren Dateien sich von den eingebauten unterscheiden; die dritte Kopie bricht halb ab.
+        var neu = Directory.CreateDirectory(Path.Combine(desktop.Ordner, "neue-fassung")).FullName;
+        foreach (var name in namen)
+        {
+            File.WriteAllText(Path.Combine(neu, name), "neu");
+        }
+
+        var voll = Path.Combine(desktop.Ordner, "platte-voll.sh");
+        File.WriteAllText(voll, """
+            install() {
+              case "${@: -1}" in
+                */emoji-feld.neu) printf halb >"${@: -1}"; return 1 ;;
+              esac
+              command install "$@"
+            }
+            source "$1" "${@:2}"
+
+            """.ReplaceLineEndings("\n"));
+
+        var (endwert, _, fehler) = desktop.Versuche(voll, skript, "einbauen", neu);
+
+        Assert.Equal(1, endwert);
+        Assert.Equal(alt, Stand());
+        Assert.Empty(Directory.GetFiles(ziel, "*.neu"));
+        Assert.Contains("nichts geändert", fehler);
+        Assert.DoesNotContain("Rückweg", fehler); // „zurueck“ nähme hier den heilen Einbau zurück
+        Assert.Equal(pid, Pid(desktop));
+
+        // Reste eines abgerissenen Laufs stören den nächsten nicht.
+        foreach (var name in namen)
+        {
+            File.WriteAllText(Path.Combine(ziel, name + ".neu"), "halb");
+        }
+
+        desktop.Skript(skript, "einbauen", dateien);
+
+        Assert.Equal(alt, Stand());
+        Assert.Empty(Directory.GetFiles(ziel, "*.neu"));
     }
 
     [DesktopFact]

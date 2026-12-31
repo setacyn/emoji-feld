@@ -8,6 +8,7 @@ namespace EmojiFeld.Dienst;
 internal sealed class Steuersocket : IDisposable
 {
     private const int Frist = 200;
+    private const int Befehlsfrist = 3000;
     private readonly string _pfad;
 
     private Steuersocket(Socket lauscher, string pfad)
@@ -25,7 +26,8 @@ internal sealed class Steuersocket : IDisposable
             return Ergebnis<Steuersocket>.Schlecht($"An {pfad} antwortet schon ein Dienst.");
         }
 
-        // Rest eines abgebrochenen Laufs: niemand hört mehr darauf.
+        // Rest eines abgebrochenen Laufs: niemand hört mehr darauf. Auch ein Dienst, der in der Frist nicht antwortet,
+        // wird so abgelöst.
         File.Delete(pfad);
         var lauscher = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
         lauscher.Bind(new UnixDomainSocketEndPoint(pfad));
@@ -40,7 +42,10 @@ internal sealed class Steuersocket : IDisposable
         try
         {
             using var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
-            socket.ReceiveTimeout = 3000;
+            // Die Sendefrist begrenzt unter Linux auch das Verbinden: ist die Warteschlange voll, weil niemand annimmt,
+            // wartete „Connect“ sonst ohne Ende.
+            socket.SendTimeout = Befehlsfrist;
+            socket.ReceiveTimeout = Befehlsfrist;
             socket.Connect(new UnixDomainSocketEndPoint(pfad));
             socket.Send(Encoding.UTF8.GetBytes(befehl + "\n"));
             return Ergebnis<string>.Gut(LiesZeile(socket));

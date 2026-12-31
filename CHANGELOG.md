@@ -45,6 +45,12 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 ### Behoben
 - Eine `.ablauf`-Datei öffnete sich außerhalb des Felds in einem anderen Programm als andere Texte, weil das System
   sie für einen Patch hielt.
+- Nahm der Dienst keine Verbindungen mehr an, warteten `emoji-feld stand`, `ende` und `umschalten` (Win+.) ohne
+  Ende. Verbinden und Senden sind jetzt auf 3 s begrenzt, wie schon das Warten auf die Antwort; Win+. startet dann
+  die Ersatz-Auswahl.
+- Scheiterte beim Einbauen eine Kopie (etwa bei voller Platte), standen neue Bibliotheken neben dem alten Programm.
+  `einbau.sh einbauen` ersetzt die drei Programmdateien erst, wenn alle Kopien liegen, und lässt sonst alles beim
+  Alten.
 
 ## [0.4.4] – 2026-12-30
 
