@@ -34,6 +34,7 @@ public static class Tastencodes
     public const int MetaRechts = 126;
     public const int F1 = 59;
     public const int F2 = 60;
+    public const int F3 = 61;
     public const int F10 = 68;
     public const int F11 = 87;
     public const int F12 = 88;
@@ -132,11 +133,35 @@ public enum Tastenbefehl
     /// <summary>Beim Schreiben im Feld: die Taste tut nichts, auch das Programm bekommt sie nicht.</summary>
     Verschlucken,
 
-    /// <summary>Beim Schreiben im Feld: ein Kürzel der Zwischenablage, die es dort noch nicht gibt.</summary>
+    /// <summary>Beim Schreiben im Feld Strg+C und Strg+X: Kopieren gibt es dort noch nicht.</summary>
     Zwischenablage,
 
     /// <summary>Im Menü: dem Eintrag einen anderen Namen geben.</summary>
     Umbenennen,
+
+    /// <summary>Im Editor: den Cursor um sichtbare Zeilen oder eine Seite bewegen.</summary>
+    Zeile,
+
+    /// <summary>Im Editor: zwischen Titel und Text wechseln.</summary>
+    FeldWechsel,
+
+    /// <summary>Im Editor: schreiben, bei einem Konflikt als neuen Eintrag.</summary>
+    Speichern,
+
+    /// <summary>Im Editor bei einer Rückfrage: den Entwurf wegwerfen.</summary>
+    Verwerfen,
+
+    /// <summary>Beim Schreiben im Feld Strg+V: den Text der Zwischenablage einfügen.</summary>
+    ZwischenablageEinfuegen,
+
+    /// <summary>Im Editor F3: den Entwurf zurückstellen und ins Raster.</summary>
+    Spaeter,
+
+    /// <summary>Im Raster F3: am zurückgestellten Entwurf weiterschreiben.</summary>
+    Weiterschreiben,
+
+    /// <summary>Im Editor Strg+E: das Häkchen „extern öffnen“.</summary>
+    ExternOeffnen,
 }
 
 /// <summary>Was statt des Rasters zu sehen ist.</summary>
@@ -167,6 +192,9 @@ public readonly record struct Deutung(Tastenbefehl Befehl, Bewegung Bewegung = d
 
     /// <summary>Halten wiederholt diesen Befehl nicht.</summary>
     public bool Einmalig { get; init; }
+
+    /// <summary>Bei der Bewegung nach Zeilen: die Markierung wächst mit.</summary>
+    public bool Markierend { get; init; }
 }
 
 /// <summary>Der Zustand, von dem die Bedeutung einer Taste abhängt.</summary>
@@ -185,6 +213,9 @@ public readonly record struct Tastenlage(Haltung Haltung, Tippmodus Modus, bool 
 
     /// <summary>F2 gehört dem Feld (Ansicht und Kürzel der Bausteine sind an).</summary>
     public bool Funktionen { get; init; }
+
+    /// <summary>Es gibt einen ungespeicherten Entwurf: im Raster gehört F3 dann dem Feld.</summary>
+    public bool Entwurf { get; init; }
 
     /// <summary>Dazu Einfg: nur wo ein neuer Baustein entstehen kann (Ansicht „Bausteine“ und Suche).</summary>
     public bool Anlegen { get; init; }
@@ -289,10 +320,12 @@ public static class Tastendeutung
         _ => null,
     };
 
-    // F2 und Einfg wirken nur, wo es die Funktion gibt; sonst gehen sie ins Programm.
+    // F2, F3 und Einfg wirken nur, wo es die Funktion gibt; sonst gehen sie ins Programm.
     private static Deutung? Funktionstaste(int code, Tastenlage lage) => code switch
     {
         Tastencodes.F2 when lage.Funktionen => new(Tastenbefehl.Menue),
+        Tastencodes.F3 when lage.Entwurf && lage.Blatt == Blattart.Keines && !lage.Haltung.Umschalt =>
+            new(Tastenbefehl.Weiterschreiben),
         Tastencodes.Einfg when lage.Anlegen =>
             new(lage.Haltung.Umschalt ? Tastenbefehl.OrdnerOeffnen : Tastenbefehl.NeuerBaustein),
         _ => null,

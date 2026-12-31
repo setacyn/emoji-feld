@@ -129,8 +129,13 @@ internal sealed class TasteVerarbeiten(
                 return false;
             case Tastenbefehl.BlattBewegen or Tastenbefehl.BlattWert or Tastenbefehl.BlattZurueck
                 or Tastenbefehl.TasteGewaehlt or Tastenbefehl.TasteLoesen or Tastenbefehl.Bearbeiten
-                or Tastenbefehl.Umbenennen or Tastenbefehl.Puffer or Tastenbefehl.Zwischenablage:
+                or Tastenbefehl.Umbenennen or Tastenbefehl.Puffer or Tastenbefehl.Zwischenablage or Tastenbefehl.Zeile
+                or Tastenbefehl.FeldWechsel or Tastenbefehl.Speichern or Tastenbefehl.Verwerfen
+                or Tastenbefehl.ZwischenablageEinfuegen or Tastenbefehl.Spaeter or Tastenbefehl.ExternOeffnen:
                 return befehle.Blaetter.Wende(deutung);
+            case Tastenbefehl.Weiterschreiben:
+                befehle.Blaetter.Weiterschreiben();
+                return false;
             case Tastenbefehl.Verschlucken:
                 return false;
             case Tastenbefehl.Einsetzen when sitzung.Blatt is not null:
@@ -218,6 +223,7 @@ internal sealed class TasteVerarbeiten(
             Blatt = blatt,
             Umbenennbar = sitzung.Blatt is Menue { Eintrag: Baustein eintrag } && Menue.Umbenennbar(eintrag),
             Funktionen = funktionen,
+            Entwurf = sitzung.Ungespeichert is not null,
             Anlegen = funktionen && auswahl.Aktuell.Art is Ansichtsart.Bausteine or Ansichtsart.Suche,
             Belegt = haltung.Strg ? Belegt(code, haltung.Umschalt) : null,
             Taste = blatt == Blattart.Belegen ? Taste(code, haltung.Umschalt) : null,
@@ -234,11 +240,15 @@ internal sealed class TasteVerarbeiten(
     {
         var folge = zeichenbildung.Folge;
         var zeichen = zeichenbildung.Tippe(code);
+        var editor = sitzung.Blatt as Editorblatt;
         var lage = new Schreiblage(haltung, einstellungen.Schliesstaste)
         {
             Beschriftung = haltung.Strg ? belegung.Grundzeichen(code) : null,
             Groessentaste = Groessentaste(code, haltung),
             Folge = folge,
+            ImEditor = editor is not null,
+            ImTitel = editor is { Entwurf.ImTitel: true },
+            Rueckfrage = editor is { Frage: not Editorfrage.Keine },
         };
 
         if (folge && code is Tastencodes.Esc or Tastencodes.Ruecktaste)

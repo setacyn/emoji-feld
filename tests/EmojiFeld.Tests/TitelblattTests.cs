@@ -62,7 +62,8 @@ public sealed class TitelblattTests : IDisposable
         var plaetze = mass.Blattplaetze(blatt).ToList();
 
         Assert.Equal(
-            [Zielart.Schliessen, Zielart.Titelfeld, Zielart.Einsetzen, Zielart.Zurueck], plaetze.Select(p => p.Art));
+            [Zielart.Schliessen, Zielart.Einfuegen, Zielart.Titelfeld, Zielart.Einsetzen, Zielart.Zurueck],
+            plaetze.Select(p => p.Art));
         Assert.All(plaetze, platz =>
         {
             var feld = platz.Feld;
@@ -163,12 +164,12 @@ public sealed class TitelblattTests : IDisposable
         var blatt = Blatt("abc");
         var links = Mass.Titelfeld.X;
 
-        Assert.Equal(0, _zeichner.Schreibstelle(blatt, links));
-        Assert.Equal(3, _zeichner.Schreibstelle(blatt, links + Mass.Titelfeld.Breite));
-        var stellen = Enumerable.Range(links, 60).Select(x => _zeichner.Schreibstelle(blatt, x)).ToList();
+        Assert.Equal(0, _zeichner.Schreibstelle(blatt.Entwurf.Titel, links));
+        Assert.Equal(3, _zeichner.Schreibstelle(blatt.Entwurf.Titel, links + Mass.Titelfeld.Breite));
+        var stellen = Enumerable.Range(links, 60).Select(x => _zeichner.Schreibstelle(blatt.Entwurf.Titel, x)).ToList();
         Assert.Equal([0, 1, 2, 3], stellen.Distinct());
         Assert.Equal(stellen.Order(), stellen);
-        Assert.Equal(0, _zeichner.Schreibstelle(Blatt(""), links + 100));
+        Assert.Equal(0, _zeichner.Schreibstelle(Blatt("").Entwurf.Titel, links + 100));
     }
 
     [Fact]
@@ -177,8 +178,8 @@ public sealed class TitelblattTests : IDisposable
         var text = new string('a', 100) + new string('b', 100);
         var amEnde = Mit(Blatt(text), Pufferbefehl.Ende);
 
-        var links = _zeichner.Schreibstelle(amEnde, Mass.Titelfeld.X + 6);
-        var rechts = _zeichner.Schreibstelle(amEnde, Mass.Titelfeld.X + Mass.Titelfeld.Breite - 6);
+        var links = _zeichner.Schreibstelle(amEnde.Entwurf.Titel, Mass.Titelfeld.X + 6);
+        var rechts = _zeichner.Schreibstelle(amEnde.Entwurf.Titel, Mass.Titelfeld.X + Mass.Titelfeld.Breite - 6);
 
         Assert.InRange(links, 101, 199); // der Anfang ist hinausgeschoben
         Assert.Equal(200, rechts);

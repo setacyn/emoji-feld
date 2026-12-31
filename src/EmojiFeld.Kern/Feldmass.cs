@@ -31,8 +31,19 @@ public enum Zielart
     Kappe,
     Loesen,
 
-    // Auf dem Titelblatt.
+    // Auf dem Titelblatt und im Editor.
     Titelfeld,
+
+    // Nur im Editor.
+    Textfeld,
+    Rueckgaengig,
+    Wiederholen,
+    Weiter,
+    Spaeter,
+    Extern,
+
+    // Im Editor und auf dem Titelblatt: aus der Zwischenablage.
+    Einfuegen,
 }
 
 // Index je Art: Ansicht, Abschnitt (Reiter und Überschrift) oder Eintrag der Ansicht.
@@ -46,6 +57,13 @@ public sealed record Feldmass(int Zelle, Rastermass Raster)
 {
     private const int Griffseite = 14;
     private const int Titelrand = 40;
+
+    // Unter dem Text eines Ablaufs: die Prüfzeile und, wo Platz ist, die Hilfe; schmal braucht sie zwei Zeilen.
+    private const int Pruefhoehe = 18;
+    private const int Hilfezeile = 16;
+    private const int HilfeAbBreite = 240;
+    private const int HilfeEinzeiligAb = 340;
+    private const int HilfeAbTexthoehe = 80; // so viel bleibt dem Text mindestens, wenn die Hilfe dasteht
 
     public int Rand { get; init; } = 8;
 
@@ -115,6 +133,7 @@ public sealed record Feldmass(int Zelle, Rastermass Raster)
         Menue menue => Menueplaetze(menue),
         Tastenbild bild => Tastenplaetze(bild),
         Titelblatt => Titelplaetze(),
+        Editorblatt editor => Editorplaetze(editor),
         _ => [],
     };
 
@@ -130,12 +149,161 @@ public sealed record Feldmass(int Zelle, Rastermass Raster)
     public IEnumerable<Platz> Titelplaetze()
     {
         var kopf = Vorschaukopf;
-        yield return new(Zielart.Schliessen, 0, kopf with { X = kopf.X + kopf.Breite - kopf.Hoehe, Breite = kopf.Hoehe });
+        var zu = kopf with { X = kopf.X + kopf.Breite - kopf.Hoehe, Breite = kopf.Hoehe };
+        yield return new(Zielart.Schliessen, 0, zu);
+        yield return new(Zielart.Einfuegen, 0, zu with { X = zu.X - zu.Breite });
         yield return new(Zielart.Titelfeld, 0, Titelfeld);
         var knoepfe = Knopfzeile;
         var breite = Math.Min(170, (knoepfe.Breite - 8) / 2);
         yield return new(Zielart.Einsetzen, 0, knoepfe with { Breite = breite });
         yield return new(Zielart.Zurueck, 0, knoepfe with { X = knoepfe.X + breite + 8, Breite = breite });
+    }
+
+    /// <summary>Editor: der Text, zwischen Titelfeld und Knöpfen.</summary>
+    public Rechteck Editorfeld
+    {
+        get
+        {
+            var oben = Titelfeld.Y + Titelfeld.Hoehe + 4;
+            return new(Rand, oben, Raster.Spalten * Zelle, Math.Max(0, Knopfzeile.Y - 4 - oben));
+        }
+    }
+
+    /// <summary>Editor: wo man ist, wie viel dasteht, Rückfragen und Hinweise.</summary>
+    public Rechteck Standzeile => Vorschaukopf with { Y = Vorschaukopf.Y + Vorschaukopf.Hoehe, Hoehe = Suchzeile };
+
+    /// <summary>Editor: das Häkchen „extern öffnen“, rechts in der Standzeile.</summary>
+    public Rechteck Haekchenfeld
+    {
+        get
+        {
+            var zeile = Standzeile;
+            var breite = Math.Clamp(zeile.Breite * 3 / 10, 40, 150);
+            return zeile with { X = zeile.X + zeile.Breite - breite, Breite = breite };
+        }
+    }
+
+    /// <summary>Editor: der Text eines Eintrags; unter dem eines Ablaufs stehen Hilfe und Prüfzeile.</summary>
+    public Rechteck Textflaeche(bool ablauf)
+    {
+        var feld = Editorfeld;
+        return ablauf ? feld with { Hoehe = Math.Max(0, (Hilfefeld?.Y ?? Pruefzeile.Y) - feld.Y) } : feld;
+    }
+
+    /// <summary>Editor, Ablauf: die Prüfzeile über den Knöpfen.</summary>
+    public Rechteck Pruefzeile =>
+        new(Rand, Knopfzeile.Y - 2 - Pruefhoehe, Raster.Spalten * Zelle, Pruefhoehe);
+
+    /// <summary>Editor, Ablauf: die Hilfe über der Prüfzeile; an kleinen Größen gibt es sie nicht.</summary>
+    public Rechteck? Hilfefeld
+    {
+        get
+        {
+            var breite = Raster.Spalten * Zelle;
+            var hoehe = breite >= HilfeEinzeiligAb ? Hilfezeile : 2 * Hilfezeile;
+            return breite >= HilfeAbBreite && Editorfeld.Hoehe - Pruefhoehe - hoehe >= HilfeAbTexthoehe
+                ? new(Rand, Pruefzeile.Y - hoehe, breite, hoehe)
+                : null;
+        }
+    }
+
+    /// <summary>
+    /// Raster: die anklickbare Marke für einen zurückgestellten Entwurf, links in der Fußzeile. Ihre Breite richtet
+    /// sich allein nach dem Platz neben den Knöpfen, nicht nach dem gewählten Eintrag: sie bleibt beim Blättern stehen.
+    /// Der Name des Gewählten geht vor, ein Wort steht nur, wo reichlich Platz ist. Sie ist nie breiter als die erste
+    /// Stelle der Knöpfe im Editor: ein Doppelklick auf „Später“ trifft sie nicht.
+    /// </summary>
+    public Rechteck Entwurfsfeld
+    {
+        get
+        {
+            var frei = Knoepfe ? Fussknoepfe().Min(p => p.Feld.X) - Fuss.X : Fuss.Breite;
+            var breite = frei switch { >= 420 => 140, >= 300 => 80, >= 100 => 40, _ => 22 };
+            return new(Fuss.X, Fuss.Y + 2, breite, Fuss.Hoehe - 4);
+        }
+    }
+
+    /// <summary>Was von der Fußzeile für den gewählten Eintrag bleibt: neben der Marke, falls eine dasteht.</summary>
+    public Rechteck Namensfeld(bool nebenMarke)
+    {
+        var marke = nebenMarke ? Entwurfsfeld.Breite : 0;
+        return Fuss with { X = Fuss.X + marke, Breite = Fuss.Breite - marke };
+    }
+
+    /// <summary>
+    /// Editor: ↶ ↷ ✕ oben rechts, Titel- und Textfeld (ein fester Titel ist nicht anklickbar), das Häkchen und unten
+    /// die Knöpfe, bei einer Rückfrage ihre Antworten.
+    /// </summary>
+    public IEnumerable<Platz> Editorplaetze(Editorblatt blatt)
+    {
+        var kopf = Vorschaukopf;
+        var seite = Math.Min(kopf.Hoehe, kopf.Breite / 7);
+        var zu = kopf with { X = kopf.X + kopf.Breite - seite, Breite = seite };
+        yield return new(Zielart.Schliessen, 0, zu);
+        yield return new(Zielart.Wiederholen, 0, zu with { X = zu.X - seite });
+        yield return new(Zielart.Rueckgaengig, 0, zu with { X = zu.X - (2 * seite) });
+
+        if (blatt.Frage == Editorfrage.Keine)
+        {
+            yield return new(Zielart.Einfuegen, 0, zu with { X = zu.X - (3 * seite) });
+        }
+
+        if (blatt.Entwurf.Inhalt is not { TitelFest: true })
+        {
+            yield return new(Zielart.Titelfeld, 0, Titelfeld);
+        }
+
+        if (blatt.Frage == Editorfrage.Keine)
+        {
+            yield return new(Zielart.Extern, 0, Haekchenfeld);
+        }
+
+        yield return new(Zielart.Textfeld, 0, Textflaeche(blatt.Entwurf.Inhalt is { Art: Herkunft.Ablauf }));
+
+        foreach (var platz in Editorknoepfe(blatt.Frage))
+        {
+            yield return platz;
+        }
+    }
+
+    // Drei gleich breite Stellen; beim Konflikt braucht die erste Antwort die halbe Zeile.
+    private IEnumerable<Platz> Editorknoepfe(Editorfrage frage)
+    {
+        var zeile = Knopfzeile;
+        var breite = Math.Min(150, (zeile.Breite - 16) / 3);
+
+        if (frage == Editorfrage.Konflikt)
+        {
+            var erste = (zeile.Breite - 16) / 2;
+            var weitere = (zeile.Breite - 16 - erste) / 2;
+            yield return new(Zielart.Einsetzen, 0, zeile with { Breite = erste });
+            yield return new(Zielart.Weiter, 0, zeile with { X = zeile.X + erste + 8, Breite = weitere });
+            yield return new(Zielart.Zurueck, 0, zeile with { X = zeile.X + erste + weitere + 16, Breite = weitere });
+            yield break;
+        }
+
+        if (frage == Editorfrage.Oeffnen)
+        {
+            var erste = (zeile.Breite - 8) * 2 / 3;
+            yield return new(Zielart.Einsetzen, 0, zeile with { Breite = erste });
+            yield return new(Zielart.Weiter, 0, zeile with { X = zeile.X + erste + 8, Breite = zeile.Breite - erste - 8 });
+            yield break;
+        }
+
+        // „Verwerfen“ liegt rechts: wo ein zweiter Klick auf seine Rückfrage träfe, steht „Weiter“.
+        var zweite = zeile with { X = zeile.X + breite + 8, Breite = breite };
+        var dritte = zweite with { X = zweite.X + breite + 8 };
+        yield return new(Zielart.Einsetzen, 0, zeile with { Breite = breite });
+
+        if (frage == Editorfrage.Verwerfen)
+        {
+            yield return new(Zielart.Zurueck, 0, zweite);
+            yield return new(Zielart.Weiter, 0, dritte);
+            yield break;
+        }
+
+        yield return new(Zielart.Spaeter, 0, zweite);
+        yield return new(Zielart.Zurueck, 0, dritte);
     }
 
     public Platz Blatttreffer(double x, double y, Blatt blatt) =>

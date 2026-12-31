@@ -54,6 +54,9 @@ public sealed record Feldeinstellungen(
     /// <summary>Ansicht „Bausteine“, Zahnrad, Tastenbild und die Knöpfe dazu.</summary>
     public bool Bausteine { get; init; }
 
+    /// <summary>Wo bearbeitet wird, solange das Häkchen nichts anderes gemerkt hat.</summary>
+    public Bearbeitungsart Bearbeiten { get; init; }
+
     /// <summary>Griff, Strg+Mausrad und Strg+Plus/Minus/0 ändern die Größe.</summary>
     public bool GroesseAenderbar { get; init; }
 
@@ -88,14 +91,37 @@ internal sealed class Feldsitzung
 
     public Bausteinbestand Bestand { get; set; } = Bausteinbestand.Leer;
 
-    /// <summary>Gesetzt, solange statt des Rasters Vorschau, Menü, Tastenbild oder Titelblatt zu sehen ist.</summary>
-    public Blatt? Blatt { get; set; }
+    /// <summary>
+    /// Gesetzt, solange statt des Rasters Vorschau, Menü, Tastenbild, Titelblatt oder Editor zu sehen ist.
+    /// </summary>
+    public Blatt? Blatt
+    {
+        get;
+        set
+        {
+            if (!SchreibtWeiter(field, value))
+            {
+                Schreibfolge++;
+            }
+
+            field = value;
+        }
+    }
 
     /// <summary>
-    /// Der Titel, an dem gerade geschrieben wird. Er überlebt das Blatt: ein geänderter steht beim nächsten Öffnen
-    /// wieder da. Nur im Speicher.
+    /// Zählt, wie oft Titelblatt oder Editor verlassen oder gegen einen anderen Entwurf getauscht wurden. Was auf
+    /// einen Stand wartet, erkennt daran, ob es ihn noch gibt.
+    /// </summary>
+    public int Schreibfolge { get; private set; }
+
+    /// <summary>
+    /// Woran gerade geschrieben wird. Er überlebt das Blatt: ein geänderter steht beim nächsten Öffnen wieder da,
+    /// auch nach einem Neustart.
     /// </summary>
     public Entwurf? Entwurf { get; set; }
+
+    /// <summary>Der Titel eines geänderten Entwurfs; gibt es einen, steht im Raster seine Marke.</summary>
+    public string? Ungespeichert => Entwurf is { Geaendert: true } entwurf ? entwurf.Name : null;
 
     /// <summary>Steht in der Fußzeile, bis die nächste Taste etwas tut.</summary>
     public string? Meldung { get; set; }
@@ -107,4 +133,13 @@ internal sealed class Feldsitzung
     public Modifikatoren Modifikatoren { get; set; }
 
     public uint Tastenzeit { get; set; }
+
+    private static bool SchreibtWeiter(Blatt? bisher, Blatt? neu) => (bisher, neu) switch
+    {
+        (Editorblatt a, Editorblatt b) => Ziel(a.Entwurf) == Ziel(b.Entwurf),
+        (Titelblatt a, Titelblatt b) => Ziel(a.Entwurf) == Ziel(b.Entwurf),
+        _ => false,
+    };
+
+    private static (Titelziel, string?, string) Ziel(Entwurf entwurf) => (entwurf.Ziel, entwurf.Bezug, entwurf.Anfang);
 }

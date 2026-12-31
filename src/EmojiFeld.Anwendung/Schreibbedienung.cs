@@ -6,11 +6,16 @@ namespace EmojiFeld.Anwendung;
 
 /// <summary>Was das Schreiben im Feld braucht.</summary>
 internal sealed record Schreibwege(
-    IZeichenbildung Zeichenbildung, IEintragsschreiber Eintraege, IFeldzeichner Zeichner, IFreigaben Freigaben);
+    IZeichenbildung Zeichenbildung, IEintragsschreiber Eintraege, IEintragstexte Texte, IBausteinablage Ablage,
+    IFeldzeichner Zeichner, IFreigaben Freigaben);
+
+/// <summary>Wohin es nach dem Schreiben zurückgeht: ins Zahnrad eines Eintrags oder in seine Vorschau.</summary>
+internal sealed record Rueckziele(Action<Baustein, Menuewahl> Zahnrad, Action<Baustein> Vorschau);
 
 /// <summary>
-/// Schreiben im Feld: der Titel beim Anlegen und Umbenennen. Die Wahrheit ist der Entwurf der Sitzung; das Blatt
-/// zeigt ihn nur und darf jederzeit verschwinden. Gespeichert wird erst beim Bestätigen.
+/// Schreiben im Feld: was es öffnet, das Titelblatt beim Anlegen und Umbenennen und was nach dem Schreiben gilt. Die
+/// Wahrheit ist der Entwurf der Sitzung; das Blatt zeigt ihn nur und darf jederzeit verschwinden. Gespeichert wird
+/// erst beim Bestätigen.
 /// </summary>
 internal sealed class Schreibbedienung(
     Feldsitzung sitzung,
@@ -20,23 +25,74 @@ internal sealed class Schreibbedienung(
     Bausteinpflege pflege,
     Anheften anheften,
     Schreibwege wege,
-    Action<Baustein, Menuewahl> zahnrad)
+    Rueckziele zurueck,
+    Klickfolge klicks,
+    Bearbeitungswahl wahl,
+    Ablageholer ablage)
 {
-    // Länger wird ein Titel durch Tippen nicht; so lang darf ein Dateiname sein.
-    private const int LaengsterTitel = 255;
-
-    private const string ZwischenablageHinweis = "Zwischenablage geht im Editor noch nicht";
+    private const string Zuerst = "Zuerst das Ungespeicherte hier: speichern oder verwerfen.";
 
     // Nur ein geänderter Entwurf wird aufgehoben; es gibt nur einen.
     private Entwurf? Gehalten => sitzung.Entwurf is { Geaendert: true } entwurf ? entwurf : null;
 
-    /// <summary>Fragt nach dem Titel eines neuen Eintrags; vorgegeben ist das Gesuchte.</summary>
+    /// <summary>
+    /// Öffnet den Editor für einen neuen Eintrag; als Titel vorgegeben ist das Gesuchte. Wird außen bearbeitet,
+    /// fragt zuerst das Titelblatt nach dem Titel.
+    /// </summary>
     public void Neu(bool ablauf)
+    {
+        if (sitzung.Auswahl is not { } auswahl)
+        {
+            return;
+        }
+
+        if (Gehalten is { } gehalten)
+        {
+            Beginne(gehalten, Zuerst);
+            return;
+        }
+
+        var ziel = ablauf ? Titelziel.NeuerAblauf : Titelziel.NeuerBaustein;
+        var art = ablauf ? Herkunft.Ablauf : Herkunft.Datei;
+        var bezug = (auswahl.Gewaehlt as Baustein)?.Schluessel;
+        Beginne(new Entwurf(ziel, bezug, auswahl.Suche.Trim())
+        {
+            Inhalt = wahl.Aussen ? null : new Schreibtext(art, ablauf ? wege.Ablage.Ablaufvorlage : string.Empty),
+            ImTitel = true,
+        });
+    }
+
+    /// <summary>Am zurückgestellten Entwurf weiterschreiben.</summary>
+    public void Weiter()
+    {
+        if (Gehalten is { } gehalten)
+        {
+            Beginne(gehalten, rueckweg: Rueckweg.Raster);
+        }
+    }
+
+    /// <summary>
+    /// Öffnet außen und merkt sich „extern öffnen“, aber nur, wenn das Programm wirklich startet.
+    /// </summary>
+    /// <returns>Warum es nicht ging; nichts, wenn das Programm startet. Gemeldet ist es dann nicht.</returns>
+    public string? OeffneAussen(Baustein eintrag)
+    {
+        var fehler = pflege.BearbeiteAussen(eintrag);
+
+        if (fehler is null)
+        {
+            wahl.Merke(Bearbeitungsart.Extern);
+        }
+
+        return fehler;
+    }
+
+    /// <summary>Zeigt das Raster mit diesem Eintrag gewählt: Enter setzt ihn ein.</summary>
+    public void Waehle(string schluessel)
     {
         if (sitzung.Auswahl is { } auswahl)
         {
-            var ziel = ablauf ? Titelziel.NeuerAblauf : Titelziel.NeuerBaustein;
-            Beginne(new Entwurf(ziel, auswahl.Gewaehlt as Baustein, auswahl.Suche.Trim()));
+            buehne.Zeige(auswahl.WaehleEintrag(schluessel));
         }
     }
 
@@ -44,7 +100,7 @@ internal sealed class Schreibbedienung(
     {
         if (Gehalten is { } gehalten)
         {
-            Beginne(gehalten);
+            Beginne(gehalten, gehalten.Bezug == eintrag.Schluessel ? null : Zuerst);
             return;
         }
 
@@ -52,7 +108,7 @@ internal sealed class Schreibbedienung(
 
         if (name.Ok)
         {
-            Beginne(new Entwurf(Titelziel.Umbenennen, eintrag, name.Wert));
+            Beginne(new Entwurf(Titelziel.Umbenennen, eintrag.Schluessel, name.Wert) { ImTitel = true });
         }
         else
         {
@@ -60,15 +116,70 @@ internal sealed class Schreibbedienung(
         }
     }
 
-    /// <summary>Beim Öffnen: ein geänderter Entwurf steht gleich wieder da.</summary>
+    /// <summary>Öffnet den Text eines Eintrags im Editor; was der nicht kann, geht wie bisher nach außen.</summary>
+    public void Bearbeite(Baustein eintrag, Rueckweg rueckweg)
+    {
+        if (Gehalten is { } gehalten)
+        {
+            Beginne(gehalten, gehalten.Bezug == eintrag.Schluessel ? null : Zuerst);
+            return;
+        }
+
+        if (wahl.Aussen)
+        {
+            if (pflege.BearbeiteAussen(eintrag) is { } fehler)
+            {
+                buehne.Melde(fehler);
+            }
+
+            return;
+        }
+
+        switch (wege.Texte.Oeffne(eintrag))
+        {
+            case Oeffnung.Gelesen gelesen:
+                var inhalt = new Schreibtext(eintrag.Herkunft, gelesen.Text) { Stand = gelesen.Stand };
+                Beginne(
+                    new Entwurf(Titelziel.Bearbeiten, eintrag.Schluessel, gelesen.Name)
+                    {
+                        Titel = Editierpuffer.Am(gelesen.Name),
+                        Inhalt = inhalt,
+                    },
+                    rueckweg: rueckweg);
+                break;
+            case Oeffnung.NurAussen aussen:
+                // Das Feld ist danach zu: warum es nicht der eigene Editor war, steht beim nächsten Öffnen da.
+                if (pflege.BearbeiteAussen(eintrag) is { } misslungen)
+                {
+                    buehne.Melde(misslungen);
+                }
+                else
+                {
+                    sitzung.Nachricht = "Außen geöffnet: " + aussen.Grund.Satz();
+                }
+
+                break;
+            case Oeffnung.Gescheitert gescheitert:
+                buehne.Melde(gescheitert.Grund);
+                break;
+        }
+    }
+
+    /// <summary>Warum sich dieser Eintrag nur außen bearbeiten lässt; nichts, wenn der Editor ihn kann.</summary>
+    public Aussengrund? Aussengrund(Baustein eintrag) =>
+        wege.Texte.Oeffne(eintrag) is Oeffnung.NurAussen aussen ? aussen.Grund : null;
+
+    /// <summary>
+    /// Beim Öffnen: ein geänderter Entwurf steht gleich wieder da, ein zurückgestellter als Marke im Raster.
+    /// </summary>
     public void Wiederaufnehmen()
     {
         sitzung.Entwurf = Gehalten;
 
-        if (sitzung.Entwurf is { } entwurf)
+        if (sitzung.Entwurf is { Zurueckgestellt: false } entwurf)
         {
             wege.Zeichenbildung.Vergiss();
-            sitzung.Blatt = Blatt(entwurf, sitzung.Meldung);
+            sitzung.Blatt = Blatt(entwurf, sitzung.Meldung, Herkunftsort(entwurf));
             sitzung.Meldung = null;
         }
     }
@@ -78,24 +189,27 @@ internal sealed class Schreibbedienung(
     {
         switch (deutung.Befehl)
         {
-            case Tastenbefehl.Puffer when deutung.Schritt is { } schritt:
+            case Tastenbefehl.Puffer when deutung.Schritt is { } schritt && Schreibregeln.NimmtDerTitel(schritt):
                 Aendere(blatt, blatt.Entwurf.Titel.Wende(schritt));
                 return !deutung.Einmalig;
             case Tastenbefehl.Zwischenablage:
-                buehne.Zeige(blatt with { Hinweis = ZwischenablageHinweis });
+                buehne.Zeige(blatt with { Hinweis = Schreibregeln.ZwischenablageHinweis });
+                return false;
+            case Tastenbefehl.ZwischenablageEinfuegen:
+                FuegeAusZwischenablageEin();
                 return false;
             case Tastenbefehl.Einsetzen:
                 Bestaetige(blatt);
                 return false;
             case Tastenbefehl.BlattZurueck:
-                Verwirf(blatt.Entwurf);
+                Verwirf(blatt.Entwurf, Herkunftsort(blatt.Entwurf));
                 return false;
             default:
                 return false;
         }
     }
 
-    public void Klick(Titelblatt blatt, Platz platz, double x)
+    public void Klick(Titelblatt blatt, Platz platz, double x, double y)
     {
         switch (platz.Art)
         {
@@ -103,39 +217,45 @@ internal sealed class Schreibbedienung(
                 schliessen.Ausfuehren(); // der Entwurf bleibt
                 break;
             case Zielart.Titelfeld:
-                wege.Zeichenbildung.Vergiss();
-                Aendere(blatt, blatt.Entwurf.Titel.Setze(wege.Zeichner.Schreibstelle(blatt, x)));
+                Greife(blatt, platz, x, y);
+                break;
+            case Zielart.Einfuegen:
+                FuegeAusZwischenablageEin();
                 break;
             case Zielart.Einsetzen:
                 Bestaetige(blatt);
                 break;
             case Zielart.Zurueck:
-                Verwirf(blatt.Entwurf);
+                Verwirf(blatt.Entwurf, Herkunftsort(blatt.Entwurf));
                 break;
         }
     }
 
-    private void Beginne(Entwurf neu)
+    /// <returns>Ob dort geschrieben wird und die Maus markieren darf.</returns>
+    public bool Greife(Titelblatt blatt, Platz platz, double x, double y)
     {
-        var entwurf = Gehalten ?? neu;
-        wiederholung.Stoppe(); // eine gehaltene Taste des Rasters wirkt hier nicht weiter
+        if (platz.Art != Zielart.Titelfeld)
+        {
+            return false;
+        }
+
+        wiederholung.Stoppe(); // eine noch gehaltene Taste wirkt nicht dort weiter, wohin die Maus den Cursor setzt
         wege.Zeichenbildung.Vergiss();
-        sitzung.Entwurf = entwurf;
-        buehne.Zeige(Blatt(entwurf, null));
+        var doppelt = klicks.Doppelt(x, y);
+        var bisher = blatt.Entwurf.Titel;
+        var stelle = wege.Zeichner.Schreibstelle(bisher, x);
+        Aendere(blatt, doppelt
+            ? bisher.MarkiereWort(stelle)
+            : bisher.Setze(stelle, markierend: sitzung.Spur.Haltung.Umschalt));
+        return true;
     }
 
-    private Titelblatt Blatt(Entwurf entwurf, string? hinweis) =>
-        new(entwurf) { Sammlung = Sammlung(entwurf), Hinweis = hinweis };
-
-    private string? Sammlung(Entwurf entwurf) => entwurf.Ziel == Titelziel.Umbenennen
-        ? entwurf.Bezug is { Kategorie.Length: > 0 } eintrag ? eintrag.Kategorie : null
-        : wege.Eintraege.Sammlung(entwurf.Bezug, entwurf.Ziel == Titelziel.NeuerAblauf);
+    public void Ziehe(Titelblatt blatt, double x) => Aendere(
+        blatt, blatt.Entwurf.Titel.Setze(wege.Zeichner.Schreibstelle(blatt.Entwurf.Titel, x), markierend: true));
 
     private void Aendere(Titelblatt blatt, Editierpuffer titel)
     {
-        var bisher = blatt.Entwurf.Titel;
-
-        if (titel == bisher || titel.Text.Length > Math.Max(LaengsterTitel, bisher.Text.Length))
+        if (titel == blatt.Entwurf.Titel || Schreibregeln.TitelZuLang(blatt.Entwurf.Titel, titel))
         {
             return;
         }
@@ -145,58 +265,195 @@ internal sealed class Schreibbedienung(
         buehne.Zeige(blatt with { Entwurf = entwurf, Hinweis = null });
     }
 
+    private void FuegeAusZwischenablageEin() => ablage.Hole((blatt, lesung) => Fuege((Titelblatt)blatt, lesung));
+
+    // Wie im Titelfeld des Editors: einzeilig, ganz oder gar nicht, als ein Schritt.
+    private void Fuege(Titelblatt blatt, Ablagelesung lesung)
+    {
+        var gelesen = Ablageholer.Text(lesung);
+
+        if (!gelesen.Ok)
+        {
+            buehne.Zeige(blatt with { Hinweis = gelesen.Fehler });
+            return;
+        }
+
+        var text = Schreibregeln.Einzeilig(gelesen.Wert);
+
+        if (text.Length == 0)
+        {
+            return;
+        }
+
+        var titel = blatt.Entwurf.Titel.FuegeEin(text);
+
+        if (Schreibregeln.TitelZuLang(blatt.Entwurf.Titel, titel))
+        {
+            buehne.Zeige(blatt with { Hinweis = Schreibregeln.TitelLaenger });
+            return;
+        }
+
+        wege.Zeichenbildung.Vergiss();
+        var entwurf = blatt.Entwurf with { Titel = titel };
+        sitzung.Entwurf = entwurf;
+        buehne.Zeige(blatt with { Entwurf = entwurf, Hinweis = Ablageholer.Warnung(lesung) });
+    }
+
+    /// <summary>
+    /// Verwirft den Entwurf. Danach steht, wo er herkam: Zahnrad oder Vorschau des Eintrags, solange es ihn gibt,
+    /// sonst das Raster.
+    /// </summary>
+    public void Verwirf(Entwurf entwurf, Rueckweg rueckweg)
+    {
+        wiederholung.Stoppe();
+        wege.Zeichenbildung.Vergiss();
+        sitzung.Entwurf = null;
+        var eintrag = entwurf.Bezug is { } bezug ? sitzung.Bestand.Finde(bezug) : null;
+
+        if (eintrag is null || rueckweg == Rueckweg.Raster)
+        {
+            buehne.Raeume();
+        }
+        else if (rueckweg == Rueckweg.Vorschau)
+        {
+            buehne.Raeume();
+            zurueck.Vorschau(eintrag);
+        }
+        else
+        {
+            zurueck.Zahnrad(
+                eintrag, entwurf.Ziel == Titelziel.Umbenennen ? Menuewahl.Umbenennen : Menuewahl.Bearbeiten);
+        }
+    }
+
+    /// <summary>
+    /// Geschrieben ist geschrieben: was am alten Schlüssel hing, zieht mit, und der Bestand wird neu gelesen.
+    /// </summary>
+    /// <returns>Was nicht gelang; nichts, wenn alles mitging.</returns>
+    public string? ZieheNach(Baustein alt, string schluessel, string? warnung)
+    {
+        var umgezogen = alt.Schluessel != schluessel;
+        var verlauf = !umgezogen || anheften.Benenne(alt.Schluessel, schluessel);
+        var freigabe = !umgezogen || alt.Herkunft != Herkunft.Ablauf
+            || wege.Freigaben.Ziehe(alt.Schluessel, schluessel);
+        pflege.Erneuere();
+
+        string?[] offen =
+        [
+            warnung,
+            verlauf ? null : "Favorit und Zählstand sind nicht gespeichert.",
+            freigabe ? null : "Die Freigabe ging nicht mit.",
+        ];
+        return offen.Any(o => o is not null) ? string.Join(' ', offen.OfType<string>()) : null;
+    }
+
+    private void Beginne(Entwurf entwurf, string? hinweis = null, Rueckweg? rueckweg = null)
+    {
+        wiederholung.Stoppe(); // eine gehaltene Taste des Rasters wirkt hier nicht weiter
+        wege.Zeichenbildung.Vergiss();
+        var offen = entwurf.Zurueckgestellt ? entwurf with { Zurueckgestellt = false } : entwurf;
+        sitzung.Entwurf = offen;
+        buehne.Zeige(Blatt(offen, hinweis, rueckweg ?? Herkunftsort(offen)));
+    }
+
+    // Woher man kommt, wenn nichts anderes bekannt ist: ein neuer Eintrag hat noch kein Zahnrad.
+    private static Rueckweg Herkunftsort(Entwurf entwurf) => entwurf.Neu ? Rueckweg.Raster : Rueckweg.Zahnrad;
+
+    // Titelblatt oder Editor, je nachdem, ob ein Text dazugehört.
+    private Blatt Blatt(Entwurf entwurf, string? hinweis, Rueckweg rueckweg) => entwurf.Inhalt is null
+        ? new Titelblatt(entwurf) { Sammlung = Sammlung(entwurf), Hinweis = hinweis }
+        : new Editorblatt(entwurf)
+        {
+            Sammlung = Sammlung(entwurf),
+            Hinweis = hinweis,
+            Rueckweg = rueckweg,
+            Extern = wahl.Aussen,
+        };
+
+    // Wo der Eintrag steht oder stehen wird; eine geänderte Vorlage kommt als eigene Fassung in die eigene.
+    private string? Sammlung(Entwurf entwurf)
+    {
+        var eintrag = entwurf.Bezug is { } bezug ? sitzung.Bestand.Finde(bezug) : null;
+
+        if (entwurf.Neu)
+        {
+            return wege.Eintraege.Sammlung(eintrag, entwurf.Ziel == Titelziel.NeuerAblauf);
+        }
+
+        return entwurf.Inhalt is { Art: Herkunft.Vorlage }
+            ? wege.Eintraege.Sammlung(null, ablauf: false)
+            : eintrag is { Kategorie.Length: > 0 } ? eintrag.Kategorie : null;
+    }
+
+    // Abgelehntes lässt das Blatt stehen, damit man den Namen gleich ändern kann.
     private void Bestaetige(Titelblatt blatt)
     {
         var entwurf = blatt.Entwurf;
         wiederholung.Stoppe(); // nach einem Klick auf den Knopf tippt eine noch gehaltene Taste nicht weiter
         wege.Zeichenbildung.Vergiss();
 
-        if (entwurf is { Ziel: Titelziel.Umbenennen, Bezug: { } eintrag })
+        if (entwurf.Neu)
         {
-            Benenne(blatt, eintrag);
+            LegeAn(blatt);
+            return;
+        }
+
+        var eintrag = sitzung.Bestand.Finde(entwurf.Bezug!);
+        var name = entwurf.Name;
+
+        if (eintrag is null)
+        {
+            buehne.Zeige(blatt with { Hinweis = "Diesen Eintrag gibt es nicht mehr." });
+        }
+        else if (name == entwurf.Anfang.Trim())
+        {
+            sitzung.Entwurf = null;
+            zurueck.Zahnrad(eintrag, Menuewahl.Umbenennen);
+        }
+        else if (name.Length == 0)
+        {
+            buehne.Zeige(blatt with { Hinweis = Schreibregeln.LeererName });
         }
         else
         {
-            LegeAn(entwurf);
+            Benenne(blatt, eintrag, name);
         }
     }
 
-    private void LegeAn(Entwurf entwurf)
+    // Das Titelblatt eines neuen Eintrags, der außen bearbeitet wird: jetzt anlegen und gleich öffnen.
+    private void LegeAn(Titelblatt blatt)
     {
-        var (gespeichert, neu) = pflege.LegeAn(entwurf.Ziel == Titelziel.NeuerAblauf, entwurf.Name, entwurf.Bezug);
+        var entwurf = blatt.Entwurf;
+        var ablauf = entwurf.Ziel == Titelziel.NeuerAblauf;
+        var nahe = entwurf.Bezug is { } bezug ? sitzung.Bestand.Finde(bezug) : null;
+        var angelegt = pflege.LegeAn(ablauf, entwurf.Name, nahe, ablauf ? wege.Ablage.Ablaufvorlage : string.Empty);
 
-        // Nur nach dem Speichern weg: scheitert es, steht der Titel beim nächsten „Neu“ wieder da.
-        if (!gespeichert)
+        if (!angelegt.Ok)
         {
+            buehne.Zeige(blatt with { Hinweis = angelegt.Fehler });
             return;
         }
 
         sitzung.Entwurf = null;
+        Waehle(angelegt.Wert);
 
-        if (neu is not null)
+        if (sitzung.Bestand.Finde(angelegt.Wert) is not { } neu)
         {
-            zahnrad(neu, Menuewahl.Bearbeiten);
+            return;
+        }
+
+        if (!wahl.Aussen)
+        {
+            Bearbeite(neu, Rueckweg.Raster); // inzwischen ist „im Feld“ gewählt
+        }
+        else if (OeffneAussen(neu) is { } fehler)
+        {
+            buehne.Melde("Angelegt. " + fehler);
         }
     }
 
-    // Abgelehntes lässt das Blatt stehen, damit man den Namen gleich ändern kann.
-    private void Benenne(Titelblatt blatt, Baustein eintrag)
+    private void Benenne(Titelblatt blatt, Baustein eintrag, string name)
     {
-        var name = blatt.Entwurf.Name;
-
-        if (name == blatt.Entwurf.Anfang.Trim())
-        {
-            sitzung.Entwurf = null;
-            ZurueckZum(eintrag.Schluessel);
-            return;
-        }
-
-        if (name.Length == 0)
-        {
-            buehne.Zeige(blatt with { Hinweis = "Der Name darf nicht leer sein." });
-            return;
-        }
-
         var umbenannt = wege.Eintraege.Benenne(eintrag, name);
 
         if (!umbenannt.Ok)
@@ -206,57 +463,14 @@ internal sealed class Schreibbedienung(
         }
 
         sitzung.Entwurf = null;
-        ZieheNach(eintrag, umbenannt.Wert);
-    }
 
-    // Der Name ist geschrieben: was am alten Schlüssel hing, zieht mit. Was nicht gelingt, wird gesagt.
-    private void ZieheNach(Baustein alt, Umbenannt neu)
-    {
-        var umgezogen = alt.Schluessel != neu.Schluessel;
-        var verlauf = !umgezogen || anheften.Benenne(alt.Schluessel, neu.Schluessel);
-        var freigabe = !umgezogen || alt.Herkunft != Herkunft.Ablauf
-            || wege.Freigaben.Ziehe(alt.Schluessel, neu.Schluessel);
-        pflege.Erneuere();
-
-        string?[] offen =
-        [
-            neu.Warnung,
-            verlauf ? null : "Favorit und Zählstand sind nicht gespeichert.",
-            freigabe ? null : "Die Freigabe ging nicht mit.",
-        ];
-
-        if (offen.Any(o => o is not null))
+        if (ZieheNach(eintrag, umbenannt.Wert.Schluessel, umbenannt.Wert.Warnung) is { } offen)
         {
-            buehne.Melde("Umbenannt, aber: " + string.Join(' ', offen.OfType<string>()));
+            buehne.Melde("Umbenannt, aber: " + offen);
         }
-        else
+        else if (sitzung.Bestand.Finde(umbenannt.Wert.Schluessel) is { } neu)
         {
-            ZurueckZum(neu.Schluessel);
-        }
-    }
-
-    private void Verwirf(Entwurf entwurf)
-    {
-        wiederholung.Stoppe();
-        wege.Zeichenbildung.Vergiss();
-        sitzung.Entwurf = null;
-
-        if (entwurf is { Ziel: Titelziel.Umbenennen, Bezug: { } eintrag })
-        {
-            ZurueckZum(eintrag.Schluessel);
-        }
-        else
-        {
-            buehne.Raeume();
-        }
-    }
-
-    // Ins Zahnrad des Eintrags, „Umbenennen“ vorgewählt; gibt es ihn nicht mehr, ins Raster.
-    private void ZurueckZum(string schluessel)
-    {
-        if (sitzung.Bestand.Finde(schluessel) is { } eintrag)
-        {
-            zahnrad(eintrag, Menuewahl.Umbenennen);
+            zurueck.Zahnrad(neu, Menuewahl.Umbenennen);
         }
         else
         {

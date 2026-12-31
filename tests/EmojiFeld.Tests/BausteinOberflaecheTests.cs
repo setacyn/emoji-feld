@@ -225,7 +225,7 @@ public sealed class BausteinOberflaecheTests
         Assert.Equal(
             [
                 Menuewahl.TasteLegen, Menuewahl.TasteLoesen, Menuewahl.Bearbeiten, Menuewahl.Umbenennen,
-                Menuewahl.Vorschau, Menuewahl.Art, Menuewahl.Sofort, Menuewahl.Danach, Menuewahl.Favorit,
+                Menuewahl.Vorschau, Menuewahl.Oeffnen, Menuewahl.Art, Menuewahl.Sofort, Menuewahl.Danach, Menuewahl.Favorit,
             ],
             _welt.Menuebild!.Punkte.Select(p => p.Wahl));
         Tippe(F2);
@@ -344,6 +344,7 @@ public sealed class BausteinOberflaecheTests
     [Fact]
     public void E_im_Zahnrad_oeffnet_den_Editor_und_das_Feld_schliesst()
     {
+        _welt.NurAussen["datei:gruss"] = Aussengrund.Steuerzeichen; // der fremde Editor
         Waehle("datei:gruss");
 
         Tippe(F2, TasteE);
@@ -375,11 +376,12 @@ public sealed class BausteinOberflaecheTests
         Waehle("datei:konzept");
 
         Tippe(Tastencodes.Einfg);
-        Assert.Empty(_welt.Getan); // erst der Titel
-        Tippe(Tastencodes.Enter);
+        Assert.Empty(_welt.Getan); // erst der Editor
+        Mit(Tastencodes.StrgLinks, Tastencodes.Enter);
 
         Assert.Equal(["lege an Neuer Baustein bei datei:konzept"], _welt.Getan);
-        Assert.Equal(("datei:neu", Menuewahl.Bearbeiten), (_welt.Menuebild!.Eintrag.Schluessel, _welt.Menuebild.Gewaehlt.Wahl));
+        Assert.Null(_welt.Blattbild);
+        Assert.Equal("datei:neu", _welt.Rasterbild!.Gewaehlt!.Schluessel);
     }
 
     [Fact]
@@ -389,7 +391,7 @@ public sealed class BausteinOberflaecheTests
         _welt.Belegung[101] = "x";
         Tippe(101, Tastencodes.Einfg);
         Assert.Empty(_welt.Getan);
-        Tippe(Tastencodes.Enter);
+        Mit(Tastencodes.StrgLinks, Tastencodes.Enter);
         Assert.Equal("lege an x bei -", _welt.Getan[^1]);
 
         _feld.Umschalten();
@@ -529,6 +531,7 @@ public sealed class BausteinOberflaecheTests
     public void Ein_Vorschau_Knopf_oeffnet_den_Editor()
     {
         _welt.Texte["datei:konzept"] = Ergebnis<string>.Gut("a\nb");
+        _welt.NurAussen["datei:konzept"] = Aussengrund.ZuGross; // der fremde Editor
         Waehle("datei:konzept");
         Tippe(Tastencodes.Enter);
 

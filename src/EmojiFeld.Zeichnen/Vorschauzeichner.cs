@@ -7,16 +7,12 @@ using SkiaSharp;
 namespace EmojiFeld.Zeichnen;
 
 /// <summary>Die Vorschau eines langen Textes (Name, Text, Einfügeart, Knöpfe) und die eines Ablaufs.</summary>
-internal sealed class Vorschauzeichner(Func<Feldmass> masse, Schriftbild schrift) : IDisposable
+internal sealed class Vorschauzeichner(Func<Feldmass> masse, Schriftbild schrift)
 {
     private Feldmass Mass => masse();
 
-    private const string Festbreite = "Noto Sans Mono";
-
     // So weit rückt in einer Ablauf-Vorschau die Fortsetzung eines Schritts ein, wie dessen Nummer breit ist.
     private const string Folgeeinzug = "    ";
-
-    private readonly Textsatz _fest = new(Festbreite, eingehegt: true);
 
     private float Zeilenhoehe => MathF.Ceiling(schrift.Kleingrad * 1.45f);
 
@@ -26,7 +22,7 @@ internal sealed class Vorschauzeichner(Func<Feldmass> masse, Schriftbild schrift
     // geteilt: was eingesetzt wird, ist zu sehen oder zu erreichen.
     public IReadOnlyList<string> Umbreche(string text)
     {
-        var spalten = (int)((Mass.Textfeld.Breite - 18) / Math.Max(1, _fest.Breite("M", schrift.Kleingrad)));
+        var spalten = (int)((Mass.Textfeld.Breite - 18) / Math.Max(1, schrift.Fest.Breite("M", schrift.Kleingrad)));
         var messumbruch = Messumbruch();
         var zeilen = new List<string>();
 
@@ -49,7 +45,7 @@ internal sealed class Vorschauzeichner(Func<Feldmass> masse, Schriftbild schrift
 
     // Gemessen wird mit demselben Satz, der zeichnet (MaleZeilen).
     private Messumbruch Messumbruch() =>
-        new(zeile => _fest.Breite(zeile, schrift.Kleingrad), Mass.Textfeld.Breite - 18f);
+        new(zeile => schrift.Fest.Breite(zeile, schrift.Kleingrad), Mass.Textfeld.Breite - 18f);
 
     // Was die Schriften dieses Rechners leer malen, wird benannt. Die Teile der Emojis bleiben: über sie ist schon
     // entschieden.
@@ -63,7 +59,7 @@ internal sealed class Vorschauzeichner(Func<Feldmass> masse, Schriftbild schrift
             if (!leer.TryGetValue(rune, out var malNichts))
             {
                 malNichts = leer[rune] =
-                    rune.Value != ' ' && !Unsichtbares.IstIgnorierbar(rune) && _fest.MaltNichts(rune);
+                    rune.Value != ' ' && !Unsichtbares.IstIgnorierbar(rune) && schrift.Fest.MaltNichts(rune);
             }
 
             ergebnis.Append(malNichts ? Unsichtbares.Name(rune) : rune.ToString());
@@ -136,7 +132,7 @@ internal sealed class Vorschauzeichner(Func<Feldmass> masse, Schriftbild schrift
         }
     }
 
-    public void Dispose() => _fest.Dispose();
+
 
     private string Startwort(bool freigegeben, int breite)
     {
@@ -173,7 +169,7 @@ internal sealed class Vorschauzeichner(Func<Feldmass> masse, Schriftbild schrift
         foreach (var (zeile, wichtig) in zeilen.Skip(erste).Take(SichtbareZeilen))
         {
             pinsel.Color = wichtig ? Schriftbild.Warnfarbe : schrift.Farben.Schrift;
-            _fest.Zeichne(leinwand, zeile, feld.X + 8, y, schrift.Kleingrad, pinsel);
+            schrift.Fest.Zeichne(leinwand, zeile, feld.X + 8, y, schrift.Kleingrad, pinsel);
             y += Zeilenhoehe;
         }
 

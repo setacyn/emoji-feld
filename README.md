@@ -3,7 +3,8 @@
 Emoji-Auswahl für KDE Plasma 6 unter Wayland (Win+.): Das Feld erscheint sofort am
 Textcursor, Pfeile wählen, Enter setzt ein, der Fokus bleibt im Programm. Tippen sucht. Bei offenem Feld
 setzen eigene Strg-Tasten Zeichen und Textbausteine ein. [Abläufe](#abläufe) tippen Text, Tasten und Pausen
-nacheinander. Ohne Zwischenablage.
+nacheinander. Eingesetzt wird ohne die Zwischenablage; gelesen wird sie nur, wenn du
+im Editor oder Titel [einfügst](#editor-im-feld).
 
 ![Start-Ansicht mit Favoriten, Häufig und Zuletzt](docs/feld.png)
 ![Suche nach „herz“](docs/suche.png)
@@ -33,7 +34,7 @@ ist, wird nichts umsortiert: Einträge und Auswahl bleiben, wo sie sind; die neu
 
 | Taste / Ereignis | Wirkung |
 |---|---|
-| Win+. (`emoji-feld umschalten`) | Feld öffnen; erneut: schließen. Läuft ein Ablauf: anhalten |
+| Win+. (`emoji-feld umschalten`) | Feld öffnen; erneut: schließen. Läuft ein Ablauf: anhalten. Ungespeichertes aus dem Editor bleibt |
 | ← → ↑ ↓ · Pos1 · Ende · Bild↑↓ | Auswahl bewegen, mit Tastenwiederholung |
 | Tab / Umschalt+Tab | nächster / voriger Abschnitt, am Rand in die nächste Ansicht |
 | Strg+Tab / Strg+Umschalt+Tab | nächste / vorige Ansicht |
@@ -49,14 +50,15 @@ ist, wird nichts umsortiert: Einträge und Auswahl bleiben, wo sie sind; die neu
 | Strg+belegte Taste | den Baustein darauf einsetzen ([Bausteine](#tasten-und-bausteine)) |
 | Strg allein halten (0,3 s) | Tastenbild: was wo liegt; Loslassen blendet es aus |
 | F2, ⚙ | Zahnrad des gewählten Eintrags |
-| Einfg / Umschalt+Einfg (in „Bausteine“ und Suche) | neuer Baustein ([Titel](#titel-und-umbenennen)) / Datenordner öffnen |
+| F3, Klick auf die Marke „✎ F3“ | am zurückgestellten [Entwurf](#editor-im-feld) weiterschreiben; ohne Entwurf geht F3 ins Programm |
+| Einfg / Umschalt+Einfg (in „Bausteine“ und Suche) | neuer Baustein im [Editor](#editor-im-feld) / Datenordner öffnen |
 | Satzzeichen, unbelegte Strg-Kürzel, Alt-Kürzel, andere Tasten | Feld zu, die Taste geht ins Programm |
 | Mausrad | rollen |
 | Ziehen an der Kopfleiste (abschaltbar: `"verschieben": false`) | Feld verschieben; es bleibt dort bis zum Schließen |
 | Ziehen an der Ecke unten rechts | mehr oder weniger Spalten und Zeilen ([Größe](#größe)) |
 | Strg+Mausrad, Strg+Plus / Minus | alles größer oder kleiner |
 | Doppelklick auf die Ecke, Strg+0 | Standardgröße |
-| Fokuswechsel | Feld zu |
+| Fokuswechsel | Feld zu; Ungespeichertes aus Editor und Titel bleibt |
 | Passwortfeld | Feld öffnet nicht, keine Taste wird gelesen; ein Ablauf endet |
 | Programm ohne Textfeld (X11) | die Ersatz-Auswahl startet |
 
@@ -110,6 +112,8 @@ Alles geht sichtbar (Maus) und mit der Tastatur:
 | Belegung sehen | ⌨ | Strg halten |
 | Belegtes einsetzen | Klick im Tastenbild | Strg+Taste |
 | Text bearbeiten | ⚙ → „Text bearbeiten“, Knopf in der Vorschau | F2, E |
+| Extern bearbeiten | Häkchen „extern öffnen“ im Editor | Strg+E |
+| Zurück zum Editor im Feld | ⚙ → „Öffnen ‹ außen ›“ | F2, auf „Öffnen“ ← → |
 | Umbenennen | ⚙ → „Umbenennen“ | F2, U |
 | Neuer Baustein | „＋ Neu“ | Einfg |
 | Neuer Ablauf | „＋ Neuer Ablauf“ | |
@@ -118,9 +122,8 @@ Alles geht sichtbar (Maus) und mit der Tastatur:
 Das Zahnrad stellt je Baustein ein: Einfügeart, ohne Vorschau, „Danach“ (Feld zu, offen oder wie
 eingestellt) und Favorit; auch Emojis und Zeichen lassen sich dort auf eine Taste legen. Beim Belegen zählt
 die nächste Taste, mit oder ohne Strg; ist sie vergeben oder ein geläufiges Programmkürzel, fragt das Feld
-nach. „Text bearbeiten“ öffnet die Datei mit `editor` (eine Vorlage wird dafür nach `bausteine/Eigene.md`
-kopiert, ihre Tasten ziehen mit). „＋ Neu“ fragt nach dem [Titel](#titel-und-umbenennen) und hängt den Baustein
-an die gewählte Sammlung, sonst an `Eigene.md`.
+nach. „Text bearbeiten“ öffnet den Text im [Editor des Felds](#editor-im-feld). „＋ Neu“ öffnet ihn für einen
+neuen Baustein; beim Speichern wird er an die gewählte Sammlung gehängt, sonst an `Eigene.md`.
 
 Bei **offenem** Feld setzt Strg zusammen mit einer belegten Taste einen Text ein; die Taste erreicht das
 Programm dann nicht. Bei geschlossenem Feld (nie geöffnet oder nach Esc) bleibt alles wie gewohnt, Strg+Pfeil
@@ -220,11 +223,76 @@ Werk (Pfeile und Strg+.); wer sie nicht will, schreibt `"tasten": {}`. `"kuerzel
 die Pfeile ab, `"aus"` alle. Eine vorhandene Datei mit `tasten` bleibt, wie sie ist: Strg+. kommt dort mit
 der Zeile `".": { "text": "…" }` oder über das Zahnrad dazu.
 
+## Editor im Feld
+
+„Text bearbeiten“ (⚙, Taste E, Knopf unter der Vorschau), „＋ Neu“, Einfg und „＋ Neuer Ablauf“ schreiben in der
+Fläche des Felds: Titel, mehrzeiliger Text mit Wortumbruch und Rollbalken, darunter Speichern, „Später“ und
+Verwerfen. Vorgegeben und markiert ist bei einem neuen Eintrag das Gesuchte, ein neuer Ablauf beginnt mit einer
+Vorlage. Geschrieben wird erst mit „Speichern“; dann steht der Eintrag im Raster gewählt, Enter setzt ihn ein.
+
+| im Editor | Taste | Maus |
+|---|---|---|
+| speichern | Strg+Enter, Strg+S | „Speichern“ |
+| „Später“: zurück ins Raster, Entwurf bleibt | F3 | „Später“ |
+| verwerfen (geändert: erst Rückfrage) | Esc | „Verwerfen“ |
+| Feld zu, Entwurf bleibt | Win+. | ✕ |
+| extern öffnen und Wahl merken | Strg+E | Häkchen „extern öffnen“ |
+| Titel → Text | Enter oder Tab im Titel | Klick ins Feld |
+| Umbruch, Tabulator / in den Titel | Enter, Tab / Umschalt+Tab | |
+| Cursor | ← → ↑ ↓, Pos1, Ende, Bild↑↓; mit Strg wortweise bzw. an Anfang oder Ende des Texts | Klick |
+| markieren | Umschalt + Cursor-Taste, Strg+A | Ziehen, Doppelklick (Wort), Umschalt+Klick |
+| löschen | Rücktaste, Entf; mit Strg wortweise | |
+| einfügen aus der Zwischenablage | Strg+V | Klemmbrett oben rechts |
+| rückgängig / wiederholen | Strg+Z / Strg+Y, Strg+Umschalt+Z | ↶ ↷ |
+| rollen, zoomen | Strg+Plus / Minus / 0 | Rad, Strg+Rad |
+| Akzent | tote Taste, dann Buchstabe; `^` und Backtick mit Leertaste, `´` zweimal | |
+
+Halten wiederholt Zeichen, Cursor und Löschen. Im Editor gehört jede Taste dem Feld: Es gelten keine
+Strg-Kürzel der Bausteine, und Alt und Meta erreichen das Programm nicht. **Kopieren und Ausschneiden gibt es
+nicht** (Strg+C und Strg+X sagen es).
+
+**Einfügen.** Strg+V oder das Klemmbrett ersetzt die Markierung durch den Text der Zwischenablage; ein
+Zurücknehmen nimmt ihn wieder weg. In den Titel kommt er einzeilig: Umbrüche und Tabulatoren werden Leerzeichen,
+die Ränder fallen weg; ein fester Titel nimmt nichts an. Eingefügt wird ganz oder gar nicht, mit Hinweis: nur
+UTF-8, aus `\r\n` wird `\n`, andere Steuerzeichen als Umbruch und Tabulator nicht, nichts über 64 KiB (Text) bzw.
+255 Zeichen (Titel), und nach einer Sekunde ohne Antwort des anderen Programms nichts mehr. Schließt du vorher den
+Editor oder wechselst das Feld, verfällt der Text; ins Programm geht er nie. Hat die Quelle ihn als Kennwort
+markiert (`x-kde-passwordManagerHint`), wird er eingefügt und das Feld warnt: Er steht dann im Klartext im
+[Entwurf](#editor-im-feld) und nach dem Speichern in deiner Datei.
+
+**Bytegleich und ohne Überschreiben.** Ersetzt wird nur der Text des Eintrags (beim Umbenennen auch seine
+Markenzeile); Kennung am Dateianfang, Umbruchart, Leerzeilen und die übrigen Einträge bleiben. Hat sich die Datei
+seit dem Öffnen geändert oder gibt es den Eintrag nicht mehr, wird nichts geschrieben, und das Feld fragt: „Als
+neuen Eintrag anlegen“ (Strg+Enter), „Weiter“ (Esc) oder „Verwerfen“ (Strg+Entf). Eine geänderte Vorlage wird erst
+beim Speichern als eigene Fassung nach `bausteine/Eigene.md` geschrieben (ihre Tasten ziehen mit).
+
+**Was das Feld nicht bearbeitet,** öffnet es mit dem Programm aus `editor`: Verweise (die verlinkte Datei
+schreibt das Feld nie), Texte über 64 KiB, Dateien, die kein UTF-8 sind, und Texte mit Steuerzeichen. Warum,
+steht im ⚙ und beim nächsten Öffnen in der Fußzeile.
+
+**Entwurf.** Ungespeichertes steht nach Fensterwechsel, ✕, Win+. oder einem Passwortfeld beim nächsten Öffnen
+wieder da, auch nach einem Neustart des Dienstes; nach „Später“ als Marke „✎ F3“ (wo Platz ist mit Wort) links in
+der Fußzeile des Rasters, der Name des gewählten Eintrags bleibt daneben stehen. Er liegt in
+`~/.local/state/emoji-feld/entwurf.json` (nur für dich lesbar, 0600): spätestens etwa eine halbe Sekunde nach einer
+Änderung, sofort beim Schließen des Felds und beim Ende des Dienstes (`ende`, Signal wie SIGTERM). Wird der Dienst
+hart beendet (`kill -9`), fehlt höchstens, was in etwa der letzten halben Sekunde getippt wurde. Nach Speichern oder
+Verwerfen ist die Datei weg. Ist sie beschädigt oder von einer neueren Version, wird sie als
+`entwurf.json.kaputt-…` bzw. `….neuer-…` aufbewahrt. Es gibt **einen** Entwurf:
+„Neu“, „Bearbeiten“ und „Umbenennen“ zeigen zuerst ihn.
+
+**Extern öffnen.** Das Häkchen gilt für alle Einträge. Angehakt geht der Eintrag sofort im Programm aus `editor`
+auf; bei ungespeicherten Änderungen fragt das Feld vorher „Speichern und öffnen“, bei einem neuen Eintrag immer
+„Anlegen und öffnen“, denn vorher ist nichts geschrieben. Gemerkt wird die Wahl nur, wenn das Programm startet
+(`~/.local/state/emoji-feld/bearbeiten.json`; gleicht sie der Einstellung `bearbeiten`, entfällt die Datei).
+Solange „außen“ gewählt ist, gehen „Text bearbeiten“ und „Bearbeiten“ unter der Vorschau direkt nach außen, und
+„＋ Neu“ fragt im Feld zuerst den [Titel](#titel-und-umbenennen); eine Vorlage wird dabei schon beim Öffnen nach
+`bausteine/Eigene.md` kopiert. Zurück führt ⚙ → „Öffnen ‹ außen ›“.
+
 ## Titel und Umbenennen
 
-„＋ Neu“, „＋ Neuer Ablauf“ und Einfg zeigen im Feld ein Titelblatt. Vorgegeben und markiert ist das Gesuchte:
-Tippen ersetzt es. Erst Enter oder „Anlegen“ schreibt (leer: „Neuer Baustein“ bzw. „Neuer Ablauf“), Esc oder
-„Abbrechen“ nicht.
+Wird extern bearbeitet, zeigen „＋ Neu“, „＋ Neuer Ablauf“ und Einfg im Feld ein Titelblatt. Vorgegeben und
+markiert ist das Gesuchte: Tippen ersetzt es. Erst Enter oder „Anlegen“ schreibt (leer: „Neuer Baustein“ bzw.
+„Neuer Ablauf“) und öffnet das Programm; Esc oder „Abbrechen“ schreibt nichts.
 
 „Umbenennen“ im ⚙ (Taste U) gibt es für eigene Bausteine, Abläufe und Verweise, nicht für Vorlagen, Texttasten und
 Zeichen. In einer Sammlung ändert sich nur die Zeile `=== Name`, eine Datei ohne Marke heißt um (die Endung
@@ -246,9 +314,9 @@ Verweis zeigt, und eine `bausteine.json`, die sich nicht lesen lässt oder neuer
 
 Solange das Titelblatt offen ist, gehört jede Taste dem Feld: Nichts geht ins Programm, es gelten keine
 Strg-Kürzel der Bausteine, und Alt und Meta erreichen das Programm nicht. Strg+Plus, Minus, 0 und Strg+Mausrad
-zoomen wie sonst. **Die Zwischenablage geht im Titel nicht** (Strg+C, X, V zeigen einen Hinweis). Ein geänderter
-Titel, den du nicht bestätigt hast, steht nach Fensterwechsel, ✕ oder Win+. beim nächsten Öffnen wieder da; er
-liegt nur im Speicher und geht mit dem Ende des Dienstes verloren. `einsetzen` wird währenddessen abgelehnt.
+zoomen wie sonst. Strg+V und das Klemmbrett [fügen ein](#editor-im-feld), Strg+C und Strg+X zeigen einen Hinweis.
+Ein geänderter, noch nicht bestätigter Titel wird wie ein [Entwurf](#editor-im-feld) aufbewahrt. `einsetzen` wird währenddessen
+abgelehnt.
 
 ## Abläufe
 
@@ -291,10 +359,14 @@ Windows-Taste (`meta+`) und Mausklicks gibt es nicht.
 | Starten | Eintrag mit ▶ anklicken | Strg+belegte Taste, Enter, `emoji-feld einsetzen <Name>` |
 | Stoppen | Klick auf die Laufanzeige | jede Taste (oder Esc), Win+., `emoji-feld stopp` |
 | Alle Schritte ansehen | ⚙ → „Ansehen“ | F2 |
-| Ändern | ⚙ → „Text bearbeiten“ | F2, E |
-| Neu | „＋ Neuer Ablauf“ (fragt nach dem Titel; Vorlage mit Erklärung) | |
+| Ändern | ⚙ → „Text bearbeiten“ ([Editor](#editor-im-feld)) | F2, E |
+| Neu | „＋ Neuer Ablauf“ (Editor mit Vorlage und Erklärung) | |
 | Stoppart | ⚙ → „Stopp ‹ jede Taste / nur Esc ›“ | F2 |
 | Freigabe zurücknehmen | ⚙ → „Freigabe zurücknehmen“ | F2 |
+
+**Im Editor** stehen bei einem Ablauf eine kurze Hilfe (an kleinen Feldern nur die Prüfzeile) und darunter, was
+das Feld versteht: „✓ 3 Schritte“ oder „Zeile 2: …“, gezählt ab der ersten Zeile des Texts und ohne dessen
+Inhalt. Speichern geht auch mit Fehler; laufen kann er dann nicht.
 
 **Freigabe.** Nichts läuft von selbst, und kein Ablauf läuft ungesehen: Vor dem ersten Start zeigt das Feld
 jeden Schritt in Worten, mit hervorgehobenem Enter, Strg, Alt und „endlos“. Was nicht zu sehen wäre (etwa ein
@@ -408,7 +480,8 @@ emoji-feld nachbild aus|puffer|bildschirm
 
 Für eine Maustaste legt man `emoji-feld einsetzen <Name>` als KDE-Kurzbefehl auf die Taste, die sie schickt.
 `einsetzen` endet mit 1, wenn kein Textfeld da ist, das Feld ein Passwortfeld ist, im Feld gerade ein Titel
-geschrieben wird, es den Namen nicht oder mehrfach gibt oder der Eintrag nicht lesbar ist; gleich nach einem
+geschrieben wird oder der Editor offen ist, es den Namen nicht oder mehrfach gibt oder der Eintrag nicht lesbar
+ist; gleich nach einem
 Abbruch (eine halbe Sekunde) startet nichts.
 
 `einsetzen` setzt wie die Strg-Taste auch **Textbausteine ohne Rückfrage** ein: Jedes Programm, das unter deinem
@@ -448,7 +521,9 @@ Ohne Befehl läuft der Dienst (nur, wenn KWin ihn mit `WAYLAND_SOCKET` startet).
   "ablaufNachTasteMs": 150,                  // Ruhe nach jeder Taste eines Ablaufs, 100 bis 1000
   "ablaufHoechstdauerMinuten": 10,           // danach endet jeder Ablauf; 0: keine Grenze
   "tastenbildNachMs": 300,                   // so lange Strg halten zeigt das Tastenbild; 0: nie
-  "editor": ["xdg-open"],                    // „Text bearbeiten“; der Pfad wird angehängt
+  "bearbeiten": "feld",                      // oder "extern": „Text bearbeiten“ und „＋ Neu“ über „editor“;
+                                             // das Häkchen im Editor und ⚙ „Öffnen“ ändern die Wahl
+  "editor": ["xdg-open"],                    // das Programm zum extern Bearbeiten; der Pfad wird angehängt
   "ordnerBefehl": ["xdg-open"],              // „Ordner öffnen“
   "zielerkennung": true,                     // false: die Fensterliste (mit Titeln) wird nicht angefragt
   "terminals": ["org.kde.konsole", "org.kde.yakuake", "kitty", "Alacritty", "foot",
@@ -494,9 +569,9 @@ der nächsten Anmeldung.
 |---|---|---|
 | `EmojiFeld.Kern` | Katalog, Ansichten, Auswahl, Suche, Verlauf, Tastenart, Feldmaße; `Bausteine/`: Regeln für Tasten, Texte und Einfügen; `Ablauf/`: Format und Lauf der Abläufe, ohne Tastencodes | nichts |
 | `EmojiFeld.Anwendung` | Anwendungsfälle und alle Ports | Kern |
-| `EmojiFeld.Wayland` | eigener schmaler Wayland-Client: Eingabemethode, Fläche, Maus | Anwendung, Kern |
+| `EmojiFeld.Wayland` | eigener schmaler Wayland-Client: Eingabemethode, Fläche, Maus, Lesen der Zwischenablage | Anwendung, Kern |
 | `EmojiFeld.Zeichnen` | Feldbild mit SkiaSharp und HarfBuzz | Anwendung, Kern |
-| `EmojiFeld.Daten` | Katalog (Unicode + CLDR), Verlaufs- und Größendatei, eigene Namen, Bausteine und Vorlagen, Ersatzbefehl | Anwendung, Kern |
+| `EmojiFeld.Daten` | Katalog (Unicode + CLDR), Verlaufs-, Größen- und Entwurfsdatei, eigene Namen, Bausteine und Vorlagen, Ersatzbefehl | Anwendung, Kern |
 | `EmojiFeld.Dienst` | Zusammenbau, Optionen, Steuersocket, Befehlszeile | alle |
 
 Die Richtung erzwingt `ArchitekturTests.cs`.
@@ -508,20 +583,26 @@ Das Programm kann Tasten sehen. Darum:
 - Abläufe senden nur, was du [freigegeben](#abläufe) hast, über dieselbe Eingabemethode; dafür braucht das
   Programm kein zusätzliches Recht. Ihr Text steht weder im Protokoll noch in `stand`. Programme, die Verhalten
   prüfen (Virenscanner), können ein Programm, das Tasten sendet, trotzdem verdächtig finden.
-- Tasten und Getipptes werden nie protokolliert oder gespeichert, es gibt keinen Netzzugriff. Die Suche
-  lebt nur im Speicher und verfällt mit dem Feld; die Tastaturbelegung wird nur bei offenem Feld befragt.
-  Ein Titel, an dem du schreibst, liegt nur im Speicher, bis du ihn bestätigst.
-- Gespeichert wird allein, was über das Feld eingesetzt, angeheftet, als Hautton gewählt oder als Titel
-  bestätigt wurde.
+- Tasten und Getipptes werden nie protokolliert, es gibt keinen Netzzugriff. Die Suche lebt nur im Speicher
+  und verfällt mit dem Feld; die Tastaturbelegung wird nur bei offenem Feld befragt.
+- **Ein Entwurf liegt als Datei auf der Platte:** Was du in Editor oder Titel änderst, steht im Klartext in
+  `entwurf.json` (0600), samt dem Text beim Öffnen und der Fassung davor (`entwurf.json.vorher`), bis du
+  speicherst oder verwirfst. Beschädigte oder neuere Fassungen bleiben aufbewahrt, bis du sie löschst. Also auch
+  dort keine Kennwörter.
+- Sonst wird nur gespeichert, was über das Feld eingesetzt, angeheftet, als Hautton, Größe oder „extern öffnen“
+  gewählt, freigegeben, in Titel oder Editor bestätigt oder in `bausteine.json` eingestellt wurde.
 - Der Tastengriff kommt erst beim ersten Öffnen in einem Textfeld, nie in Passwortfeldern.
 - Das Protokoll (Version 1) kennt kein Loslassen des Griffs: Nach dem Schließen reicht der Dienst bis
   zum Fokuswechsel alles durch.
 - Hängt die Ereignisschleife länger als 2 s bei aktivem Griff, beendet sich der Dienst; KWin gibt die
   Tastatur frei.
-- Es gibt keinen Zugriff auf die Zwischenablage. Ausnahme: der Ersatzbefehl ist ein fremdes Programm
-  und tut, was er tut.
-- Bausteine werden nur zum Einsetzen und für die Liste gelesen; Inhalte und die Namen aus Sammlungen stehen
-  nie im Protokoll. Dateipfade und Tastennamen können dort vorkommen.
+- **Zwischenablage: nur auf Strg+V bzw. das Klemmbrett, nur lesend.** Vorher wird weder ihr Inhalt noch ihr
+  Angebot angesehen; das Datengerät (`ext_data_control_v1`) entsteht beim Verlangen und wird gleich wieder
+  abgebaut. Der Dienst setzt die Zwischenablage nie. Ihr Inhalt steht nie im Protokoll oder in `stand`; was du
+  einfügst, gilt wie Getipptes (siehe Entwurf). Ausnahme: der Ersatzbefehl ist ein fremdes Programm und tut, was
+  er tut.
+- Bausteine werden zum Einsetzen, für die Liste und zum Bearbeiten gelesen; Inhalte und die Namen aus
+  Sammlungen stehen nie im Protokoll. Dateipfade und Tastennamen können dort vorkommen.
 - Um Terminals zu erkennen, liest der Dienst die Fensterliste von KWin. Er merkt sich nur die
   Anwendungskennungen und eine Kennnummer je Fenster, Fenstertitel werden nicht ausgewertet;
   `"zielerkennung": false` fragt die Liste nicht an.
@@ -541,6 +622,9 @@ Das Programm kann Tasten sehen. Darum:
   und Leerzeilen kommen auch mit Auto-Einzug unverändert an.
 - „Wie eingefügt“ verlangt ein Programm mit diesem Modus. Eine Shell ohne ihn (etwa `dash`) zeigt `[200~` und
   **führt die Zeilen trotzdem aus**.
+- **Editor:** Bei rechtsläufiger Schrift (etwa Arabisch) sitzen Cursor und Mausklick nicht verlässlich. Ob das
+  Feld beim Schreiben und beim Ziehen mit der Maus stehen bleibt, ist nur im verschachtelten Test-Desktop belegt;
+  in Firefox ist der Editor ungeprüft.
 - KWin hat nur einen Platz für die Eingabemethode: Bildschirmtastatur oder fcitx laufen nicht gleichzeitig.
 - X11-Programme melden kein Textfeld; für sie gibt es nur die Ersatz-Auswahl.
 - Ein Klick in dasselbe Textfeld schließt das Feld nicht; das Protokoll meldet ihn nicht.

@@ -108,38 +108,52 @@ internal sealed class Bausteinpflege(
             ? sitzung.Bestand.Finde(baustein.Schluessel)
             : null;
 
-    /// <summary>Legt einen leeren Baustein an bzw. einen Ablauf aus der Vorlage.</summary>
+    /// <summary>Legt einen Baustein bzw. einen Ablauf an.</summary>
     /// <param name="ablauf">Ob es ein Ablauf wird.</param>
     /// <param name="name">Sein Name; ist er vergeben, hängt eine Zahl daran.</param>
     /// <param name="nahe">In dessen Sammlung er kommt; ohne ihn in die eigene.</param>
-    /// <returns>
-    /// Ob gespeichert wurde (sonst steht der Grund in der Fußzeile), und der neue Eintrag, wie ihn der Bestand kennt.
-    /// </returns>
-    public (bool Gespeichert, Baustein? Neu) LegeAn(bool ablauf, string name, Baustein? nahe)
+    /// <param name="text">Sein Inhalt.</param>
+    /// <returns>Der Schlüssel des neuen Eintrags; ein Fehler geht an den Aufrufer, gemeldet ist er nicht.</returns>
+    public Ergebnis<string> LegeAn(bool ablauf, string name, Baustein? nahe, string text)
     {
-        var angelegt = ablauf ? quellen.Ablage.LegeAnAblauf(name, nahe) : quellen.Ablage.LegeAn(name, nahe);
-        return Uebernimm(angelegt, null) ? (true, sitzung.Bestand.Finde(angelegt.Wert!)) : (false, null);
+        var angelegt = ablauf
+            ? quellen.Ablage.LegeAnAblauf(name, nahe, text)
+            : quellen.Ablage.LegeAn(name, nahe, text);
+
+        if (angelegt.Ok)
+        {
+            Erneuere();
+        }
+
+        return angelegt;
     }
 
-    public void Bearbeite(Baustein baustein) => Oeffne(quellen.Ablage.Datei(baustein), quellen.Editor.Oeffne);
+    /// <summary>Öffnet die Datei dahinter im eingestellten Programm und schließt das Feld.</summary>
+    /// <returns>Warum das nicht ging; nichts, wenn das Programm startet. Gemeldet ist es dann nicht.</returns>
+    public string? BearbeiteAussen(Baustein baustein) => Oeffne(quellen.Ablage.Datei(baustein), quellen.Editor.Oeffne);
 
-    public void OeffneOrdner() =>
-        Oeffne(Ergebnis<string>.Gut(quellen.Ablage.Ordner), quellen.Editor.OeffneOrdner);
+    public void OeffneOrdner()
+    {
+        if (Oeffne(Ergebnis<string>.Gut(quellen.Ablage.Ordner), quellen.Editor.OeffneOrdner) is { } fehler)
+        {
+            buehne.Melde(fehler);
+        }
+    }
 
-    private void Oeffne(Ergebnis<string> pfad, Func<string, bool> oeffne)
+    private string? Oeffne(Ergebnis<string> pfad, Func<string, bool> oeffne)
     {
         if (!pfad.Ok)
         {
-            buehne.Melde(pfad.Fehler);
+            return pfad.Fehler;
         }
-        else if (oeffne(pfad.Wert))
+
+        if (!oeffne(pfad.Wert))
         {
-            schliessen.Ausfuehren(); // das Programm mit dem Editor soll die Tasten bekommen
+            return "Das Programm zum Öffnen startet nicht (siehe „editor“).";
         }
-        else
-        {
-            buehne.Melde("Das Programm zum Öffnen startet nicht (siehe „editor“).");
-        }
+
+        schliessen.Ausfuehren(); // das Programm mit dem Editor soll die Tasten bekommen
+        return null;
     }
 
     private bool Uebernimm(Ergebnis<string> ergebnis, string? meldung)

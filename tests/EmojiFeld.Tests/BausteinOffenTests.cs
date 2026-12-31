@@ -131,6 +131,7 @@ public sealed class BausteinOffenTests : IDisposable
             new Belegungstafel([KeyValuePair.Create(new Kuerzel("g", false), "datei:a")]));
         welt.Beschriftung[34] = "g";
         welt.Texte["datei:a"] = Ergebnis<string>.Gut("a\nb");
+        welt.NurAussen["datei:a"] = Aussengrund.ZuGross; // der Aufruf draußen ist zu sehen
         var feld = Offen(welt, Tippmodus.Durchreichen);
         feld.Taste(1, Tastencodes.StrgLinks, gedrueckt: true);
         feld.Taste(1, 34, gedrueckt: true); // Vorschau

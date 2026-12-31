@@ -13,6 +13,7 @@ public enum Menuewahl
     Stopp,
     FreigabeEntziehen,
     Umbenennen,
+    Oeffnen,
 }
 
 public sealed record Menuepunkt(Menuewahl Wahl, string Text);
@@ -33,8 +34,12 @@ public sealed record Menue(IEintrag Eintrag, IReadOnlyList<Menuepunkt> Punkte) :
 
     /// <summary>
     /// Bausteine haben alle Punkte; andere Einträge (Emojis, Zeichen) lassen sich belegen und anheften.
+    /// <paramref name="aussen"/> sagt, warum „Text bearbeiten“ nicht im Feld geschieht. Nur wo der Editor geht, gibt
+    /// es den Punkt „Öffnen“, der <paramref name="aussenGewaehlt"/> („extern öffnen“) zeigt.
     /// </summary>
-    public static Menue Fuer(IEintrag eintrag, bool belegt, bool favorit, Ablaufpunkte? ablauf = null)
+    public static Menue Fuer(
+        IEintrag eintrag, bool belegt, bool favorit, Ablaufpunkte? ablauf = null, Aussengrund? aussen = null,
+        bool aussenGewaehlt = false)
     {
         var baustein = eintrag as Baustein;
         var punkte = new List<Menuepunkt> { new(Menuewahl.TasteLegen, "Auf eine Taste legen …") };
@@ -46,12 +51,12 @@ public sealed record Menue(IEintrag Eintrag, IReadOnlyList<Menuepunkt> Punkte) :
 
         if (ablauf is not null)
         {
-            punkte.AddRange(FuerAblauf(ablauf));
+            punkte.AddRange(FuerAblauf(ablauf, aussen, aussenGewaehlt));
         }
         else if (baustein is not null)
         {
             var angaben = baustein.Angaben;
-            punkte.Add(new(Menuewahl.Bearbeiten, "Text bearbeiten   (E)"));
+            punkte.Add(Bearbeitenpunkt(aussen));
 
             if (Umbenennbar(baustein))
             {
@@ -59,6 +64,12 @@ public sealed record Menue(IEintrag Eintrag, IReadOnlyList<Menuepunkt> Punkte) :
             }
 
             punkte.Add(new(Menuewahl.Vorschau, "Vorschau"));
+
+            if (aussen is null)
+            {
+                punkte.Add(Oeffnenpunkt(aussenGewaehlt));
+            }
+
             punkte.Add(new(Menuewahl.Art, $"Einfügen als ‹ {Artname(angaben.Einfuegen)} ›"));
             punkte.Add(new(Menuewahl.Sofort, "Ohne Vorschau einsetzen: " + (angaben.Sofort ? "an" : "aus")));
             punkte.Add(new(Menuewahl.Danach, $"Danach ‹ {Danachname(angaben.Danach)} ›"));
@@ -77,12 +88,27 @@ public sealed record Menue(IEintrag Eintrag, IReadOnlyList<Menuepunkt> Punkte) :
 
     private static Menuepunkt Umbenennpunkt => new(Menuewahl.Umbenennen, "Umbenennen   (U)");
 
+    // Der Weg zurück, wenn „extern öffnen“ gewählt ist: die Wahl gilt für alle Einträge.
+    private static Menuepunkt Oeffnenpunkt(bool aussenGewaehlt) =>
+        new(Menuewahl.Oeffnen, $"Öffnen ‹ {(aussenGewaehlt ? "außen" : "im Feld")} ›");
+
+    // Geht der Text nach außen, steht schon hier, warum.
+    private static Menuepunkt Bearbeitenpunkt(Aussengrund? aussen) => new(
+        Menuewahl.Bearbeiten,
+        aussen is { } grund ? $"Text bearbeiten ↗ {grund.Kurz()}   (E)" : "Text bearbeiten   (E)");
+
     // Ein Ablauf hat weder Einfügeart noch „ohne Vorschau“: vor dem ersten Lauf wird er immer gezeigt.
-    private static IEnumerable<Menuepunkt> FuerAblauf(Ablaufpunkte ablauf)
+    private static IEnumerable<Menuepunkt> FuerAblauf(Ablaufpunkte ablauf, Aussengrund? aussen, bool aussenGewaehlt)
     {
         yield return new(Menuewahl.Vorschau, "Ansehen (alle Schritte)");
-        yield return new(Menuewahl.Bearbeiten, "Text bearbeiten   (E)");
+        yield return Bearbeitenpunkt(aussen);
         yield return Umbenennpunkt;
+
+        if (aussen is null)
+        {
+            yield return Oeffnenpunkt(aussenGewaehlt);
+        }
+
         yield return new(Menuewahl.Stopp, $"Stopp ‹ {(ablauf.Stopp == Stoppart.Esc ? "nur Esc" : "jede Taste")} ›");
 
         if (ablauf.Freigegeben)

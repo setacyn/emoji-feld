@@ -1,11 +1,12 @@
 using EmojiFeld.Kern;
 using EmojiFeld.Kern.Ablaeufe;
+using EmojiFeld.Kern.Bausteine;
 
 namespace EmojiFeld.Anwendung;
 
 /// <summary>Die Vorschau eines Ablaufs: rollen, freigeben und starten, bearbeiten, zurück.</summary>
 internal sealed class Ablaufvorschaubedienung(
-    Feldbuehne buehne, Ablaufbedienung ablaeufe, Bausteinpflege pflege, Feldeinstellungen einstellungen)
+    Feldbuehne buehne, Ablaufbedienung ablaeufe, Schreibbedienung schreiben, Feldeinstellungen einstellungen)
 {
     /// <returns>Ob das Halten der Taste den Befehl wiederholen darf.</returns>
     public bool Wende(Ablaufvorschau vorschau, Deutung deutung)
@@ -38,7 +39,7 @@ internal sealed class Ablaufvorschaubedienung(
                 buehne.Raeume();
                 break;
             case Zielart.Bearbeiten:
-                pflege.Bearbeite(vorschau.Baustein);
+                schreiben.Bearbeite(vorschau.Baustein, Rueckweg.Vorschau);
                 break;
         }
     }

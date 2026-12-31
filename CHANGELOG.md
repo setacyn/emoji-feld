@@ -5,20 +5,37 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 ## [0.4.5] – 2026-12-31
 
 ### Hinzugefügt
-- Titel im Feld schreiben: „＋ Neu“, „＋ Neuer Ablauf“ und Einfg fragen nach dem Titel, vorgegeben mit dem
-  Gesuchten. Angelegt wird erst mit Enter oder „Anlegen“; Esc oder „Abbrechen“ schreibt nichts.
+- Editor im Feld: „Text bearbeiten“, „＋ Neu“, „＋ Neuer Ablauf“ und Einfg schreiben in der Fläche des Felds, mit
+  Titel und mehrzeiligem Text, Rückgängig und Wiederholen, Markieren mit Tasten und Maus. Gespeichert wird erst beim
+  Speichern (Strg+Enter, Strg+S oder „Speichern“), bytegleich bis auf den Text; hat sich die Datei inzwischen
+  geändert, wird nichts überschrieben, sondern gefragt. Verweise und zu große oder nicht lesbare Texte gehen wie
+  bisher mit `editor` auf.
+- Entwurf und „Später“ (F3): Ungespeichertes bleibt nach Schließen, Fensterwechsel und Neustart des Dienstes
+  erhalten (`~/.local/state/emoji-feld/entwurf.json`, 0600); im Raster führt die Marke „✎ F3“ links in der Fußzeile
+  zurück, neben dem Namen des gewählten Eintrags.
+- Einfügen aus der Zwischenablage in Editor und Titel: Strg+V oder das Klemmbrett oben rechts. Gelesen wird nur
+  dann und nur lesend; ganz oder gar nicht (UTF-8, höchstens 64 KiB, keine anderen Steuerzeichen als Umbruch und
+  Tabulator), als ein Schritt zum Zurücknehmen. Ein als Kennwort markierter Text wird eingefügt, mit Warnung.
+  Braucht keinen neuen Eintrag in der Desktop-Datei.
+- Häkchen „extern öffnen“ (Strg+E) und ⚙ „Öffnen ‹ im Feld | außen ›“; Einstellung `bearbeiten` (Vorgabe `feld`).
+- Im Editor eines Ablaufs eine kurze Hilfe und die Prüfzeile („✓ 3 Schritte“ bzw. „Zeile 2: …“).
+- Titel im Feld schreiben, wenn extern bearbeitet wird: „＋ Neu“, „＋ Neuer Ablauf“ und Einfg fragen nach dem
+  Titel, vorgegeben mit dem Gesuchten. Angelegt wird erst mit Enter oder „Anlegen“; Esc oder „Abbrechen“ schreibt
+  nichts.
 - Umbenennen im ⚙ (Taste U) für eigene Bausteine, Abläufe und Verweise. In einer Sammlung ändert sich nur die
   Markenzeile, eine Datei ohne Marke heißt um, beim Verweis ändert sich nur sein Name. Tasten, Angaben, Favorit und
   Freigaben ziehen mit.
 - Im Titel gehen Cursor, Markieren, Wortsprünge, Klick und die Akzent-Tasten (é, ^, ´, Backtick). Alle Tasten
-  gehören dabei dem Feld. Ein geänderter, noch nicht bestätigter Titel steht beim nächsten Öffnen wieder da
-  (solange der Dienst läuft).
-- `emoji-feld stand` nennt `titel`; `einsetzen` wird abgelehnt, solange das Titelblatt offen ist.
+  gehören dabei dem Feld. Ein geänderter, noch nicht bestätigter Titel wird wie ein Entwurf aufbewahrt.
+- `emoji-feld stand` nennt `titel` und `editor`; `einsetzen` wird abgelehnt, solange Titelblatt oder Editor offen
+  sind (Antwort `editor-offen`).
 - `einbau.sh einbauen` meldet für `.ablauf` den Dateityp `text/x-emoji-feld-ablauf` an (Unterklasse von Markdown);
   `zurueck` nimmt ihn zurück.
 
 ### Geändert
-- „＋ Neu“ legt nicht mehr sofort an: erst Enter im Titelblatt. Danach ist alles wie bisher.
+- „Text bearbeiten“ öffnet den Editor im Feld statt das Programm aus `editor`; mit `"bearbeiten": "extern"` bleibt
+  es wie bisher.
+- „＋ Neu“ legt nicht mehr sofort an: erst „Speichern“ im Editor bzw. „Anlegen“ im Titelblatt schreibt.
 
 ### Behoben
 - Eine `.ablauf`-Datei öffnete sich außerhalb des Felds in einem anderen Programm als andere Texte, weil das System

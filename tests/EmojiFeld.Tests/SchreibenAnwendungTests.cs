@@ -4,7 +4,7 @@ using EmojiFeld.Kern.Bausteine;
 
 namespace EmojiFeld.Tests;
 
-/// <summary>Titel beim Anlegen und Umbenennen an den Ports: Tasten, Maus, Entwurf, Schlüsselumzug.</summary>
+/// <summary>Titel beim Anlegen (im Editor) und Umbenennen an den Ports: Tasten, Maus, Entwurf, Schlüsselumzug.</summary>
 public sealed class SchreibenAnwendungTests
 {
     private const int TasteE = 18;
@@ -51,7 +51,11 @@ public sealed class SchreibenAnwendungTests
         Assert.Equal(Umschaltergebnis.Geoeffnet, _feld.Umschalten());
     }
 
-    private Entwurf Entwurf => Assert.IsType<Titelblatt>(_welt.Blattbild).Entwurf;
+    private Entwurf Entwurf => _welt.Blattbild is Editorblatt editor
+        ? editor.Entwurf
+        : Assert.IsType<Titelblatt>(_welt.Blattbild).Entwurf;
+
+    private void Speichere() => Mit(Tastencodes.StrgLinks, Tastencodes.Enter);
 
     private string Titel => Entwurf.Titel.Text;
 
@@ -71,11 +75,11 @@ public sealed class SchreibenAnwendungTests
         _feld.Taste(2, zusatz, gedrueckt: false);
     }
 
-    // „x“ suchen, Einfg: das Titelblatt für einen neuen Baustein, „x“ markiert.
+    // „x“ suchen, Einfg: der Editor für einen neuen Baustein, im Titel steht „x“ markiert.
     private void NeuerBaustein()
     {
         Tippe(TasteX, Tastencodes.Einfg);
-        Assert.True(_feld.Stand.Titel);
+        Assert.True(_feld.Stand.Editor);
     }
 
     private void Zur(string schluessel)
@@ -123,15 +127,17 @@ public sealed class SchreibenAnwendungTests
         NeuerBaustein();
 
         Assert.Equal((Titelziel.NeuerBaustein, "x", (0, 1)), (Entwurf.Ziel, Titel, Entwurf.Titel.Markierung));
-        Assert.Equal("Eigene", _welt.Titelbild!.Sammlung);
+        Assert.Equal("Eigene", _welt.Editorbild!.Sammlung);
         Tippe(TasteE, TasteU);
         Assert.Equal("eu", Titel);
         Assert.Empty(_welt.Getan);
+        Tippe(Tastencodes.Enter); // weiter in den Text
+        Assert.Empty(_welt.Getan);
 
-        Tippe(Tastencodes.Enter);
+        Speichere();
 
         Assert.Equal(["lege an eu bei -"], _welt.Getan);
-        Assert.False(_feld.Stand.Titel);
+        Assert.False(_feld.Stand.Editor);
     }
 
     [Fact]
@@ -139,14 +145,15 @@ public sealed class SchreibenAnwendungTests
     {
         NeuerBaustein();
 
-        Tippe(Tastencodes.Ruecktaste, Tastencodes.Enter);
+        Tippe(Tastencodes.Ruecktaste);
+        Speichere();
 
         Assert.Equal(["lege an Neuer Baustein bei -"], _welt.Getan);
     }
 
     [Theory]
     [InlineData(Tastencodes.Esc)]
-    [InlineData(null)] // der Knopf „Abbrechen“
+    [InlineData(null)] // der Knopf „Verwerfen“
     public void Abbrechen_schreibt_nichts_und_fuehrt_zum_Raster_zurueck(int? taste)
     {
         NeuerBaustein();
@@ -155,18 +162,22 @@ public sealed class SchreibenAnwendungTests
         if (taste is { } code)
         {
             Tippe(code);
+            Assert.True(_feld.Stand.Editor); // geändert: erst die Rückfrage
+            Mit(Tastencodes.StrgLinks, Tastencodes.Entf);
         }
         else
         {
             Klicke(Zielart.Zurueck);
+            Assert.True(_feld.Stand.Editor);
+            Klicke(Zielart.Zurueck);
         }
 
         Assert.Empty(_welt.Getan);
-        Assert.False(_feld.Stand.Titel);
+        Assert.False(_feld.Stand.Editor);
         Assert.True(_feld.Stand.Offen);
         Assert.Equal("x", _welt.Rasterbild!.Suche);
         SchliesseUndOeffne();
-        Assert.False(_feld.Stand.Titel); // verworfen ist verworfen
+        Assert.False(_feld.Stand.Editor); // verworfen ist verworfen
     }
 
     [Fact]
@@ -187,7 +198,7 @@ public sealed class SchreibenAnwendungTests
     {
         Zur(aktion);
         Tippe(Tastencodes.Enter);
-        Assert.Equal((ziel, sammlung, ""), (Entwurf.Ziel, _welt.Titelbild!.Sammlung, Titel));
+        Assert.Equal((ziel, sammlung, ""), (Entwurf.Ziel, _welt.Editorbild!.Sammlung, Titel));
         Assert.Empty(_welt.Getan);
         Tippe(Tastencodes.Esc);
 
@@ -196,7 +207,7 @@ public sealed class SchreibenAnwendungTests
         _feld.Klick(platz.X + 2, platz.Y + 2);
         Assert.Equal(ziel, Entwurf.Ziel);
         Assert.Empty(_welt.Getan);
-        Tippe(Tastencodes.Enter);
+        Speichere();
 
         Assert.Equal([getan], _welt.Getan);
     }
@@ -208,13 +219,14 @@ public sealed class SchreibenAnwendungTests
         Tippe(TasteE);
         _welt.Ablagefehler = "bausteine nicht beschreibbar";
 
-        Tippe(Tastencodes.Enter);
+        Speichere();
 
-        Assert.Equal("bausteine nicht beschreibbar", _welt.Meldung);
-        Assert.False(_feld.Stand.Titel);
-        _welt.Ablagefehler = null;
-        Tippe(Tastencodes.Einfg);
+        Assert.Equal("bausteine nicht beschreibbar", _welt.Editorbild!.Hinweis);
+        Assert.True(_feld.Stand.Editor);
         Assert.Equal("e", Titel);
+        _welt.Ablagefehler = null;
+        Speichere();
+        Assert.Equal(["lege an e bei -"], _welt.Getan);
     }
 
     // ---- Tasten gehören dem Feld ----
@@ -225,8 +237,9 @@ public sealed class SchreibenAnwendungTests
         NeuerBaustein();
         var vorher = _welt.Weitergereicht.Count;
 
+        // F3 stellt im Editor zurück („Später“) und hat eigene Tests.
         Tippe([.. Enumerable.Range(2, 120).Where(c => c is not (Tastencodes.Esc or Tastencodes.Enter
-            or Tastencodes.ZiffernblockEnter))]);
+            or Tastencodes.ZiffernblockEnter or Tastencodes.F3))]);
 
         foreach (var zusatz in new[]
                  {
@@ -240,7 +253,7 @@ public sealed class SchreibenAnwendungTests
         Assert.Equal(vorher, _welt.Weitergereicht.Count);
         Assert.Empty(_welt.Eingesetzt);
         Assert.Empty(_welt.Getan);
-        Assert.True(_feld.Stand.Titel);
+        Assert.True(_feld.Stand.Editor);
     }
 
     [Fact]
@@ -249,7 +262,7 @@ public sealed class SchreibenAnwendungTests
         _feld.Taste(1, Tastencodes.UmschaltLinks, gedrueckt: true);
         Zur("aktion:neu");
         Tippe(Tastencodes.Enter);
-        Assert.True(_feld.Stand.Titel);
+        Assert.True(_feld.Stand.Editor);
         _welt.Weitergereicht.Clear();
 
         _feld.Taste(2, Tastencodes.UmschaltLinks, gedrueckt: false);
@@ -294,10 +307,10 @@ public sealed class SchreibenAnwendungTests
 
         Mit(Tastencodes.StrgLinks, TasteC);
 
-        Assert.Equal("Zwischenablage geht im Editor noch nicht", _welt.Titelbild!.Hinweis);
+        Assert.Equal("Kopieren geht im Editor noch nicht", _welt.Editorbild!.Hinweis);
         Assert.Equal("x", Titel);
         Tippe(TasteE);
-        Assert.Null(_welt.Titelbild!.Hinweis);
+        Assert.Null(_welt.Editorbild!.Hinweis);
     }
 
     [Fact]
@@ -321,7 +334,14 @@ public sealed class SchreibenAnwendungTests
         _feld.Taste(1, Tastencodes.Enter, gedrueckt: true);
         Warte(1000);
         _feld.Taste(2, Tastencodes.Enter, gedrueckt: false);
-        Assert.Single(_welt.Getan); // gehalten legt Enter nur einmal an
+        Assert.Equal(string.Empty, Entwurf.Inhalt!.Puffer.Text); // gehalten wechselt Enter nur in den Text
+
+        _feld.Taste(1, Tastencodes.StrgLinks, gedrueckt: true);
+        _feld.Taste(1, Tastencodes.Enter, gedrueckt: true);
+        Warte(1000);
+        _feld.Taste(2, Tastencodes.Enter, gedrueckt: false);
+        _feld.Taste(2, Tastencodes.StrgLinks, gedrueckt: false);
+        Assert.Single(_welt.Getan); // gehalten speichert nur einmal
         Assert.True(_feld.Stand.Offen);
 
         Tippe(Tastencodes.Einfg);
@@ -329,13 +349,33 @@ public sealed class SchreibenAnwendungTests
         Warte(1000);
         _feld.Taste(2, Tastencodes.Esc, gedrueckt: false);
         Assert.True(_feld.Stand.Offen); // ein zweites Esc hätte das Feld geschlossen
-        Assert.False(_feld.Stand.Titel);
+        Assert.False(_feld.Stand.Editor);
     }
 
     private void Warte(int millisekunden)
     {
         _uhr.Vor(millisekunden);
         _feld.Takt();
+    }
+
+    [Theory]
+    [InlineData(Tastencodes.Ruecktaste)]
+    [InlineData(TasteX)]
+    public void Eine_gehaltene_Taste_wirkt_nach_dem_Klick_ins_Feld_des_Titelblatts_nicht_weiter(int code)
+    {
+        Umbenennen();
+        Tippe(Tastencodes.Ende);
+        _feld.Taste(1, code, gedrueckt: true);
+        Warte(500);
+        var titel = Titel;
+        var feld = Mass.Titelfeld;
+
+        Assert.True(_feld.GreifeText(feld.X + 20, feld.Y + 5));
+        Warte(500);
+        Warte(500);
+        _feld.Taste(2, code, gedrueckt: false);
+
+        Assert.Equal(titel, Titel);
     }
 
     [Fact]
@@ -348,6 +388,7 @@ public sealed class SchreibenAnwendungTests
         Warte(400);
         Warte(40);
 
+        Warte(500); // der Entwurf ist geschrieben; eine Wiederholung hätte weitergetippt
         Assert.Equal("é", Titel);
         Assert.Null(_feld.Wartezeit);
     }
@@ -371,6 +412,7 @@ public sealed class SchreibenAnwendungTests
         _feld.Taste(2, zusatz, gedrueckt: false);
         Warte(40);
 
+        Warte(500); // der Entwurf ist geschrieben; eine Wiederholung liefe weiter
         Assert.Equal(zweimal, Entwurf.Titel);
         Assert.Null(_feld.Wartezeit);
     }
@@ -426,11 +468,11 @@ public sealed class SchreibenAnwendungTests
         var neu = Mass.Ordne(_welt.Rasterbild!).First(p => p.Art == Zielart.Eintrag
             && _welt.Rasterbild!.Aktuell.Eintrag(p.Index)!.Schluessel == "aktion:neu").Feld;
         _feld.Klick(neu.X + 2, neu.Y + 2);
-        Assert.True(_feld.Stand.Titel);
+        Assert.True(_feld.Stand.Editor);
 
         Warte(1000);
 
-        Assert.True(_feld.Stand.Titel);
+        Assert.True(_feld.Stand.Editor);
     }
 
     [Fact]
@@ -456,14 +498,15 @@ public sealed class SchreibenAnwendungTests
         Warte(1000); // gehalten verwirft es nicht hinterher
         _feld.Taste(2, Tastencodes.Esc, gedrueckt: false);
 
-        Assert.True(_feld.Stand.Titel);
+        Assert.True(_feld.Stand.Editor);
         Assert.Equal("e", Titel);
         Tippe(TasteE);
         Assert.Equal("ee", Titel); // die Folge ist weg
 
         Tippe(Tastencodes.Esc);
+        Mit(Tastencodes.StrgLinks, Tastencodes.Entf);
 
-        Assert.False(_feld.Stand.Titel);
+        Assert.False(_feld.Stand.Editor);
         Assert.Empty(_welt.Getan);
     }
 
@@ -479,7 +522,7 @@ public sealed class SchreibenAnwendungTests
         Tippe(taste);
 
         Assert.False(_welt.Folge);
-        Assert.True(_feld.Stand.Titel);
+        Assert.True(_feld.Stand.Editor);
     }
 
     [Fact]
@@ -602,8 +645,8 @@ public sealed class SchreibenAnwendungTests
 
         Assert.True(welt.Mass.Raster.Spalten < spalten);
         Assert.Equal(90, welt.Mass.Zoom);
-        Assert.True(feld.Stand.Titel);
-        Assert.Equal("x", welt.Titelbild!.Entwurf.Titel.Text);
+        Assert.True(feld.Stand.Editor);
+        Assert.Equal("x", welt.Editorbild!.Entwurf.Titel.Text);
     }
 
     // ---- Entwurf ----
@@ -617,7 +660,7 @@ public sealed class SchreibenAnwendungTests
         _feld.TextfeldDeaktiviert();
         _feld.TextfeldAktiviert();
         Assert.Equal(Umschaltergebnis.Geoeffnet, _feld.Umschalten());
-        Assert.True(_feld.Stand.Titel);
+        Assert.True(_feld.Stand.Editor);
         Assert.Equal("e", Titel);
 
         Klicke(Zielart.Schliessen); // ✕
@@ -649,7 +692,7 @@ public sealed class SchreibenAnwendungTests
         NeuerBaustein();
         SchliesseUndOeffne();
 
-        Assert.False(_feld.Stand.Titel);
+        Assert.False(_feld.Stand.Editor);
         Tippe(TasteU, Tastencodes.Einfg);
         Assert.Equal("u", Titel);
     }
@@ -660,13 +703,15 @@ public sealed class SchreibenAnwendungTests
         NeuerBaustein();
         Tippe(TasteE);
         _welt.Ablagefehler = "nicht beschreibbar";
-        Tippe(Tastencodes.Enter); // der Entwurf bleibt, das Raster meldet den Grund
+        Speichere(); // der Entwurf bleibt, der Editor nennt den Grund
         _welt.Ablagefehler = null;
-        Tippe(Tastencodes.Ruecktaste); // Suche leeren
+        SchliesseUndOeffne();
 
-        Umbenennen();
+        Tippe(F2, TasteU); // ins Zahnrad kommt man nicht, solange der Entwurf da ist
 
-        Assert.Equal((Titelziel.NeuerBaustein, "e"), (Entwurf.Ziel, Titel));
+        Assert.Equal((Titelziel.NeuerBaustein, "eu"), (Entwurf.Ziel, Titel));
+        Assert.False(_feld.Stand.Titel);
+        Assert.Empty(_welt.Getan);
     }
 
     [Fact]
@@ -679,17 +724,20 @@ public sealed class SchreibenAnwendungTests
         SchliesseUndOeffne();
         _feld.Rollen(1); // ohne Wirkung auf dem Titelblatt
 
-        Assert.Equal("bausteine.json ist beschädigt.", _welt.Titelbild!.Hinweis);
+        Assert.Equal("bausteine.json ist beschädigt.", _welt.Editorbild!.Hinweis);
     }
 
     [Fact]
     public void Solange_das_Titelblatt_offen_ist_setzt_die_Befehlszeile_nichts_ein()
     {
-        NeuerBaustein();
-
+        Umbenennen();
         Assert.Equal(Einsetzausgang.TitelOffen, _feld.Einsetzen("Gruß"));
+        Tippe(Tastencodes.Esc, Tastencodes.Esc);
+        Tippe(TasteX, Tastencodes.Einfg);
+
+        Assert.Equal(Einsetzausgang.EditorOffen, _feld.Einsetzen("Gruß"));
         Assert.Empty(_welt.Eingesetzt);
-        Assert.True(_feld.Stand.Titel);
+        Assert.True(_feld.Stand.Editor);
 
         Tippe(TasteE);
         Assert.Equal(Umschaltergebnis.Geschlossen, _feld.Umschalten());

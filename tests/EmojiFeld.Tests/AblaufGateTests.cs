@@ -337,6 +337,7 @@ public sealed class AblaufGateTests
     [Fact]
     public void Bearbeiten_in_der_Vorschau_ruft_den_Editor_und_gibt_nichts_frei()
     {
+        _welt.NurAussen[Erster] = Aussengrund.ZuGross; // der fremde Editor
         Vorschau();
         _uhr.Vor(600);
 
@@ -560,7 +561,7 @@ public sealed class AblaufGateTests
     }
 
     [Fact]
-    public void Scheitert_Neuer_Ablauf_steht_der_Grund_in_der_Fusszeile()
+    public void Scheitert_Neuer_Ablauf_steht_der_Grund_im_Editor()
     {
         _welt.Ablagefehler = "Keine freie Sammlung „Abläufe“: bitte eine mit Marke versehen.";
         Bausteine(_feld);
@@ -570,10 +571,13 @@ public sealed class AblaufGateTests
             Tippe(Tastencodes.Tab);
         }
 
-        Tippe(Tastencodes.Rechts, Tastencodes.Enter, Tastencodes.Enter); // Aktion, dann der Titel
+        Tippe(Tastencodes.Rechts, Tastencodes.Enter); // die Aktion öffnet den Editor
+        _feld.Taste(1, Tastencodes.StrgLinks, gedrueckt: true);
+        Tippe(Tastencodes.Enter);
+        _feld.Taste(2, Tastencodes.StrgLinks, gedrueckt: false);
 
-        Assert.Equal(_welt.Ablagefehler, _welt.Meldung);
-        Assert.Null(_welt.Menuebild);
+        Assert.Equal(_welt.Ablagefehler, _welt.Editorbild!.Hinweis);
+        Assert.True(_feld.Stand.Editor);
         Assert.Empty(_welt.Getan);
     }
 }

@@ -9,11 +9,12 @@ using EmojiFeld.Kern.Bausteine;
 namespace EmojiFeld.Daten;
 
 /// <summary>
-/// Der Schreiber im Datenordner. Nur das Umbenennen liegt in <see cref="Eintragsschreiber"/>; auch das ändert
-/// „bausteine.json“ über diese Klasse. Die Datei wird als Baum geändert (unbekannte Felder bleiben, Kommentare
-/// nicht: eine kommentierte Fassung wird als „.kommentiert-&lt;Zeit&gt;“ aufgehoben). Eine Datei, die der Leser des
-/// Feldes ablehnt, oder eine neuere bleibt, wie sie ist. Jede Änderung geschieht atomar, die Vorgängerfassung
-/// bleibt als „.vorher“.
+/// Legt im Datenordner an, belegt Tasten und hält die Angaben. Umbenennen liegt in <see cref="Eintragsschreiber"/>,
+/// vorhandene Texte schreibt <see cref="Eintragstexte"/>; „bausteine.json“ ändern beide über diese Klasse. Die
+/// Datei wird als Baum geändert (unbekannte Felder bleiben, Kommentare nicht: eine kommentierte Fassung wird als
+/// „.kommentiert-&lt;Zeit&gt;“ aufgehoben), nur der Text einer Taste wird an seiner Stelle ersetzt. Eine Datei, die
+/// der Leser des Feldes ablehnt, oder eine neuere bleibt, wie sie ist. Jede Änderung geschieht atomar, die
+/// Vorgängerfassung bleibt als „.vorher“.
 /// </summary>
 public sealed class Bausteinablage(Bausteinverzeichnis verzeichnis, Action<string> warne) : IBausteinablage
 {
@@ -21,7 +22,7 @@ public sealed class Bausteinablage(Bausteinverzeichnis verzeichnis, Action<strin
     private const string EigeneAblaeufe = "Abläufe";
 
     // Was ein neuer Ablauf mitbringt: ein Schritt zum Ausprobieren und das Format zum Nachlesen.
-    private const string Ablaufvorlage = """
+    private const string Vorlagentext = """
         # Je Zeile ein Schritt, Zeilen mit # sind Notizen. Vor dem ersten Start zeigt das Feld alle Schritte.
         # text "Hallo"      tippt genau diesen Text
         # taste enter       drückt eine Taste: tab, strg+s, umschalt+tab, links 3
@@ -106,13 +107,15 @@ public sealed class Bausteinablage(Bausteinverzeichnis verzeichnis, Action<strin
         }
     });
 
-    public Ergebnis<string> LegeAn(string name, Baustein? nahe) => Zieldatei(nahe, ablauf: false) is { } ziel
-        ? Haenge(ziel, name, string.Empty)
-        : KeineSammlung(EigeneSammlung);
+    public string Ablaufvorlage => Vorlagentext.ReplaceLineEndings("\n");
 
-    public Ergebnis<string> LegeAnAblauf(string name, Baustein? nahe) => Zieldatei(nahe, ablauf: true) is { } ziel
-        ? Haenge(ziel, name, Ablaufvorlage.ReplaceLineEndings("\n"))
-        : KeineSammlung(EigeneAblaeufe);
+    public Ergebnis<string> LegeAn(string name, Baustein? nahe, string text = "") =>
+        Zieldatei(nahe, ablauf: false) is { } ziel ? Haenge(ziel, name, text) : KeineSammlung(EigeneSammlung);
+
+    public Ergebnis<string> LegeAnAblauf(string name, Baustein? nahe, string? text = null) =>
+        Zieldatei(nahe, ablauf: true) is { } ziel
+            ? Haenge(ziel, name, text ?? Ablaufvorlage)
+            : KeineSammlung(EigeneAblaeufe);
 
     /// <summary>
     /// In welche Datei ein neuer Eintrag kommt: in die Sammlung von <paramref name="nahe"/>, sonst in die eigene;
@@ -136,7 +139,9 @@ public sealed class Bausteinablage(Bausteinverzeichnis verzeichnis, Action<strin
         switch (baustein.Herkunft)
         {
             case Herkunft.Vorlage:
-                return Kopiere(baustein);
+                var text = verzeichnis.Lies(baustein);
+                var kopie = text.Ok ? Kopiere(baustein, text.Wert) : Ergebnis<Kopie>.Schlecht(text.Fehler);
+                return kopie.Ok ? Ergebnis<string>.Gut(kopie.Wert.Datei) : Ergebnis<string>.Schlecht(kopie.Fehler);
             case Herkunft.Text:
                 return File.Exists(Json) ? Ergebnis<string>.Gut(Json) : Aendere(_ => { });
             default:
@@ -146,36 +151,31 @@ public sealed class Bausteinablage(Bausteinverzeichnis verzeichnis, Action<strin
         }
     }
 
+    internal sealed record Kopie(string Datei, string Schluessel);
+
     // Eine Vorlage ändern heißt: eine eigene Fassung anlegen. Ihre Tasten ziehen mit.
-    private Ergebnis<string> Kopiere(Baustein vorlage)
+    internal Ergebnis<Kopie> Kopiere(Baustein vorlage, string text)
     {
-        var text = verzeichnis.Lies(vorlage);
-
-        if (!text.Ok)
-        {
-            return text;
-        }
-
         // Erst prüfen, ob sich die Kopie auch eintragen lässt: sonst bliebe sie verwaist liegen.
         var pruefung = LiesZumAendern();
 
         if (!pruefung.Ok)
         {
-            return Ergebnis<string>.Schlecht(pruefung.Fehler);
+            return Ergebnis<Kopie>.Schlecht(pruefung.Fehler);
         }
 
         var tasten = verzeichnis.Lies().Tasten.TastenFuer(vorlage.Schluessel).ToList();
 
         if (EigeneDatei() is not { } ziel)
         {
-            return KeineSammlung(EigeneSammlung);
+            return Ergebnis<Kopie>.Schlecht(KeineSammlung(EigeneSammlung).Fehler!);
         }
 
-        var kopie = Haenge(ziel, vorlage.Name, Sammlung.Maskiert(text.Wert));
+        var kopie = Haenge(ziel, vorlage.Name, text);
 
         if (!kopie.Ok)
         {
-            return kopie;
+            return Ergebnis<Kopie>.Schlecht(kopie.Fehler);
         }
 
         var geschrieben = Stelle(kopie.Wert, vorlage.Angaben with { Platzhalter = true });
@@ -185,7 +185,9 @@ public sealed class Bausteinablage(Bausteinverzeichnis verzeichnis, Action<strin
             geschrieben = geschrieben.Ok ? Belege(kuerzel, new Tasteninhalt(kopie.Wert, null)) : geschrieben;
         }
 
-        return geschrieben.Ok ? Ergebnis<string>.Gut(ziel) : geschrieben;
+        return geschrieben.Ok
+            ? Ergebnis<Kopie>.Gut(new Kopie(ziel, kopie.Wert))
+            : Ergebnis<Kopie>.Schlecht(geschrieben.Fehler);
     }
 
     private string? EigeneDatei() => Eigene(EigeneSammlung, ".md");
@@ -201,7 +203,7 @@ public sealed class Bausteinablage(Bausteinverzeichnis verzeichnis, Action<strin
         Textdatei.Lies(pfad) is { Ok: true } gelesen && (gelesen.Wert.Length == 0 || Sammlung.Lies(gelesen.Wert)[0].Name is not null);
 
     /// <returns>Der Schlüssel des neuen Bausteins.</returns>
-    private Ergebnis<string> Haenge(string pfad, string name, string inhalt)
+    private Ergebnis<string> Haenge(string pfad, string name, string text)
     {
         try
         {
@@ -212,8 +214,15 @@ public sealed class Bausteinablage(Bausteinverzeichnis verzeichnis, Action<strin
 
             // Der Umbruch am bisherigen Ende wird zur trennenden Leerzeile: kein vorhandener Text ändert sich.
             var trenner = alt.Length == 0 ? string.Empty : alt.EndsWith('\n') ? umbruch : umbruch + umbruch;
-            var block = "=== " + frei + "\n" + (inhalt.Length == 0 ? string.Empty : inhalt + "\n");
+            var block = "=== " + frei + "\n" + (text.Length == 0 ? string.Empty : Sammlung.Maskiert(text) + "\n");
             var neu = alt + trenner + block.Replace("\n", umbruch, StringComparison.Ordinal);
+
+            // Gegenlesen vor dem Schreiben: alles wie vorher, dahinter genau dieser.
+            if (!NurAngehaengt(alt, neu, new(frei, text)))
+            {
+                return Ergebnis<string>.Schlecht("So lässt sich der Text nicht anhängen: nichts gespeichert.");
+            }
+
             PrivaterOrdner.LegeAn(Path.GetDirectoryName(Path.GetFullPath(pfad))!);
             SichereDatei.Schreibe(pfad, strom => strom.Write(Streng.GetBytes(neu)));
             verzeichnis.Vergiss();
@@ -227,6 +236,12 @@ public sealed class Bausteinablage(Bausteinverzeichnis verzeichnis, Action<strin
             return Ergebnis<string>.Schlecht("Die Sammlung lässt sich nicht ergänzen.");
         }
     }
+
+    private static bool NurAngehaengt(string vorher, string nachher, Sammlungsteil neu) => Sammlung
+        .Lies(Textpruefung.Normalisiert(vorher))
+        .Where(t => t.Name is not null)
+        .Append(neu)
+        .SequenceEqual(Sammlung.Lies(Textpruefung.Normalisiert(nachher)));
 
     // Eine Zeile, nicht leer, und in der Datei noch nicht vergeben.
     private static string FreierName(string name, HashSet<string?> vergeben)
@@ -306,6 +321,23 @@ public sealed class Bausteinablage(Bausteinverzeichnis verzeichnis, Action<strin
         {
             warne($"{Json} lässt sich nicht speichern: {e.GetType().Name}");
             return Ergebnis<string>.Schlecht("bausteine.json lässt sich nicht speichern.");
+        }
+    }
+
+    /// <summary>Schreibt fertigen Inhalt nach „bausteine.json“, der Vorgänger bleibt als „.vorher“.</summary>
+    internal bool SchreibeJson(byte[] inhalt)
+    {
+        try
+        {
+            PrivaterOrdner.LegeAn(Ordner);
+            SichereDatei.Schreibe(Json, strom => strom.Write(inhalt));
+            verzeichnis.Vergiss();
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            warne($"{Json} lässt sich nicht speichern: {e.GetType().Name}");
+            return false;
         }
     }
 

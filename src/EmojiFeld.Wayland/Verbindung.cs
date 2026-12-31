@@ -168,13 +168,19 @@ public sealed class Verbindung : IDisposable
     public void Rundreise()
     {
         var fertig = false;
-        var antwort = Neu((_, _) => fertig = true);
-        Sende(Anzeige, 0, new Schreiber().U(antwort));
+        Danach(() => fertig = true);
 
         while (!fertig)
         {
             Lies();
         }
+    }
+
+    /// <summary>Ruft zurück, sobald der Compositor alles bisher Gesendete verarbeitet hat, ohne zu warten.</summary>
+    public void Danach(Action fertig)
+    {
+        var antwort = Neu((_, _) => fertig());
+        Sende(Anzeige, 0, new Schreiber().U(antwort));
     }
 
     public IReadOnlyList<Angebot> Angebote

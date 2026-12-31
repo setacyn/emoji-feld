@@ -1,10 +1,11 @@
 using System.Diagnostics;
 using System.Text.Json;
 using EmojiFeld.Kern;
+using EmojiFeld.Kern.Bausteine;
 
 namespace EmojiFeld.Tests;
 
-/// <summary>Titel schreiben im echten Dienst: Anlegen, Umbenennen, Akzent-Tasten, Entwurf.</summary>
+/// <summary>Titel schreiben im echten Dienst: beim Anlegen im Editor, Umbenennen, Akzent-Tasten, Entwurf.</summary>
 [Trait("Ebene", "Integration")]
 public sealed class SchreibenIntegrationTests
 {
@@ -43,35 +44,40 @@ public sealed class SchreibenIntegrationTests
             && z.Contains($".{name}(", StringComparison.Ordinal))
         .ToList();
 
+    private static void Speichere(Testdesktop desktop) => Mit(desktop, Tastencodes.StrgLinks, Tastencodes.Enter);
+
     private static void Klicke(Testdesktop desktop, Zielart art)
     {
         var panel = desktop.Panel();
-        var feld = Mass.Titelplaetze().Single(p => p.Art == art).Feld;
+        var blatt = new Editorblatt(new Entwurf(Titelziel.NeuerBaustein, null, "") { Inhalt = new(Herkunft.Datei, "") });
+        var feld = Mass.Editorplaetze(blatt).Single(p => p.Art == art).Feld;
         desktop.Klicke(panel.X + feld.X + (feld.Breite / 2), panel.Y + feld.Y + (feld.Hoehe / 2));
     }
 
     [DesktopFact]
-    public void Neu_fragt_nach_dem_Titel_und_schreibt_erst_mit_Enter()
+    public void Neu_oeffnet_den_Editor_und_schreibt_erst_beim_Speichern()
     {
         using var desktop = new Testdesktop();
         var dialog = desktop.MitTextfeld("kdialog", "--inputbox", "Probe");
         Oeffne(desktop);
 
         desktop.Tippe(TasteX, TasteY, Tastencodes.Einfg);
-        Assert.True(desktop.Ist("titel"));
+        Assert.True(desktop.Ist("editor"));
         Assert.False(File.Exists(Eigene(desktop)));
         desktop.Tippe(Tastencodes.Esc);
-        Assert.False(desktop.Ist("titel"));
+        Assert.False(desktop.Ist("editor"));
         Assert.True(desktop.Ist("offen"));
         Assert.False(File.Exists(Eigene(desktop)));
 
         desktop.Tippe(Tastencodes.Einfg, TasteA, TasteB);
+        desktop.Tippe(Tastencodes.Enter); // weiter in den Text
         Assert.False(File.Exists(Eigene(desktop)));
-        desktop.Tippe(Tastencodes.Enter);
+        Speichere(desktop);
 
-        Assert.True(desktop.Ist("menue"));
+        desktop.Warte(() => File.Exists(Eigene(desktop)), "nicht angelegt", 3000);
+        Assert.False(desktop.Ist("editor"));
         Assert.Equal("=== ab\n", File.ReadAllText(Eigene(desktop)));
-        desktop.Tippe(Tastencodes.Esc, Tastencodes.Esc, Tastencodes.Enter);
+        desktop.Tippe(Tastencodes.Esc, Tastencodes.Enter);
         Assert.Equal(string.Empty, Testdesktop.Inhalt(dialog));
     }
 
@@ -79,9 +85,12 @@ public sealed class SchreibenIntegrationTests
     public void Im_Titelblatt_getippt_kommt_nichts_im_Programm_an_und_keine_Zusatztaste_haengt()
     {
         using var desktop = new Testdesktop(waylandProtokoll: true);
+        var datei = Path.Combine(desktop.Datenordner, "bausteine", "s.md");
+        Directory.CreateDirectory(Path.GetDirectoryName(datei)!);
+        File.WriteAllText(datei, "=== alt\nInhalt\n");
         var dialog = desktop.MitTextfeld("kdialog", "--inputbox", "Probe");
         Oeffne(desktop);
-        desktop.Tippe(TasteX, Tastencodes.Einfg);
+        desktop.Tippe(TasteA, TasteL, TasteT, Tastencodes.F2, TasteU); // suchen, Zahnrad, „U“
         Assert.True(desktop.Ist("titel"));
         var tasten = Anfragen(desktop, "key").Count;
         var zusatz = Anfragen(desktop, "modifiers").Count;
@@ -108,9 +117,10 @@ public sealed class SchreibenIntegrationTests
         desktop.Tippe(Tastencodes.Esc);
         desktop.Druecke(Tastencodes.UmschaltLinks, false);
         Assert.False(desktop.Ist("titel"));
-        desktop.Tippe(Tastencodes.Esc, TasteQ, Tastencodes.Enter);
+        desktop.Tippe(Tastencodes.Esc, Tastencodes.Esc, TasteQ, Tastencodes.Enter); // Zahnrad zu, Feld zu
 
         Assert.Equal("q", Testdesktop.Inhalt(dialog));
+        Assert.Equal("=== alt\nInhalt\n", File.ReadAllText(datei));
         // Gegenprobe: bei geschlossenem Feld durchgereichte Tasten stehen im Protokoll, der Vergleich oben greift also.
         Assert.True(Anfragen(desktop, "key").Count > tasten);
     }
@@ -122,7 +132,7 @@ public sealed class SchreibenIntegrationTests
         var dialog = desktop.MitTextfeld("kdialog", "--inputbox", "Probe");
         Oeffne(desktop);
         desktop.Tippe(TasteX, TasteY, Tastencodes.Einfg); // trifft keinen Baustein
-        Assert.True(desktop.Ist("titel"));
+        Assert.True(desktop.Ist("editor"));
 
         desktop.Tippe(Akut, TasteE);
         Mit(desktop, Tastencodes.UmschaltLinks, Akut);
@@ -130,10 +140,12 @@ public sealed class SchreibenIntegrationTests
         Mit(desktop, Tastencodes.UmschaltLinks, Akut);
         desktop.Tippe(Tastencodes.Leertaste, Akut, Akut);
         Mit(desktop, Tastencodes.AltGr, TasteQ);
-        desktop.Tippe(Akut, Tastencodes.Ruecktaste, Tastencodes.Enter);
+        desktop.Tippe(Akut, Tastencodes.Ruecktaste);
+        Speichere(desktop);
 
+        desktop.Warte(() => File.Exists(Eigene(desktop)), "nicht angelegt", 3000);
         Assert.Equal("=== éèê^`´@\n", File.ReadAllText(Eigene(desktop)));
-        desktop.Tippe(Tastencodes.Esc, Tastencodes.Esc, Tastencodes.Enter);
+        desktop.Tippe(Tastencodes.Esc, Tastencodes.Enter);
         Assert.Equal(string.Empty, Testdesktop.Inhalt(dialog));
     }
 
@@ -147,34 +159,34 @@ public sealed class SchreibenIntegrationTests
 
         Fensterwechsel(desktop, "--inputbox");
         Oeffne(desktop);
-        Assert.True(desktop.Ist("titel"));
+        Assert.True(desktop.Ist("editor"));
 
         Fensterwechsel(desktop, "--password", amKennwortfeld: () => Assert.Equal("passwortfeld", desktop.Feld("umschalten")));
         Oeffne(desktop);
-        Assert.True(desktop.Ist("titel"));
+        Assert.True(desktop.Ist("editor"));
 
         Klicke(desktop, Zielart.Schliessen); // ✕
         desktop.Warte(() => !desktop.Ist("offen"), "✕ schließt nicht", 3000);
         Oeffne(desktop);
-        Assert.True(desktop.Ist("titel"));
+        Assert.True(desktop.Ist("editor"));
         Assert.Equal("geschlossen", desktop.Feld("umschalten")); // Win+.
         Oeffne(desktop);
-        Assert.True(desktop.Ist("titel"));
+        Assert.True(desktop.Ist("editor"));
 
         var (endwert, _, meldung) = desktop.Befehl("einsetzen", "Viele Grüße");
         Assert.Equal(1, endwert);
-        Assert.Contains("Titel", meldung, StringComparison.Ordinal);
+        Assert.Contains("Editor", meldung, StringComparison.Ordinal);
 
         // Klick links ins Titelfeld: der Cursor steht am Anfang.
         var panel = desktop.Panel();
         desktop.Klicke(panel.X + Mass.Titelfeld.X + 3, panel.Y + Mass.Titelfeld.Y + 10);
         desktop.Tippe(TasteY);
         Assert.False(File.Exists(Eigene(desktop)));
-        Klicke(desktop, Zielart.Einsetzen); // „Anlegen“
+        Klicke(desktop, Zielart.Einsetzen); // „Speichern“
 
         desktop.Warte(() => File.Exists(Eigene(desktop)), "nicht angelegt", 3000);
         Assert.Equal("=== yab\n", File.ReadAllText(Eigene(desktop)));
-        desktop.Tippe(Tastencodes.Esc, Tastencodes.Esc, Tastencodes.Enter);
+        desktop.Tippe(Tastencodes.Esc, Tastencodes.Enter);
         Assert.Equal(string.Empty, Testdesktop.Inhalt(dialog));
     }
 

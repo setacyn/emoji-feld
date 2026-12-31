@@ -63,9 +63,15 @@ public interface IFeldzeichner
     bool KannDarstellen(string zeichen);
 
     /// <summary>Das Raster; eine Meldung (etwa: Baustein nicht lesbar) ersetzt die Fußzeile.</summary>
-    Feldbild Zeichne(Auswahl auswahl, Verlauf verlauf, int skalierung, string? meldung = null);
+    /// <param name="auswahl">Was zu sehen ist.</param>
+    /// <param name="verlauf">Favoriten und Hauttöne.</param>
+    /// <param name="skalierung">Die der Ausgabe.</param>
+    /// <param name="meldung">Steht statt der Fußzeile da.</param>
+    /// <param name="ungespeichert">Titel eines ungespeicherten Entwurfs: dann steht links in der Fußzeile eine Marke.</param>
+    Feldbild Zeichne(
+        Auswahl auswahl, Verlauf verlauf, int skalierung, string? meldung = null, string? ungespeichert = null);
 
-    /// <summary>Vorschau, Zahnrad-Menü oder Tastenbild.</summary>
+    /// <summary>Vorschau, Zahnrad-Menü, Tastenbild, Titelblatt oder Editor.</summary>
     Feldbild ZeichneBlatt(Blatt blatt, int skalierung);
 
     /// <summary>Bricht einen Text in die Zeilen um, wie die Vorschau sie zeigt.</summary>
@@ -75,7 +81,12 @@ public interface IFeldzeichner
     int Vorschauzeilen { get; }
 
     /// <summary>Die Stelle im Titel, die ein Klick bei <paramref name="x"/> meint.</summary>
-    int Schreibstelle(Titelblatt blatt, double x);
+    int Schreibstelle(Editierpuffer titel, double x);
+
+    /// <summary>Der Text des Editors, umbrochen, wie er gezeichnet wird.</summary>
+    /// <param name="text">Der ganze Text.</param>
+    /// <param name="ablauf">Unter dem Text eines Ablaufs stehen Hilfe und Prüfzeile: sein Feld ist kleiner.</param>
+    ITextbild Setze(string text, bool ablauf = false);
 
     /// <summary>
     /// Für die Vorschau eines Ablaufs: allein nach der gezeichneten Breite umbrochen, die Fortsetzung eingerückt.
@@ -102,8 +113,8 @@ public interface IBausteininhalt
 }
 
 /// <summary>
-/// Der einzige, der im Datenordner schreibt. Was er ändert, gilt beim nächsten Lesen des Verzeichnisses; eine
-/// beschädigte oder neuere „bausteine.json“ lässt er unangetastet.
+/// Legt im Datenordner an und hält Tasten und Angaben. Was er ändert, gilt beim nächsten Lesen des Verzeichnisses;
+/// eine beschädigte oder neuere „bausteine.json“ lässt er unangetastet.
 /// </summary>
 public interface IBausteinablage
 {
@@ -119,13 +130,16 @@ public interface IBausteinablage
 
     Ergebnis<string> Stelle(string schluessel, Angaben angaben);
 
-    /// <summary>Hängt einen leeren Baustein an die Sammlung von <paramref name="nahe"/>, sonst an die eigene.</summary>
-    /// <returns>Der Schlüssel des neuen Bausteins.</returns>
-    Ergebnis<string> LegeAn(string name, Baustein? nahe);
+    /// <summary>Womit ein neuer Ablauf beginnt.</summary>
+    string Ablaufvorlage { get; }
 
-    /// <summary>Hängt einen neuen Ablauf aus der Vorlage an die Sammlung von <paramref name="nahe"/>, sonst an die eigene.</summary>
+    /// <summary>Hängt einen Baustein an die Sammlung von <paramref name="nahe"/>, sonst an die eigene.</summary>
+    /// <returns>Der Schlüssel des neuen Bausteins.</returns>
+    Ergebnis<string> LegeAn(string name, Baustein? nahe, string text);
+
+    /// <summary>Hängt einen Ablauf an die Sammlung von <paramref name="nahe"/>, sonst an die eigene.</summary>
     /// <returns>Der Schlüssel des neuen Ablaufs.</returns>
-    Ergebnis<string> LegeAnAblauf(string name, Baustein? nahe);
+    Ergebnis<string> LegeAnAblauf(string name, Baustein? nahe, string text);
 
     /// <summary>Die Datei zum Bearbeiten; eine Vorlage wird dafür in den Ordner kopiert.</summary>
     Ergebnis<string> Datei(Baustein baustein);
@@ -145,6 +159,115 @@ public interface IEintragsschreiber
 
     /// <summary>In welche Sammlung ein neuer Eintrag käme; nichts, wenn keine frei ist.</summary>
     string? Sammlung(Baustein? nahe, bool ablauf);
+}
+
+/// <summary>Der umbrochene Text des Editors: seine sichtbaren Zeilen und die Stellen darin.</summary>
+public interface ITextbild
+{
+    int Zeilen { get; }
+
+    /// <summary>So viele Zeilen zeigt das Textfeld auf einmal.</summary>
+    int Sichtbar { get; }
+
+    /// <summary>Die Zeile, in der der Cursor an dieser Stelle steht.</summary>
+    int ZeileVon(int stelle);
+
+    /// <summary>Die erste Stelle der Zeile.</summary>
+    int Anfang(int zeile);
+
+    /// <summary>Die letzte Stelle, an der der Cursor noch in dieser Zeile steht.</summary>
+    int Ende(int zeile);
+
+    /// <summary>Wie weit rechts in ihrer Zeile die Stelle liegt.</summary>
+    double X(int stelle);
+
+    /// <summary>Die Stelle der Zeile, die <paramref name="x"/> am nächsten liegt.</summary>
+    int Stelle(int zeile, double x);
+
+    /// <summary>
+    /// Die Stelle, die ein Punkt im Textfeld meint (gemessen ab dessen Ecke oben links), auch darüber oder darunter.
+    /// </summary>
+    /// <param name="x">Nach rechts.</param>
+    /// <param name="y">Nach unten.</param>
+    /// <param name="erste">Die oberste gezeigte Zeile.</param>
+    int Treffer(double x, double y, int erste);
+}
+
+/// <summary>Was der Editor beim Öffnen eines Eintrags bekommt.</summary>
+public abstract record Oeffnung
+{
+    /// <param name="Name">Der ganze Name.</param>
+    /// <param name="Text">Der Text, Umbrüche als „\n“.</param>
+    /// <param name="Stand">Prüfwert dessen, was jetzt in der Datei steht.</param>
+    public sealed record Gelesen(string Name, string Text, string Stand) : Oeffnung;
+
+    /// <summary>Das Feld kann diesen Text nicht bearbeiten.</summary>
+    public sealed record NurAussen(Aussengrund Grund) : Oeffnung;
+
+    public sealed record Gescheitert(string Grund) : Oeffnung;
+}
+
+/// <summary>Was das Speichern ergab.</summary>
+public abstract record Speicherung
+{
+    /// <param name="Schluessel">Der Schlüssel, der jetzt gilt.</param>
+    /// <param name="Warnung">Was dabei nicht gelang.</param>
+    public sealed record Gespeichert(string Schluessel, string? Warnung = null) : Speicherung;
+
+    /// <summary>Seit dem Öffnen hat sich die Datei geändert: nichts ist geschrieben.</summary>
+    public sealed record Konflikt(string Grund) : Speicherung;
+
+    public sealed record Gescheitert(string Grund) : Speicherung;
+}
+
+/// <summary>Die Texte vorhandener Einträge: lesen zum Bearbeiten und wieder schreiben.</summary>
+public interface IEintragstexte
+{
+    Oeffnung Oeffne(Baustein eintrag);
+
+    /// <summary>
+    /// Schreibt den Text und gegebenenfalls den neuen Namen, beides oder nichts, und nur, wenn der Stand noch der
+    /// vom Öffnen ist. Tasten und Angaben in „bausteine.json“ ziehen mit.
+    /// </summary>
+    /// <param name="eintrag">Was bearbeitet wurde.</param>
+    /// <param name="name">Sein neuer Name; nichts, wenn er bleibt.</param>
+    /// <param name="text">Der neue Text, Umbrüche als „\n“.</param>
+    /// <param name="stand">Der Prüfwert vom Öffnen.</param>
+    Speicherung Speichere(Baustein eintrag, string? name, string text, string stand);
+}
+
+/// <summary>Warum aus der Zwischenablage nichts kam.</summary>
+public enum Ablagefehler
+{
+    /// <summary>Der Compositor gibt dem Feld keinen Zugang.</summary>
+    KeinZugang,
+    Leer,
+    KeinText,
+    ZuGross,
+
+    /// <summary>Die Quelle hat nicht rechtzeitig geliefert.</summary>
+    Zeitgrenze,
+    Gescheitert,
+}
+
+/// <summary>Was das Lesen der Zwischenablage ergab.</summary>
+public abstract record Ablagelesung
+{
+    /// <param name="Bytes">Der Text, wie er ankam, noch ungeprüft.</param>
+    /// <param name="Kennwort">Die Quelle hat ihn als Kennwort markiert.</param>
+    public sealed record Gelesen(byte[] Bytes, bool Kennwort) : Ablagelesung;
+
+    public sealed record Gescheitert(Ablagefehler Fehler) : Ablagelesung;
+}
+
+/// <summary>Der Text der Zwischenablage: nur lesend und nur auf Verlangen. Er wird nirgends protokolliert.</summary>
+public interface IZwischenablage
+{
+    /// <summary>
+    /// Liest einmal, ohne zu warten: <paramref name="fertig"/> kommt genau einmal, auf dem Faden des Aufrufers.
+    /// Ein noch laufendes Lesen ist damit hinfällig, sein Ergebnis kommt nicht mehr.
+    /// </summary>
+    void Lies(Action<Ablagelesung> fertig);
 }
 
 /// <summary>Öffnet Dateien und Ordner in fremden Programmen.</summary>
@@ -172,6 +295,30 @@ public interface IVerlaufspeicher
 
     /// <returns>Ob er gespeichert ist.</returns>
     bool Speichere(Verlauf verlauf);
+}
+
+/// <param name="Entwurf">Der gemerkte; nichts, wenn es keinen gibt oder er sich nicht lesen ließ.</param>
+/// <param name="Hinweis">Was mit einer nicht lesbaren Datei geschah.</param>
+public sealed record Entwurfsladung(Entwurf? Entwurf = null, string? Hinweis = null);
+
+/// <summary>Der eine ungespeicherte Entwurf auf der Platte.</summary>
+public interface IEntwurfsspeicher
+{
+    Entwurfsladung Lade();
+
+    /// <param name="entwurf">Nichts entfernt das Gemerkte.</param>
+    /// <returns>Ob es jetzt so auf der Platte steht.</returns>
+    bool Speichere(Entwurf? entwurf);
+}
+
+/// <summary>Die gemerkte Wahl „im Feld oder extern bearbeiten“.</summary>
+public interface IBearbeitungsspeicher
+{
+    /// <returns>Nichts, wenn die Konfiguration gilt.</returns>
+    Bearbeitungsart? Lade();
+
+    /// <param name="wahl">Nichts entfernt das Gemerkte.</param>
+    void Speichere(Bearbeitungsart? wahl);
 }
 
 /// <summary>Die gemerkte Größe des Feldes.</summary>
@@ -242,6 +389,13 @@ public interface IEingabeereignisse
     bool DruckStoppt();
 
     void Klick(double x, double y);
+
+    /// <summary>Druck auf ein Feld des Editors oder des Titelblatts.</summary>
+    /// <returns>Ob dort geschrieben wird: dann markiert die Maus, solange die Taste unten ist.</returns>
+    bool GreifeText(double x, double y);
+
+    /// <summary>Die Maus zieht bei gedrückter Taste.</summary>
+    void ZieheText(double x, double y);
 
     void Rechtsklick(double x, double y);
 

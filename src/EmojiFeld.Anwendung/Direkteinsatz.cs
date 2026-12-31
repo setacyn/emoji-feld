@@ -23,6 +23,9 @@ public enum Einsetzausgang
 
     /// <summary>Im Feld wird gerade ein Titel geschrieben.</summary>
     TitelOffen,
+
+    /// <summary>Der Editor des Feldes ist offen.</summary>
+    EditorOffen,
 }
 
 /// <summary>
@@ -61,6 +64,11 @@ internal sealed class Direkteinsatz(
         if (sitzung.Blatt is Titelblatt)
         {
             return Einsetzausgang.TitelOffen;
+        }
+
+        if (sitzung.Blatt is Editorblatt)
+        {
+            return Einsetzausgang.EditorOffen;
         }
 
         sitzung.Bestand = verzeichnis.Lies();

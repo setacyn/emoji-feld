@@ -75,7 +75,7 @@ internal static class Umbruch
     }
 
     // Ostasiatische Zeichen und Emojis belegen zwei Spalten; Leerzeichenfolgen (Tabulator) ihre Länge.
-    private static int Breite(string element)
+    internal static int Breite(string element)
     {
         if (element[0] == ' ')
         {

@@ -21,7 +21,7 @@ public sealed class Eintragsschreiber(Bausteinablage ablage, Bausteinverzeichnis
     private static readonly UTF8Encoding Streng = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
     // Ein Eintrag aus einer Datei: ihr Pfad, sein Schlüssel ohne Marke und seine Marke, falls er eine hat.
-    private sealed record Fundstelle(string Pfad, string Stamm, string? Marke);
+    internal sealed record Fundstelle(string Pfad, string Stamm, string? Marke);
 
     private string Wurzel => Path.Combine(verzeichnis.Ordner, "bausteine");
 
@@ -105,7 +105,7 @@ public sealed class Eintragsschreiber(Bausteinablage ablage, Bausteinverzeichnis
         };
     }
 
-    private Ergebnis<Bausteineinstellungen> Einstellungen()
+    internal Ergebnis<Bausteineinstellungen> Einstellungen()
     {
         var stand = ablage.LiesZumAendern();
         return stand.Ok
@@ -113,7 +113,7 @@ public sealed class Eintragsschreiber(Bausteinablage ablage, Bausteinverzeichnis
             : Ergebnis<Bausteineinstellungen>.Schlecht(stand.Fehler);
     }
 
-    private Fundstelle? Finde(Baustein eintrag)
+    internal Fundstelle? Finde(Baustein eintrag)
     {
         verzeichnis.Lies();
 
@@ -138,11 +138,12 @@ public sealed class Eintragsschreiber(Bausteinablage ablage, Bausteinverzeichnis
         Path.GetRelativePath(Wurzel, pfad).Replace(Path.DirectorySeparatorChar, '/');
 
     // In derselben Gruppe steht kein zweiter Eintrag gleichen Namens.
-    private bool Vergeben(Baustein eintrag, string name) => verzeichnis.Lies().Bausteine.Values.Any(b =>
+    internal bool Vergeben(Baustein eintrag, string name) => verzeichnis.Lies().Bausteine.Values.Any(b =>
         b.Schluessel != eintrag.Schluessel && Menue.Umbenennbar(b) && b.Kategorie == eintrag.Kategorie && b.Name == name);
 
-    private static Ergebnis<Umbenannt> Belegt(string name) =>
-        Schlecht($"Den Namen „{name}“ gibt es in dieser Sammlung schon.");
+    internal static string SchonDa(string name) => $"Den Namen „{name}“ gibt es in dieser Sammlung schon.";
+
+    private static Ergebnis<Umbenannt> Belegt(string name) => Schlecht(SchonDa(name));
 
     private static Ergebnis<Umbenannt> Schlecht(string fehler) => Ergebnis<Umbenannt>.Schlecht(fehler);
 
@@ -210,44 +211,16 @@ public sealed class Eintragsschreiber(Bausteinablage ablage, Bausteinverzeichnis
     private Ergebnis<Umbenannt> BenenneDatei(
         Bausteineinstellungen einstellungen, Baustein eintrag, Fundstelle stelle, string neu)
     {
-        if (neu.Contains('/'))
+        var ziel = Zielname(einstellungen, eintrag, stelle, neu);
+
+        if (!ziel.Ok)
         {
-            return Schlecht("Ein Dateiname kann keinen „/“ enthalten.");
-        }
-
-        // Versteckte Dateien liest das Feld nicht: der Eintrag verschwände.
-        if (neu.StartsWith('.'))
-        {
-            return Schlecht("Der Name kann nicht mit einem Punkt beginnen.");
-        }
-
-        var dateiname = neu + Path.GetExtension(stelle.Pfad);
-
-        if (Encoding.UTF8.GetByteCount(dateiname) > HoechstensNameByte)
-        {
-            return Schlecht("Der Name ist für das Dateisystem zu lang.");
-        }
-
-        var ziel = Path.Combine(Path.GetDirectoryName(stelle.Pfad) ?? Wurzel, dateiname);
-
-        if (Path.Exists(ziel) || new FileInfo(ziel).LinkTarget is not null)
-        {
-            return Schlecht($"Die Datei „{dateiname}“ gibt es schon.");
-        }
-
-        if (Vergeben(eintrag, neu))
-        {
-            return Belegt(neu);
+            return Schlecht(ziel.Fehler);
         }
 
         try
         {
-            if (Verlinkt(einstellungen, stelle.Pfad))
-            {
-                return Schlecht("Ein Verweis in bausteine.json zeigt auf diese Datei: erst den Verweis ändern.");
-            }
-
-            File.Move(stelle.Pfad, ziel);
+            File.Move(stelle.Pfad, ziel.Wert);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -256,58 +229,68 @@ public sealed class Eintragsschreiber(Bausteinablage ablage, Bausteinverzeichnis
         }
 
         verzeichnis.Vergiss();
-        return ZieheNach(einstellungen, eintrag.Schluessel, stelle.Stamm[..^Path.GetFileName(stelle.Pfad).Length] + dateiname);
+        return ZieheNach(einstellungen, eintrag.Schluessel, Dateischluessel(stelle, ziel.Wert));
     }
+
+    /// <summary>Wohin die Datei beim Umbenennen käme, oder warum das nicht geht. Geschrieben wird nichts.</summary>
+    internal Ergebnis<string> Zielname(
+        Bausteineinstellungen einstellungen, Baustein eintrag, Fundstelle stelle, string neu)
+    {
+        if (neu.Contains('/'))
+        {
+            return Ergebnis<string>.Schlecht("Ein Dateiname kann keinen „/“ enthalten.");
+        }
+
+        // Versteckte Dateien liest das Feld nicht: der Eintrag verschwände.
+        if (neu.StartsWith('.'))
+        {
+            return Ergebnis<string>.Schlecht("Der Name kann nicht mit einem Punkt beginnen.");
+        }
+
+        var dateiname = neu + Path.GetExtension(stelle.Pfad);
+
+        if (Encoding.UTF8.GetByteCount(dateiname) > HoechstensNameByte)
+        {
+            return Ergebnis<string>.Schlecht("Der Name ist für das Dateisystem zu lang.");
+        }
+
+        var ziel = Path.Combine(Path.GetDirectoryName(stelle.Pfad) ?? Wurzel, dateiname);
+
+        if (Path.Exists(ziel) || new FileInfo(ziel).LinkTarget is not null)
+        {
+            return Ergebnis<string>.Schlecht($"Die Datei „{dateiname}“ gibt es schon.");
+        }
+
+        if (Vergeben(eintrag, neu))
+        {
+            return Ergebnis<string>.Schlecht(SchonDa(neu));
+        }
+
+        try
+        {
+            if (Verlinkt(einstellungen, stelle.Pfad))
+            {
+                return Ergebnis<string>.Schlecht(
+                    "Ein Verweis in bausteine.json zeigt auf diese Datei: erst den Verweis ändern.");
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            warne($"{stelle.Pfad} lässt sich nicht umbenennen: {e.GetType().Name}");
+            return Ergebnis<string>.Schlecht("Die Datei lässt sich nicht umbenennen.");
+        }
+
+        return Ergebnis<string>.Gut(ziel);
+    }
+
+    /// <summary>Der Schlüssel, unter dem die Datei nach dem Umbenennen steht.</summary>
+    internal static string Dateischluessel(Fundstelle stelle, string ziel) =>
+        stelle.Stamm[..^Path.GetFileName(stelle.Pfad).Length] + Path.GetFileName(ziel);
 
     // Ein Verweis bräche, wenn sein Weg zum Inhalt über diese Datei führt: direkt oder über Verknüpfungen.
-    private bool Verlinkt(Bausteineinstellungen einstellungen, string datei)
-    {
-        var gesucht = MitEchtemOrdner(datei);
-        return (einstellungen.Verweise ?? []).Any(v =>
-            v?.Datei is { Length: > 0 } angabe && verzeichnis.Zielpfad(angabe) is { } ziel && FuehrtUeber(ziel, gesucht));
-    }
-
-    private static bool FuehrtUeber(string anfang, string gesucht)
-    {
-        var stelle = MitEchtemOrdner(anfang);
-
-        for (var schritte = 0; schritte < 40; schritte++)
-        {
-            if (stelle == gesucht)
-            {
-                return true;
-            }
-
-            if (new FileInfo(stelle).LinkTarget is not { } ziel)
-            {
-                return false;
-            }
-
-            stelle = MitEchtemOrdner(Path.GetFullPath(ziel, Path.GetDirectoryName(stelle) ?? "/"));
-        }
-
-        return false;
-    }
-
-    // Verknüpfte Ordner aufgelöst; die Datei selbst bleibt, wie sie heißt.
-    private static string MitEchtemOrdner(string pfad)
-    {
-        var teile = pfad.Split('/', StringSplitOptions.RemoveEmptyEntries);
-        var ordner = "/";
-
-        foreach (var teil in teile.SkipLast(1))
-        {
-            ordner = Path.Combine(ordner, teil);
-            var eintrag = new DirectoryInfo(ordner);
-
-            if (eintrag.LinkTarget is not null && eintrag.ResolveLinkTarget(returnFinalTarget: true) is { } ziel)
-            {
-                ordner = ziel.FullName;
-            }
-        }
-
-        return teile.Length == 0 ? ordner : Path.Combine(ordner, teile[^1]);
-    }
+    private bool Verlinkt(Bausteineinstellungen einstellungen, string datei) =>
+        (einstellungen.Verweise ?? []).Any(v => v?.Datei is { Length: > 0 } angabe
+            && verzeichnis.Zielpfad(angabe) is { } ziel && Verknuepfungen.FuehrtUeber(ziel, datei));
 
     private static Verweiseintrag? Verweis(Bausteineinstellungen einstellungen, Baustein eintrag) =>
         einstellungen.Verweise?.FirstOrDefault(v =>
@@ -343,7 +326,7 @@ public sealed class Eintragsschreiber(Bausteinablage ablage, Bausteinverzeichnis
     }
 
     // Tasten und Angaben zeigen auf den neuen Schlüssel. Geschrieben wird nur, wenn der alte dort vorkommt.
-    private Ergebnis<Umbenannt> ZieheNach(Bausteineinstellungen vorher, string alt, string neu)
+    internal Ergebnis<Umbenannt> ZieheNach(Bausteineinstellungen vorher, string alt, string neu)
     {
         var genannt = (vorher.Tasten?.Values.Any(t => t?.Baustein == alt) ?? false)
             || (vorher.Angaben?.ContainsKey(alt) ?? false);

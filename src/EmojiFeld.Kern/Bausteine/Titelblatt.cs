@@ -1,28 +1,40 @@
 namespace EmojiFeld.Kern.Bausteine;
 
-/// <summary>Wofür im Feld ein Titel geschrieben wird.</summary>
+/// <summary>Wofür im Feld geschrieben wird.</summary>
 public enum Titelziel
 {
     NeuerBaustein,
     NeuerAblauf,
     Umbenennen,
+    Bearbeiten,
 }
 
-/// <summary>Was gerade benannt wird. Nichts davon ist gespeichert.</summary>
-/// <param name="Ziel">Anlegen oder umbenennen.</param>
+/// <summary>Was gerade geschrieben wird. Nichts davon ist gespeichert.</summary>
+/// <param name="Ziel">Anlegen, umbenennen oder bearbeiten.</param>
 /// <param name="Bezug">
-/// Beim Anlegen der Eintrag, in dessen Sammlung der neue kommt (ohne ihn in die eigene); beim Umbenennen der
-/// Eintrag selbst.
+/// Schlüssel eines Eintrags: beim Anlegen der, in dessen Sammlung der neue kommt (ohne ihn in die eigene), sonst
+/// der Eintrag selbst. Gibt es ihn nicht mehr, bleibt das Geschriebene trotzdem.
 /// </param>
-/// <param name="Anfang">Was anfangs im Feld stand.</param>
-public sealed record Entwurf(Titelziel Ziel, Baustein? Bezug, string Anfang)
+/// <param name="Anfang">Was anfangs im Titelfeld stand.</param>
+public sealed record Entwurf(Titelziel Ziel, string? Bezug, string Anfang)
 {
     public Editierpuffer Titel { get; init; } = Editierpuffer.Markiert(Anfang);
 
-    /// <summary>Nur ein geänderter Entwurf wird aufgehoben.</summary>
-    public bool Geaendert => Titel.Text != Anfang;
+    /// <summary>Der Text im Editor; beim Umbenennen nichts.</summary>
+    public Schreibtext? Inhalt { get; init; }
 
-    /// <summary>Wie ein neuer Eintrag ohne Titel heißt; beim Umbenennen nichts.</summary>
+    /// <summary>Im Editor: geschrieben wird gerade im Titel, nicht im Text.</summary>
+    public bool ImTitel { get; init; }
+
+    /// <summary>„Später“: beim Öffnen steht das Raster da, nicht der Entwurf.</summary>
+    public bool Zurueckgestellt { get; init; }
+
+    /// <summary>Nur ein geänderter Entwurf wird aufgehoben.</summary>
+    public bool Geaendert => Titel.Text != Anfang || Inhalt is { Geaendert: true };
+
+    public bool Neu => Ziel is Titelziel.NeuerBaustein or Titelziel.NeuerAblauf;
+
+    /// <summary>Wie ein neuer Eintrag ohne Titel heißt; sonst nichts.</summary>
     public string Vorgabe => Ziel switch
     {
         Titelziel.NeuerBaustein => "Neuer Baustein",
@@ -32,6 +44,22 @@ public sealed record Entwurf(Titelziel Ziel, Baustein? Bezug, string Anfang)
 
     /// <summary>Der Titel ohne Leerraum am Rand; ist er leer, die Vorgabe.</summary>
     public string Name => Titel.Text.Trim() is { Length: > 0 } name ? name : Vorgabe;
+}
+
+/// <summary>Der Text im Editor und woran er hängt.</summary>
+/// <param name="Art">Woher der Eintrag kommt, auch wenn es ihn inzwischen nicht mehr gibt.</param>
+/// <param name="Anfang">Der Text beim Öffnen.</param>
+public sealed record Schreibtext(Herkunft Art, string Anfang)
+{
+    public Editierpuffer Puffer { get; init; } = Editierpuffer.Am(Anfang);
+
+    /// <summary>Prüfwert des Stands beim Öffnen; bei einem neuen Eintrag nichts.</summary>
+    public string? Stand { get; init; }
+
+    public bool Geaendert => Puffer.Text != Anfang;
+
+    /// <summary>Vorlagen gehören zum Programm, eine Texttaste heißt nach ihrer Taste.</summary>
+    public bool TitelFest => Art is Herkunft.Vorlage or Herkunft.Text;
 }
 
 /// <summary>Das Titelblatt zeigt einen Entwurf; er selbst liegt in der Sitzung und überlebt das Blatt.</summary>

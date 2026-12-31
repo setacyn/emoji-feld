@@ -11,6 +11,15 @@ public readonly record struct Schreiblage(Haltung Haltung, int Schliesstaste)
 
     /// <summary>Ob vor dieser Taste eine Akzent-Folge angefangen war.</summary>
     public bool Folge { get; init; }
+
+    /// <summary>Der Editor mit Titel und Text ist offen, nicht das Titelblatt.</summary>
+    public bool ImEditor { get; init; }
+
+    /// <summary>Im Editor: geschrieben wird gerade im Titel, nicht im Text.</summary>
+    public bool ImTitel { get; init; }
+
+    /// <summary>Im Editor steht eine Rückfrage: nur ihre Antworten zählen.</summary>
+    public bool Rueckfrage { get; init; }
 }
 
 /// <summary>
@@ -35,6 +44,11 @@ public static class Schreibtasten
             return new(Tastenbefehl.Verschlucken);
         }
 
+        if (lage.Rueckfrage)
+        {
+            return BeiRueckfrage(code, lage);
+        }
+
         if (haltung.Strg)
         {
             return MitStrg(code, lage);
@@ -45,13 +59,82 @@ public static class Schreibtasten
             // Mitten in einer Akzent-Folge brechen Esc und die Rücktaste nur diese ab.
             Tastencodes.Esc or Tastencodes.Ruecktaste when lage.Folge => new(Tastenbefehl.Verschlucken),
             Tastencodes.Esc => new(Tastenbefehl.BlattZurueck),
-            Tastencodes.Enter or Tastencodes.ZiffernblockEnter => new(Tastenbefehl.Einsetzen),
-            _ => Bearbeitung(code, haltung.Umschalt, wortweise: false) ?? Eingabe(zeichen, lage.Folge),
+            Tastencodes.Enter or Tastencodes.ZiffernblockEnter => Enter(lage),
+            _ => (lage.ImEditor ? ImEditor(code, lage) : null)
+                ?? Bearbeitung(code, haltung.Umschalt, wortweise: false)
+                ?? Eingabe(zeichen, lage.Folge),
+        };
+    }
+
+    private static Deutung Enter(Schreiblage lage) => !lage.ImEditor
+        ? new(Tastenbefehl.Einsetzen)
+        : lage.ImTitel
+            ? new(Tastenbefehl.FeldWechsel)
+            : Puffer(new(Pufferbefehl.Einfuegen) { Text = "\n" });
+
+    // Was der Editor zusätzlich kennt: Tab, F3 und die Bewegung nach sichtbaren Zeilen.
+    private static Deutung? ImEditor(int code, Schreiblage lage)
+    {
+        var umschalt = lage.Haltung.Umschalt;
+
+        if (code == Tastencodes.F3 && !umschalt)
+        {
+            return new(Tastenbefehl.Spaeter);
+        }
+
+        // Im Text ein Tabulator, aus dem Titel in den Text, mit Umschalt aus dem Text in den Titel.
+        if (code == Tastencodes.Tab)
+        {
+            return (lage.ImTitel, umschalt) switch
+            {
+                (false, false) => Puffer(new(Pufferbefehl.Einfuegen) { Text = "\t" }),
+                (true, true) => new Deutung(Tastenbefehl.Verschlucken),
+                _ => new Deutung(Tastenbefehl.FeldWechsel),
+            };
+        }
+
+        Bewegung? zeile = code switch
+        {
+            Tastencodes.Hoch => Bewegung.Hoch,
+            Tastencodes.Runter => Bewegung.Runter,
+            Tastencodes.BildHoch => Bewegung.SeiteHoch,
+            Tastencodes.BildRunter => Bewegung.SeiteRunter,
+            _ => null,
+        };
+
+        if (zeile is not { } bewegung)
+        {
+            return null;
+        }
+
+        return lage.ImTitel
+            ? new(Tastenbefehl.Verschlucken)
+            : new Deutung(Tastenbefehl.Zeile, bewegung) { Markierend = umschalt };
+    }
+
+    private static Deutung BeiRueckfrage(int code, Schreiblage lage)
+    {
+        if (!lage.Haltung.Strg)
+        {
+            return new(code == Tastencodes.Esc ? Tastenbefehl.BlattZurueck : Tastenbefehl.Verschlucken);
+        }
+
+        return code switch
+        {
+            Tastencodes.Enter or Tastencodes.ZiffernblockEnter => new(Tastenbefehl.Speichern),
+            Tastencodes.Entf => new(Tastenbefehl.Verwerfen),
+            _ when !lage.Haltung.AltGr && lage.Beschriftung == "s" => new(Tastenbefehl.Speichern),
+            _ => new(lage.Haltung.AltGr ? Tastenbefehl.Verschlucken : lage.Groessentaste ?? Tastenbefehl.Verschlucken),
         };
     }
 
     private static Deutung MitStrg(int code, Schreiblage lage)
     {
+        if (lage.ImEditor && code is Tastencodes.Enter or Tastencodes.ZiffernblockEnter)
+        {
+            return new(Tastenbefehl.Speichern);
+        }
+
         if (Bearbeitung(code, lage.Haltung.Umschalt, wortweise: true) is { } bearbeitung)
         {
             return bearbeitung;
@@ -65,7 +148,13 @@ public static class Schreibtasten
         return lage.Beschriftung switch
         {
             "a" => Puffer(new(Pufferbefehl.Alles)),
-            "c" or "x" or "v" => new(Tastenbefehl.Zwischenablage),
+            "v" => new(Tastenbefehl.ZwischenablageEinfuegen),
+            "c" or "x" => new(Tastenbefehl.Zwischenablage),
+            "s" when lage.ImEditor => new(Tastenbefehl.Speichern),
+            "e" when lage.ImEditor => new(Tastenbefehl.ExternOeffnen),
+            "z" when lage.ImEditor => Puffer(
+                new(lage.Haltung.Umschalt ? Pufferbefehl.Wiederholen : Pufferbefehl.Rueckgaengig)),
+            "y" when lage.ImEditor => Puffer(new(Pufferbefehl.Wiederholen)),
             _ => new(lage.Groessentaste ?? Tastenbefehl.Verschlucken),
         };
     }
