@@ -202,7 +202,8 @@ public sealed class ListeZeichnenTests
     {
         var mass = Mass(spalten, zeilen);
         using var zeichner = Zeichner(mass);
-        var blatt = Blatt(text: "pause 1\npause x", zeile: 0);
+        // Gezählt werden Punkte in genau der Farbe: dünne Striche haben je nach Schrift keinen, Vollblöcke immer.
+        var blatt = Blatt(text: "pause 1\npause \u2588\u2588\u2588", zeile: 0);
         var reihen = mass.Listenreihen(blatt, blatt.Entwurf.Liste()).ToList();
 
         var bild = zeichner.ZeichneBlatt(blatt, 1);
@@ -242,7 +243,7 @@ public sealed class ListeZeichnenTests
     public void Lange_Werte_messen_wie_am_Stueck()
     {
         using var zeichner = Zeichner(Mass(10, 6));
-        using var satz = new Textsatz("Noto Sans Mono", eingehegt: true);
+        using var satz = new Textsatz(Schriftbild.Festschrift(), eingehegt: true);
         var wert = string.Concat(Enumerable.Repeat("abc ä€ 𝕏 漢 é ", 30));
         var grenzen = System.Globalization.StringInfo.ParseCombiningCharacters(wert).Append(wert.Length);
 

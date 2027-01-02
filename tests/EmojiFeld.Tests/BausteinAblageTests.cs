@@ -22,7 +22,7 @@ public sealed class BausteinAblageTests : IDisposable
         return (verzeichnis, new Bausteinablage(verzeichnis, _warnungen.Add));
     }
 
-    private string Pfad(string relativ) => Path.Combine(_ordner, relativ);
+    private string Pfad(string relativ) => Testpfad.In(_ordner, relativ);
 
     private void Schreibe(string relativ, string inhalt)
     {
@@ -186,7 +186,7 @@ public sealed class BausteinAblageTests : IDisposable
         Schreibe("bausteine/a.md", "=== N#1\nx\n");
         Schreibe("bausteine.json", $$"""
             { "tasten": { "g": { "text": "G" } },
-              "verweise": [ { "id": "v", "datei": "{{fremd}}" }, { "id": "w", "datei": "{{fremd}}.fehlt" } ] }
+              "verweise": [ { "id": "v", "datei": {{Testpfad.AlsJson(fremd)}} }, { "id": "w", "datei": {{Testpfad.AlsJson(fremd + ".fehlt")}} } ] }
             """);
         var (verzeichnis, ablage) = Beide();
         var bestand = verzeichnis.Lies();
@@ -205,7 +205,7 @@ public sealed class BausteinAblageTests : IDisposable
         File.WriteAllText(fremd, "\n  erste Zeile  \nzweite\n");
         Schreibe("bausteine/lang.txt", new string('a', 79) + "🚀rest\n");
         Schreibe("bausteine.json", $$"""
-            { "verweise": [ { "id": "v", "datei": "{{fremd}}" }, { "id": "w", "datei": "{{fremd}}.fehlt" } ] }
+            { "verweise": [ { "id": "v", "datei": {{Testpfad.AlsJson(fremd)}} }, { "id": "w", "datei": {{Testpfad.AlsJson(fremd + ".fehlt")}} } ] }
             """);
         var verzeichnis = Verzeichnis();
 
@@ -221,21 +221,44 @@ public sealed class BausteinAblageTests : IDisposable
         Assert.Equal(1, verzeichnis.Lies().Finde("verweis:v")!.Zeilen);
     }
 
+    // Ein „Editor“, der nach dem Merker schreibt, womit er aufgerufen wurde. Unter Windows erst daneben, dann umbenannt:
+    // die halb geschriebene Datei ließe sich dort nicht lesen.
+    private string[] Aufzeichner(string merker)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return ["/bin/sh", "-c", $"printf '%s|' \"$0\" \"$@\" > '{merker}'", "editor", "--neu"];
+        }
+
+        var ziel = merker.Replace("'", "''", StringComparison.Ordinal);
+        var skript = Pfad("aufzeichner.ps1");
+        File.WriteAllText(skript, $"""
+            [IO.File]::WriteAllText('{ziel}.teil', ($args -join '|') + '|')
+            [IO.File]::Move('{ziel}.teil', '{ziel}')
+            """);
+        return
+        [
+            "powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", skript,
+            "editor", "--neu",
+        ];
+    }
+
     [Fact]
     public async Task Der_Editor_bekommt_den_Pfad_angehaengt()
     {
         var merker = Pfad("aufruf");
-        var editor = new Editorstart(
-            ["/bin/sh", "-c", $"printf '%s|' \"$0\" \"$@\" > '{merker}'", "editor", "--neu"], [], _warnungen.Add);
+        var editor = new Editorstart(Aufzeichner(merker), [], _warnungen.Add);
 
         Assert.True(editor.Oeffne("/pfad mit Leerzeichen/a.md"));
         Assert.False(editor.OeffneOrdner(_ordner)); // kein Programm eingestellt
 
-        for (var i = 0; i < 100 && (!File.Exists(merker) || new FileInfo(merker).Length == 0); i++)
+        // Die PowerShell braucht zum Starten länger als eine Shell.
+        for (var i = 0; i < 600 && (!File.Exists(merker) || new FileInfo(merker).Length == 0); i++)
         {
             await Task.Delay(50);
         }
 
+        Assert.True(File.Exists(merker), "keine Aufzeichnung nach 30 s; Warnungen: " + string.Join(' ', _warnungen));
         Assert.Equal("editor|--neu|/pfad mit Leerzeichen/a.md|", File.ReadAllText(merker, Encoding.UTF8));
         Assert.False(new Editorstart(["/gibt/es/nicht"], [], _warnungen.Add).Oeffne("x"));
         Assert.Contains(_warnungen, w => w.StartsWith("Editor startet nicht", StringComparison.Ordinal));

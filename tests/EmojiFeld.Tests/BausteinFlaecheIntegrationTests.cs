@@ -143,7 +143,7 @@ public sealed class BausteinFlaecheIntegrationTests(ITestOutputHelper ausgabe)
         using var desktop = new Testdesktop(konfiguration: Werkzeuge);
         var fremd = Path.Combine(desktop.Ordner, "fremd.txt");
         File.WriteAllText(fremd, "fremd");
-        Vorbereiten(desktop, $$"""{ "verweise": [ { "id": "v", "name": "vv", "datei": "{{fremd}}" } ] }""");
+        Vorbereiten(desktop, $$"""{ "verweise": [ { "id": "v", "name": "vv", "datei": {{Testpfad.AlsJson(fremd)}} } ] }""");
         var dialog = desktop.MitTextfeld("kdialog", "--inputbox", "Probe");
         var editorlog = Path.Combine(desktop.Heim, "editor.log");
         var eigene = Path.Combine(desktop.Datenordner, "bausteine", "Eigene.md");

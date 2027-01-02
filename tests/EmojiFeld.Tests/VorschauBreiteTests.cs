@@ -109,7 +109,7 @@ public sealed class VorschauBreiteTests(Xunit.Abstractions.ITestOutputHelper aus
 
     private sealed class Leinwand : IDisposable
     {
-        private readonly Textsatz _satz = new("Noto Sans Mono", eingehegt: true);
+        private readonly Textsatz _satz = new(Schriftbild.Festschrift(), eingehegt: true);
         private readonly SKBitmap _bild = new(1400, 60, SKColorType.Gray8, SKAlphaType.Opaque);
         private readonly SKCanvas _leinwand;
         private readonly SKPaint _pinsel = new() { Color = SKColors.White, IsAntialias = true };

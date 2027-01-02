@@ -219,7 +219,7 @@ public sealed class BausteinAdapterTests : IDisposable
         var zeit = File.GetLastWriteTimeUtc(fremd);
         Schreibe("bausteine.json", $$"""
             { "verweise": [
-              { "id": "a", "datei": "{{Path.Combine(_ordner, "link.md")}}" },
+              { "id": "a", "datei": {{Testpfad.AlsJson(Path.Combine(_ordner, "link.md"))}} },
               { "id": "b", "name": "Fehlt", "datei": "../gibt-es-nicht.md" },
               { "id": "heim", "datei": "~/fremd.md" },
               { "name": "ohne Kennung" }
@@ -279,6 +279,8 @@ public sealed class BausteinAdapterTests : IDisposable
         }
 
         Schreibe("bausteine/Prompts/Code/Kurz.MD", "k");
+        Schreibe("bausteine/Prompts/.entwurf/y.txt", "y");
+        Schreibe("bausteine/Prompts/._Kurz.md", "z");
 
         var eigene = Verzeichnis().Lies().Bausteine.Values.Where(b => b.Herkunft == Herkunft.Datei).ToList();
 

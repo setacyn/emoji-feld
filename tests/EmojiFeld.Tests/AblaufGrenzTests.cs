@@ -5,6 +5,7 @@ using EmojiFeld.Kern;
 using EmojiFeld.Kern.Ablaeufe;
 using EmojiFeld.Kern.Bausteine;
 using EmojiFeld.Zeichnen;
+using SkiaSharp;
 
 namespace EmojiFeld.Tests;
 
@@ -539,7 +540,24 @@ public sealed class AblaufGrenzTests : IDisposable
         var zeilen = zeichner.UmbrecheGenau(text.ToString());
 
         Assert.Equal(text.ToString(), Vorschautext.OhneEinzug(zeilen));
-        Assert.True(uhr.Elapsed < Zusammenbau.Haengefrist, $"{uhr.ElapsedMilliseconds} ms");
+        var dauer = uhr.Elapsed;
+        Assert.True(dauer < Zusammenbau.Haengefrist,
+            dauer < Zusammenbau.Haengefrist ? string.Empty : Zeitbericht(zeichner, text.ToString(), dauer));
+    }
+
+    // Nur wenn die Frist reißt: wo die Zeit bleibt. Der zweite Durchlauf hat alle Ersatzschriften schon.
+    private static string Zeitbericht(Feldzeichner zeichner, string text, TimeSpan dauer)
+    {
+        var uhr = System.Diagnostics.Stopwatch.StartNew();
+        zeichner.UmbrecheGenau(text);
+        var nochmal = uhr.ElapsedMilliseconds;
+        uhr.Restart();
+        var gefunden = text.Take(200).Select(zeichen => SKFontManager.Default.MatchCharacter(zeichen))
+            .OfType<SKTypeface>().ToList();
+        var suchen = uhr.ElapsedMilliseconds;
+
+        return $"{dauer.TotalMilliseconds:F0} ms, zweiter Durchlauf {nochmal} ms; 200 Suchen {suchen} ms, "
+            + $"{gefunden.Distinct().Count()} Objekte, Familien: {string.Join(", ", gefunden.Select(s => s.FamilyName).Distinct())}";
     }
 
     // ---- Nichts Langes hält die Ereignisschleife auf (der Wachhund erlaubt 2 s) ----

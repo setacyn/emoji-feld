@@ -24,7 +24,7 @@ public sealed class UmbenennenTests : IDisposable
         return (verzeichnis, new Eintragsschreiber(new Bausteinablage(verzeichnis, _warnungen.Add), verzeichnis, _warnungen.Add));
     }
 
-    private string Pfad(string relativ) => Path.Combine(_ordner, relativ);
+    private string Pfad(string relativ) => Testpfad.In(_ordner, relativ);
 
     private void Schreibe(string relativ, string inhalt) => Schreibe(relativ, Encoding.UTF8.GetBytes(inhalt));
 
@@ -241,7 +241,7 @@ public sealed class UmbenennenTests : IDisposable
             "ueber-verknuepfung" => Path.Combine(_wurzel, "link.txt"),
             _ => Path.Combine(_wurzel, "ordnerlink", "u", "Alt.txt"),
         };
-        Schreibe("bausteine.json", $$"""{ "verweise": [ { "id": "v", "datei": "{{ziel}}" } ] }""");
+        Schreibe("bausteine.json", $$"""{ "verweise": [ { "id": "v", "datei": {{Testpfad.AlsJson(ziel)}} } ] }""");
         var (verzeichnis, schreiber) = Beide();
         var eintrag = Eintrag(verzeichnis, "datei:u/Alt.txt");
         var vorher = Stand();
@@ -260,7 +260,7 @@ public sealed class UmbenennenTests : IDisposable
         File.WriteAllText(draussen, "x");
         Directory.CreateDirectory(Pfad("bausteine"));
         File.CreateSymbolicLink(Pfad("bausteine/Alt.txt"), draussen);
-        Schreibe("bausteine.json", $$"""{ "verweise": [ { "id": "v", "datei": "{{draussen}}" } ] }""");
+        Schreibe("bausteine.json", $$"""{ "verweise": [ { "id": "v", "datei": {{Testpfad.AlsJson(draussen)}} } ] }""");
         var (verzeichnis, schreiber) = Beide();
 
         Assert.True(schreiber.Benenne(Eintrag(verzeichnis, "datei:Alt.txt"), "Neu").Ok);
@@ -323,7 +323,7 @@ public sealed class UmbenennenTests : IDisposable
         var draussen = Path.Combine(_wurzel, "lang.md");
         File.WriteAllText(draussen, "=== bleibt\n");
         Schreibe("bausteine.json",
-            $$"""{ "verweise": [ { "id": "v", "name": "Alt", "datei": "{{draussen}}", "eigenes": 1 }, { "id": "w", "datei": "{{draussen}}" } ] }""");
+            $$"""{ "verweise": [ { "id": "v", "name": "Alt", "datei": {{Testpfad.AlsJson(draussen)}}, "eigenes": 1 }, { "id": "w", "datei": {{Testpfad.AlsJson(draussen)}} } ] }""");
         var (verzeichnis, schreiber) = Beide();
         var eintrag = Eintrag(verzeichnis, "verweis:v");
         Assert.Equal("Alt", schreiber.Name(eintrag).Wert);

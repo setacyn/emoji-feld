@@ -31,7 +31,7 @@ public sealed class BausteinGleichzeitigTests : IDisposable
 
     public void Dispose() => Directory.Delete(_ordner, recursive: true);
 
-    private string Pfad(string relativ) => Path.Combine(_ordner, relativ);
+    private string Pfad(string relativ) => Testpfad.In(_ordner, relativ);
 
     private string Json => Pfad("bausteine.json");
 

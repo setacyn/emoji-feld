@@ -527,7 +527,7 @@ public sealed class BausteinIntegrationTests(ITestOutputHelper ausgabe)
         Datei(desktop, "bausteine/a.txt", "eigen-alt\n");
         Bausteine(desktop, $$"""
             { "tasten": { "g": {"baustein":"datei:a.txt"}, "h": {"baustein":"verweis:v"}, "j": {"baustein":"verweis:weg"} },
-              "verweise": [ {"id":"v","datei":"{{fremd}}"}, {"id":"weg","datei":"{{fremd}}.gibt-es-nicht"} ] }
+              "verweise": [ {"id":"v","datei":{{Testpfad.AlsJson(fremd)}}}, {"id":"weg","datei":{{Testpfad.AlsJson(fremd + ".gibt-es-nicht")}}} ] }
             """);
         var ziel = Zielprogramm(desktop, "qt");
         var pid = Pid(desktop);

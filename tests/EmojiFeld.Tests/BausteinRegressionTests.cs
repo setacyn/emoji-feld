@@ -27,7 +27,7 @@ public sealed class BausteinRegressionTests : IDisposable
         Directory.Delete(_ordner, recursive: true);
     }
 
-    private string Pfad(string relativ) => Path.Combine(_ordner, relativ);
+    private string Pfad(string relativ) => Testpfad.In(_ordner, relativ);
 
     private string Json => Pfad("Emoji-Feld/bausteine.json");
 
@@ -180,7 +180,10 @@ public sealed class BausteinRegressionTests : IDisposable
     {
         var laufzeit = Directory.CreateDirectory(Pfad("run")).FullName;
         var marke = Pfad("ersatz-gestartet");
-        Schreibe("config/emoji-feld/emoji-feld.json", $$"""{ "ersatzbefehl": ["/usr/bin/touch", "{{marke}}"] }""");
+        // Ein Programm, das die Marke anlegt und gleich endet.
+        string[] anlegen = OperatingSystem.IsWindows() ? ["cmd.exe", "/c", "copy", "nul"] : ["/usr/bin/touch"];
+        var befehl = string.Join(", ", anlegen.Append(marke).Select(Testpfad.AlsJson));
+        Schreibe("config/emoji-feld/emoji-feld.json", $$"""{ "ersatzbefehl": [{{befehl}}] }""");
         using var socket = Steuersocket.Oeffne(Path.Combine(laufzeit, "emoji-feld.sock")).Wert!;
         var dienst = Task.Run(() =>
         {
@@ -194,10 +197,11 @@ public sealed class BausteinRegressionTests : IDisposable
         start.Environment.Remove("WAYLAND_SOCKET");
 
         using var prozess = Process.Start(start)!;
+        var meldungen = prozess.StandardError.ReadToEndAsync();
         await prozess.WaitForExitAsync();
         await dienst;
 
-        Assert.Equal(0, prozess.ExitCode);
+        Assert.True(prozess.ExitCode == 0, $"Rückgabe {prozess.ExitCode}: {await meldungen}");
 
         for (var i = 0; i < 100 && ersatz && !File.Exists(marke); i++)
         {
@@ -557,8 +561,10 @@ public sealed class BausteinRegressionTests : IDisposable
         Rechte.NurLesen(Json);
         var (_, ablage) = Beide();
 
-        Assert.True(ablage.Belege(Taste("k"), new Tasteninhalt(null, "K")).Ok);
-        Assert.True(ablage.Belege(Taste("j"), new Tasteninhalt(null, "J")).Ok);
+        var erstes = ablage.Belege(Taste("k"), new Tasteninhalt(null, "K"));
+        Assert.True(erstes.Ok, $"{erstes.Fehler} {string.Join(' ', _warnungen)}");
+        var zweites = ablage.Belege(Taste("j"), new Tasteninhalt(null, "J"));
+        Assert.True(zweites.Ok, $"{zweites.Fehler} {string.Join(' ', _warnungen)}");
 
         Rechte.PruefeNurLesen(Json);
         Rechte.PruefeNurLesen(Json + ".vorher");

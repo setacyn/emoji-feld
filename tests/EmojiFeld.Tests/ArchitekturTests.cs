@@ -114,6 +114,18 @@ public sealed class ArchitekturTests
             anfragen);
     }
 
+    // Unter Windows scheitert beides an nur lesbaren Dateien: gelöscht und überschrieben wird über den Anschluss der
+    // Dateirechte. Der Steuersocket ist keine Datei des Benutzers.
+    [Fact]
+    public void Nur_der_Anschluss_loescht_und_ersetzt_Dateien()
+    {
+        var andere = Quelltexte().Where(d => !d.EndsWith("Dateirechte.cs", StringComparison.Ordinal)
+            && !d.EndsWith("/EmojiFeld.Dienst/Steuersocket.cs", StringComparison.Ordinal));
+
+        Assert.All(andere, datei => Assert.DoesNotMatch(
+            @"File\.(Delete|Replace)\(|File\.(Move|Copy)\([^;]*\btrue\)|\.Delete\(\)", File.ReadAllText(datei)));
+    }
+
     // Ausgaben gibt es nur im Dienst; Adapter und Kern schreiben nirgends hin.
     [Fact]
     public void Nur_der_Dienst_schreibt_auf_die_Konsole()

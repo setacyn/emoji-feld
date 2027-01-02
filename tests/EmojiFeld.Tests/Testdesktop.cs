@@ -111,7 +111,7 @@ internal sealed class Testdesktop : IDisposable
             _umgebung["LC_ALL"] = string.Empty; // leer zählt wie nicht gesetzt
             _umgebung["LC_CTYPE"] = string.Empty;
         }
-        Schreibe("config/emoji-feld/emoji-feld.json", $$"""{ "ersatzbefehl": ["/usr/bin/touch", "{{Marke}}"], {{konfiguration}} }""");
+        Schreibe("config/emoji-feld/emoji-feld.json", $$"""{ "ersatzbefehl": ["/usr/bin/touch", {{Testpfad.AlsJson(Marke)}}], {{konfiguration}} }""");
         Schreibe("config/emoji-feld/namen.txt", "🎯 = Volltreffer\n");
         Schreibe("config/kxkbrc", $"[Layout]\nLayoutList={belegung}\nUse=true\n");
         Schreibe("state/emoji-feld/verlauf.json",

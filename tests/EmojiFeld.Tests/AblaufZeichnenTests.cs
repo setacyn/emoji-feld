@@ -31,11 +31,22 @@ public sealed class AblaufZeichnenTests(Xunit.Abstractions.ITestOutputHelper aus
     public void Hinter_sehr_breiten_Zeichen_bleibt_nichts_ausserhalb_der_Vorschau()
     {
         using var zeichner = Zeichner();
-        var davor = "echo " + string.Concat(Enumerable.Repeat(Breit, 12));
+        const string Dahinter = " ; weg";
+        var spalten = zeichner.Umbreche(new string('x', 500))[0].Length;
+        static string Davor(int breite) => "echo " + string.Concat(Enumerable.Repeat(Breit, breite));
+        var anzahl = 12;
 
-        var zeilen = zeichner.UmbrecheGenau(davor + " ; weg");
+        // Wie breit das Zeichen gemalt wird, hängt an der Schrift: mehr davon, solange es noch in eine Zeile passt.
+        while (zeichner.UmbrecheGenau(Davor(anzahl) + Dahinter).Count == 1 && (Davor(anzahl + 1) + Dahinter).Length <= spalten)
+        {
+            anzahl++;
+        }
 
-        Assert.True(zeilen.Count > 1, "nach Spalten gezählt wäre es eine Zeile");
+        var davor = Davor(anzahl);
+        var zeilen = zeichner.UmbrecheGenau(davor + Dahinter);
+
+        Assert.True((davor + Dahinter).Length <= spalten, $"nach Spalten keine Zeile mehr: {spalten} Spalten");
+        Assert.True(zeilen.Count > 1, $"nach Spalten gezählt wäre es eine Zeile: {anzahl} Zeichen, {spalten} Spalten");
         Assert.Equal(davor + " ; weg", Vorschautext.OhneEinzug(zeilen));
         Assert.NotEqual(Bild(zeichner, davor + " ; weg").Pixel, Bild(zeichner, davor + " ; ich").Pixel);
     }

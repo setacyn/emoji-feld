@@ -48,7 +48,7 @@ public sealed class EditorDatenTests : IDisposable
         return new(verzeichnis, ablage, new Eintragstexte(ablage, verzeichnis, namen, _warnungen.Add), namen);
     }
 
-    private string Pfad(string relativ) => Path.Combine(_ordner, relativ);
+    private string Pfad(string relativ) => Testpfad.In(_ordner, relativ);
 
     private void Schreibe(string relativ, string inhalt) => Schreibe(relativ, Encoding.UTF8.GetBytes(inhalt));
 
@@ -216,7 +216,7 @@ public sealed class EditorDatenTests : IDisposable
     public void Laesst_sich_die_geschriebene_Datei_nicht_umbenennen_steht_wieder_der_alte_Inhalt_da()
     {
         Schreibe("bausteine/alt.md", "x\n");
-        Schreibe("bausteine.json", $$"""{ "verweise": [ { "id": "v", "datei": "{{Pfad("fremd.txt")}}" } ] }""");
+        Schreibe("bausteine.json", $$"""{ "verweise": [ { "id": "v", "datei": {{Testpfad.AlsJson(Pfad("fremd.txt"))}} } ] }""");
         Schreibe("fremd.txt", "f\n");
         var aufrufe = 0;
         var hindernisBeimAufruf = int.MaxValue;
@@ -576,7 +576,7 @@ public sealed class EditorDatenTests : IDisposable
     {
         var fremd = Path.Combine(_wurzel, "fremd.txt");
         File.WriteAllText(fremd, "fremd\n");
-        Schreibe("bausteine.json", $$"""{ "verweise": [ { "id": "v", "datei": "{{fremd}}" } ] }""");
+        Schreibe("bausteine.json", $$"""{ "verweise": [ { "id": "v", "datei": {{Testpfad.AlsJson(fremd)}} } ] }""");
         var welt = Baue();
         var vorher = Stand();
 
