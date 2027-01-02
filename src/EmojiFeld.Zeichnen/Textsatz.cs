@@ -16,9 +16,13 @@ namespace EmojiFeld.Zeichnen;
 /// Ob für ostasiatische Zeichen zuerst die zuletzt gefundene Ersatzschrift gefragt wird; ohne Angabe nur unter Windows,
 /// wo die Suche teuer ist. Anderswo entschiede sonst der Text davor, in welcher Schrift ein Zeichen steht.
 /// </param>
+/// <param name="kastenAnnahme">
+/// Ob die Tinte von Ideogrammen und Hangul-Silben ungemessen bleibt; ohne Angabe nur unter Windows, wo das Messen teuer
+/// ist. Wo das gilt, ruht für diese Zeichen „was leer gemalt würde, wird benannt“ auf der Annahme, dass sie etwas malen.
+/// </param>
 internal sealed class Textsatz(
     string grundschrift = "Noto Sans", bool eingehegt = false, Func<int, SKTypeface?>? suche = null,
-    bool? merkeErsatz = null) : IDisposable
+    bool? merkeErsatz = null, bool? kastenAnnahme = null) : IDisposable
 {
     // So viele Zeichen misst das Kürzen zuerst am Stück; ein Name oder eine Meldung ist selten länger.
     private const int ErsteProbe = 256;
@@ -29,7 +33,7 @@ internal sealed class Textsatz(
 
     // So weit darf eingehegte Tinte über den Platz ihres Laufs ragen: gewöhnlicher Überhang eines Zeichens,
     // weniger als der Rand neben dem Text.
-    private const float Ueberhang = 3;
+    internal const float Ueberhang = 3;
 
     private readonly SKTypeface _grund = SKTypeface.FromFamilyName(grundschrift) ?? SKTypeface.Default;
     private readonly Dictionary<int, SKTypeface> _ersatz = [];
@@ -37,7 +41,11 @@ internal sealed class Textsatz(
     private readonly Dictionary<(string, int, int, SKFontStyleSlant), List<SKTypeface>> _familien = [];
     private readonly Func<int, SKTypeface?> _suche = suche ?? (zeichen => SKFontManager.Default.MatchCharacter(zeichen));
     private readonly bool _merkeErsatz = merkeErsatz ?? OperatingSystem.IsWindows();
+    private readonly bool _kastenAnnahme = kastenAnnahme ?? OperatingSystem.IsWindows();
     private SKTypeface? _zuletztOstasiatisch;
+
+    /// <summary>Wie viele Zeichen und Glyphen bisher auf ihre Tinte gemessen wurden.</summary>
+    internal int Tintenmessungen { get; private set; }
 
     public float Breite(string text, float grad) => Setze(text, grad).Sum(lauf => lauf.Weite);
 
@@ -60,26 +68,28 @@ internal sealed class Textsatz(
         {
             using var schrift = Schrift(art, grad);
             var geformt = Former(art).Shape(stueck, schrift);
-            var (versatz, weite) = eingehegt ? Gehege(geformt, schrift) : (0f, geformt.Width);
+            var (versatz, weite) = eingehegt ? Gehege(geformt, stueck, schrift) : (0f, geformt.Width);
             yield return (art, stueck, versatz, weite);
         }
     }
 
     // Manche Schriften laufen rückwärts oder malen weit neben ihren Vorschub (verbundene Ziffern). Dann belegt der
     // Lauf den Kasten seiner Tinte: so übermalt er keinen Nachbarn, und nichts rückt links aus dem Bild.
-    private static (float Versatz, float Weite) Gehege(SKShaper.Result geformt, SKFont schrift)
+    private (float Versatz, float Weite) Gehege(SKShaper.Result geformt, string text, SKFont schrift)
     {
-        var zeichen = Array.ConvertAll(geformt.Codepoints, c => (ushort)c);
+        var glyphen = Nachzumessen(geformt.Clusters, text, schrift);
+        var zeichen = Array.ConvertAll(glyphen, i => (ushort)geformt.Codepoints[i]);
         var kaesten = new SKRect[zeichen.Length];
         schrift.GetGlyphWidths(zeichen, [], kaesten);
+        Tintenmessungen += zeichen.Length;
         var (links, rechts) = (0f, 0f);
 
         for (var i = 0; i < kaesten.Length; i++)
         {
             if (!kaesten[i].IsEmpty)
             {
-                links = Math.Min(links, geformt.Points[i].X + kaesten[i].Left);
-                rechts = Math.Max(rechts, geformt.Points[i].X + kaesten[i].Right);
+                links = Math.Min(links, geformt.Points[glyphen[i]].X + kaesten[i].Left);
+                rechts = Math.Max(rechts, geformt.Points[glyphen[i]].X + kaesten[i].Right);
             }
         }
 
@@ -88,6 +98,58 @@ internal sealed class Textsatz(
         return links >= -Ueberhang && rechts <= weite + Ueberhang
             ? (0, weite)
             : (-links, Math.Max(weite, rechts) - links);
+    }
+
+    // Die Glyphen, deren Tintenkasten zu holen ist: alle, außer ein Cluster ist genau ein Zeichen der Kastenschrift.
+    // Kommt etwas dazu (Akzent, Variantenwähler), zählt der ganze Cluster. Der Former zählt Cluster in UTF-8-Bytes.
+    private int[] Nachzumessen(uint[] cluster, string text, SKFont schrift)
+    {
+        var glyphen = new int[cluster.Length];
+
+        for (var i = 0; i < glyphen.Length; i++)
+        {
+            glyphen[i] = i;
+        }
+
+        // Ohne solche Zeichen bleibt nichts auszunehmen; die Zuordnung je Lauf bremste sonst jeden Text.
+        if (!_kastenAnnahme || !HatOstasiatisches(text))
+        {
+            return glyphen;
+        }
+
+        var laenge = Encoding.UTF8.GetByteCount(text);
+        var anfaenge = new bool[laenge + 1];
+        var imVorschub = new bool[laenge];
+        anfaenge[laenge] = true;
+
+        foreach (var stelle in cluster)
+        {
+            anfaenge[stelle] = true;
+        }
+
+        var von = 0;
+
+        foreach (var rune in text.EnumerateRunes())
+        {
+            var danach = von + rune.Utf8SequenceLength;
+            imVorschub[von] = anfaenge[von] && anfaenge[danach] && IstKastenschrift(rune, schrift);
+            von = danach;
+        }
+
+        return Array.FindAll(glyphen, i => !imVorschub[cluster[i]]);
+    }
+
+    private static bool HatOstasiatisches(string text)
+    {
+        foreach (var rune in text.EnumerateRunes())
+        {
+            if (IstOstasiatisch(rune.Value))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>Der ganze Text, sonst sein längster passender Anfang mit „…“.</summary>
@@ -139,6 +201,13 @@ internal sealed class Textsatz(
     public bool MaltNichts(Rune rune)
     {
         using var schrift = Schrift(Passend(rune), 32);
+
+        if (_kastenAnnahme && IstKastenschrift(rune, schrift))
+        {
+            return false;
+        }
+
+        Tintenmessungen++;
         schrift.MeasureText(rune.ToString(), out var tinte);
         return tinte.IsEmpty;
     }
@@ -195,7 +264,7 @@ internal sealed class Textsatz(
         return laeufe;
     }
 
-    private SKTypeface Passend(Rune rune)
+    internal SKTypeface Passend(Rune rune)
     {
         if (!_ersatz.TryGetValue(rune.Value, out var art))
         {
@@ -256,9 +325,18 @@ internal sealed class Textsatz(
         return gefunden;
     }
 
+    // Ideogramme und Hangul-Silben, die die Schrift kennt. Von ihnen gilt ungemessen: Sie malen etwas und bleiben in
+    // ihrem Vorschub. Tausende Tintenkästen zu holen dauert unter Windows Sekunden (gemessen: 16 000 in 2,1 s). Ob die
+    // Annahme zu den Schriften eines Rechners passt, prüft ein Test. Kompatibilitäts-Ideogramme bleiben draußen:
+    // Von ihnen meldet WenQuanYi Zen Hei über hundert als bekannt und malt nichts.
+    internal static bool IstKastenschrift(Rune rune, SKFont schrift) => IstOstasiatisch(rune.Value)
+        && rune.Value is not ((>= 0xF900 and <= 0xFAFF) or (>= 0x2F800 and <= 0x2FA1F))
+        && Rune.GetUnicodeCategory(rune) is System.Globalization.UnicodeCategory.OtherLetter
+        && schrift.ContainsGlyph(rune.Value);
+
     // CJK-Ideogramme und Hangul: viele verschiedene Zeichen, fast immer aus derselben Schrift.
-    private static bool IstOstasiatisch(int zeichen) => zeichen is (>= 0x3400 and <= 0x4DBF) or (>= 0x4E00 and <= 0x9FFF)
-        or (>= 0xAC00 and <= 0xD7A3) or (>= 0xF900 and <= 0xFAFF) or (>= 0x20000 and <= 0x3FFFF);
+    internal static bool IstOstasiatisch(int zeichen) => zeichen is (>= 0x3400 and <= 0x4DBF)
+        or (>= 0x4E00 and <= 0x9FFF) or (>= 0xAC00 and <= 0xD7A3) or (>= 0xF900 and <= 0xFAFF) or (>= 0x20000 and <= 0x3FFFF);
 
     private static bool Kennt(SKTypeface art, int zeichen)
     {
