@@ -15,7 +15,18 @@ namespace EmojiFeld.Tests;
 /// </summary>
 public sealed class ZeichnenTests(Xunit.Abstractions.ITestOutputHelper ausgabe)
 {
-    private const string Liste = "/usr/share/unicode/emoji/emoji-test.txt";
+    // Vorgaben wie im Programm. Wo Schrift und Liste nicht an ihrem Linux-Ort liegen (Messlauf unter Windows),
+    // nennen EMOJI_FELD_SCHRIFT und EMOJI_FELD_LISTE andere Dateien.
+    private static Optionen Vorgaben()
+    {
+        var optionen = new Optionen();
+        optionen.EmojiSchriftPfad = Umgebung("EMOJI_FELD_SCHRIFT") ?? optionen.EmojiSchriftPfad;
+        optionen.EmojiTestPfad = Umgebung("EMOJI_FELD_LISTE") ?? optionen.EmojiTestPfad;
+        return optionen;
+    }
+
+    private static string? Umgebung(string name) =>
+        Environment.GetEnvironmentVariable(name) is { Length: > 0 } wert ? wert : null;
 
     private static Feldzeichner Zeichner(Optionen optionen) =>
         Feldzeichner.Aus(optionen.Mass(), optionen.EmojiSchriftPfad).Wert!;
@@ -23,7 +34,7 @@ public sealed class ZeichnenTests(Xunit.Abstractions.ITestOutputHelper ausgabe)
     [Fact]
     public void Die_Schrift_setzt_Verbindungen_und_Flaggen_als_ein_Zeichen()
     {
-        using var zeichner = Zeichner(new Optionen());
+        using var zeichner = Zeichner(Vorgaben());
 
         Assert.True(zeichner.KannDarstellen("😀"));
         Assert.True(zeichner.KannDarstellen("👨‍👩‍👧"));
@@ -36,9 +47,9 @@ public sealed class ZeichnenTests(Xunit.Abstractions.ITestOutputHelper ausgabe)
     [Fact]
     public void Senke_und_Suche_werden_farbig_gezeichnet()
     {
-        var optionen = new Optionen();
+        var optionen = Vorgaben();
         using var zeichner = Zeichner(optionen);
-        var katalog = new Emojikatalog(Liste).Lade().Wert!.Nur(zeichner.KannDarstellen);
+        var katalog = new Emojikatalog(optionen.EmojiTestPfad).Lade().Wert!.Nur(zeichner.KannDarstellen);
         var verlauf = Beispielverlauf();
         var mass = optionen.Mass();
         var auswahl = Auswahl.Oeffne(Ansichtenbau.Baue(katalog, verlauf, mass.Raster, 20, 500, haeufigZeilen: 0), mass.Raster);
@@ -79,7 +90,7 @@ public sealed class ZeichnenTests(Xunit.Abstractions.ITestOutputHelper ausgabe)
     [Fact]
     public void Die_Anwendung_zeichnet_Start_Suche_und_jede_Ansicht()
     {
-        var optionen = new Optionen();
+        var optionen = Vorgaben();
         using var zeichner = Zeichner(optionen);
         var welt = new Attrappe { Skalierung = 2, Bestand = Beispielbausteine() };
         welt.Speichere(Beispielverlauf());
@@ -91,12 +102,13 @@ public sealed class ZeichnenTests(Xunit.Abstractions.ITestOutputHelper ausgabe)
         }
 
         var feld = new Feldsteuerung(
-            welt.Ausgaenge() with { Zeichner = zeichner, Katalog = new Emojikatalog(Liste) },
+            welt.Ausgaenge() with { Zeichner = zeichner, Katalog = new Emojikatalog(optionen.EmojiTestPfad) },
             optionen.Einstellungen(), optionen.Mass(), new Uhr());
         Assert.True(feld.Starte().Ok);
         feld.TextfeldAktiviert();
         feld.Umschalten();
-        var bilder = new List<(string Endung, Feldbild Bild)>();
+        var bilder = new List<Feldbild>();
+        var stamm = Umgebung("EMOJI_FELD_BILD") is { } ziel ? Path.ChangeExtension(ziel, null) : null;
 
         void Tippe(int code)
         {
@@ -111,10 +123,17 @@ public sealed class ZeichnenTests(Xunit.Abstractions.ITestOutputHelper ausgabe)
             feld.Taste(2, Tastencodes.StrgLinks, gedrueckt: false);
         }
 
+        // Jedes Bild gleich speichern: mit fremder Schrift bleibt das Startbild auch dann erhalten, wenn eine
+        // spätere Ansicht scheitert.
         void Halte(string endung, Ansichtsart ansicht)
         {
             Assert.Equal(ansicht.ToString(), feld.Stand.Ansicht);
-            bilder.Add((endung, welt.Sichtbar!));
+            bilder.Add(welt.Sichtbar!);
+
+            if (stamm is not null)
+            {
+                Speichere(welt.Sichtbar!, stamm + endung + ".png");
+            }
         }
 
         Halte(string.Empty, Ansichtsart.Senke);
@@ -129,19 +148,13 @@ public sealed class ZeichnenTests(Xunit.Abstractions.ITestOutputHelper ausgabe)
         Halte(".bausteine", Ansichtsart.Bausteine);
 
         var mass = optionen.Mass();
-        Assert.All(bilder, b => Assert.Equal(mass.Breite * mass.Hoehe * 16, b.Bild.Pixel.Length));
-
-        if (Environment.GetEnvironmentVariable("EMOJI_FELD_BILD") is { Length: > 0 } ziel)
-        {
-            var stamm = Path.ChangeExtension(ziel, null);
-            bilder.ForEach(b => Speichere(b.Bild, stamm + b.Endung + ".png"));
-        }
+        Assert.All(bilder, b => Assert.Equal(mass.Breite * mass.Hoehe * 16, b.Pixel.Length));
     }
 
     [Fact]
     public void Die_Vorschau_bricht_um_und_zeichnet_Text_Art_Warnung_und_Knoepfe()
     {
-        using var zeichner = Zeichner(new Optionen());
+        using var zeichner = Zeichner(Vorgaben());
         const string Code = "public static int Summe(IEnumerable<int> werte)\n{\n\treturn werte.Aggregate(0, (summe, wert) => summe + wert); // und noch ein langer Kommentar dahinter\n}";
 
         var zeilen = zeichner.Umbreche(Code);
