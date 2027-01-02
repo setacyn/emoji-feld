@@ -23,7 +23,8 @@ public sealed class AblaufFlaecheIntegrationTests
     [DesktopFact]
     public void Zahnrad_Vorschau_Freigabe_und_Neuer_Ablauf_gehen_mit_der_Maus()
     {
-        using var desktop = new Testdesktop(konfiguration: Werkzeuge);
+        // Mit der Text-Ansicht: dort bringt „Neuer Ablauf“ die ausführliche Vorlage mit.
+        using var desktop = new Testdesktop(konfiguration: Werkzeuge + ", \"ablaufAnsicht\": \"text\"");
         var schritte = Enumerable.Range(1, 20).Select(i => $"{i};").ToList();
         Datei(desktop, "bausteine/klick.ablauf", string.Concat(schritte.Select(s => $"text \"{s}\"\n")));
         Datei(desktop, "bausteine.json", """{ "tasten": { "g": { "baustein": "ablauf:klick.ablauf" } } }""");

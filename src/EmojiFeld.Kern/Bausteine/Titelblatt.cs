@@ -1,3 +1,5 @@
+using EmojiFeld.Kern.Ablaeufe;
+
 namespace EmojiFeld.Kern.Bausteine;
 
 /// <summary>Wofür im Feld geschrieben wird.</summary>
@@ -7,6 +9,13 @@ public enum Titelziel
     NeuerAblauf,
     Umbenennen,
     Bearbeiten,
+}
+
+/// <summary>Wie der Editor einen Ablauf zeigt.</summary>
+public enum Ablaufansicht
+{
+    Liste,
+    Text,
 }
 
 /// <summary>Was gerade geschrieben wird. Nichts davon ist gespeichert.</summary>
@@ -28,6 +37,23 @@ public sealed record Entwurf(Titelziel Ziel, string? Bezug, string Anfang)
 
     /// <summary>„Später“: beim Öffnen steht das Raster da, nicht der Entwurf.</summary>
     public bool Zurueckgestellt { get; init; }
+
+    /// <summary>Bei einem Ablauf: als Liste oder als Text; nichts, solange der Editor ihn noch nicht zeigte.</summary>
+    public Ablaufansicht? Ansicht { get; init; }
+
+    /// <summary>In der Liste: geschrieben wird im Wert der gewählten Zeile. Sonst ist nur die Zeile gewählt.</summary>
+    public bool ImWert { get; init; }
+
+    /// <summary>In der Liste: gewählt ist „＋ Schritt“. Sonst ist es die Zeile mit dem Cursor des Texts.</summary>
+    public bool AufPlus { get; init; }
+
+    /// <summary>In der Liste: die Werte, die die gewählte Zeile unter ihren Arten hatte.</summary>
+    public Artgedaechtnis? Gemerkt { get; init; }
+
+    public bool AlsListe => Inhalt is { Art: Herkunft.Ablauf } && Ansicht == Ablaufansicht.Liste;
+
+    /// <summary>Der Ablauf als Liste mit seiner Wahl; nur für einen Ablauf mit Text.</summary>
+    public Listenbild Liste() => Listenbild.Von(Inhalt!.Puffer, AufPlus, ImWert);
 
     /// <summary>Nur ein geänderter Entwurf wird aufgehoben.</summary>
     public bool Geaendert => Titel.Text != Anfang || Inhalt is { Geaendert: true };

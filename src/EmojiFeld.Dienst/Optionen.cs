@@ -129,6 +129,12 @@ internal sealed class Optionen
     public string Bearbeiten { get; set; } = "feld";
 
     /// <summary>
+    /// Wie der Editor einen Ablauf zuerst zeigt: „liste“ (Schritte mit Art und Wert) oder „text“ (die Zeilen der
+    /// Datei). „als Text“ und „als Liste“ im Editor ändern es für diesen Entwurf.
+    /// </summary>
+    public string AblaufAnsicht { get; set; } = "liste";
+
+    /// <summary>
     /// Das Programm, mit dem extern bearbeitet wird; der Pfad wird angehängt. Im Feld nur für Verweise und was der
     /// Editor nicht kann.
     /// </summary>
@@ -227,6 +233,8 @@ internal sealed class Optionen
         Fusszeile = FusszeilePx,
         Knoepfe = Bausteine,
         Griff = GroesseAenderbar,
+        // Eine Zeile der Liste fasst eine Zeile Text in der kleinen Schrift, dazu etwas Rand.
+        Listenzeilenhoehe = (int)Math.Ceiling(Schriftgroesse * 0.88 * 1.45) + 3,
     };
 
     /// <summary>Aussehen: die Farben des Systems, sofern nicht einzeln angegeben.</summary>
@@ -262,6 +270,11 @@ internal sealed class Optionen
             ? Bearbeitungsart.Extern
             : Bearbeitungsart.Feld;
 
+    public Ablaufansicht AblaufAnsichtWert() =>
+        string.Equals(AblaufAnsicht, "text", StringComparison.OrdinalIgnoreCase)
+            ? Ablaufansicht.Text
+            : Ablaufansicht.Liste;
+
     public Tippmodus Tippmodus() =>
         string.Equals(Tippen, "durchreichen", StringComparison.OrdinalIgnoreCase)
             ? Kern.Tippmodus.Durchreichen
@@ -288,6 +301,7 @@ internal sealed class Optionen
         TastenbildNach = TimeSpan.FromMilliseconds(TastenbildNachMs),
         Ablaeufe = Ablaeufe,
         Bearbeiten = BearbeitenWert(),
+        AblaufAnsicht = AblaufAnsichtWert(),
         AblaufNachTaste = TimeSpan.FromMilliseconds(AblaufNachTasteMs),
         AblaufHoechstdauer = TimeSpan.FromMinutes(AblaufHoechstdauerMinuten),
     };
@@ -351,6 +365,13 @@ internal sealed class Optionen
         {
             warne($"Bearbeiten = {Bearbeiten} ist weder „feld“ noch „extern“, es gilt „{vorgabe.Bearbeiten}“.");
             Bearbeiten = vorgabe.Bearbeiten;
+        }
+
+        if (AblaufAnsicht is null || !(AblaufAnsicht.Equals("liste", StringComparison.OrdinalIgnoreCase)
+            || AblaufAnsicht.Equals("text", StringComparison.OrdinalIgnoreCase)))
+        {
+            warne($"AblaufAnsicht = {AblaufAnsicht} ist weder „liste“ noch „text“, es gilt „{vorgabe.AblaufAnsicht}“.");
+            AblaufAnsicht = vorgabe.AblaufAnsicht;
         }
 
         if (string.IsNullOrWhiteSpace(Datenordner))

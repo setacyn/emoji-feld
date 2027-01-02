@@ -1,5 +1,21 @@
 namespace EmojiFeld.Kern;
 
+/// <summary>Was im Editor eines Ablaufs offen ist.</summary>
+public enum Listenlage
+{
+    /// <summary>Kein Editor eines Ablaufs.</summary>
+    Keine,
+
+    /// <summary>Der Ablauf als Text.</summary>
+    Text,
+
+    /// <summary>Als Liste, eine Zeile gewählt.</summary>
+    Zeile,
+
+    /// <summary>Als Liste, geschrieben wird im Wert der Zeile.</summary>
+    Wert,
+}
+
 /// <summary>Wovon die Bedeutung einer Taste beim Schreiben im Feld abhängt.</summary>
 public readonly record struct Schreiblage(Haltung Haltung, int Schliesstaste)
 {
@@ -20,6 +36,8 @@ public readonly record struct Schreiblage(Haltung Haltung, int Schliesstaste)
 
     /// <summary>Im Editor steht eine Rückfrage: nur ihre Antworten zählen.</summary>
     public bool Rueckfrage { get; init; }
+
+    public Listenlage Liste { get; init; }
 }
 
 /// <summary>
@@ -47,6 +65,11 @@ public static class Schreibtasten
         if (lage.Rueckfrage)
         {
             return BeiRueckfrage(code, lage);
+        }
+
+        if (lage is { ImTitel: false, Liste: Listenlage.Zeile or Listenlage.Wert })
+        {
+            return InDerListe(code, lage, zeichen);
         }
 
         if (haltung.Strg)
@@ -152,12 +175,85 @@ public static class Schreibtasten
             "c" or "x" => new(Tastenbefehl.Zwischenablage),
             "s" when lage.ImEditor => new(Tastenbefehl.Speichern),
             "e" when lage.ImEditor => new(Tastenbefehl.ExternOeffnen),
+            "l" when lage.Liste != Listenlage.Keine => new(Tastenbefehl.AnsichtWechseln),
             "z" when lage.ImEditor => Puffer(
                 new(lage.Haltung.Umschalt ? Pufferbefehl.Wiederholen : Pufferbefehl.Rueckgaengig)),
             "y" when lage.ImEditor => Puffer(new(Pufferbefehl.Wiederholen)),
             _ => new(lage.Groessentaste ?? Tastenbefehl.Verschlucken),
         };
     }
+
+    // Die Liste eines Ablaufs: bei gewählter Zeile wählen, wechseln, anlegen und schieben die Tasten, im Wert
+    // schreiben sie wie im Text. Was hier nicht steht, gilt wie im Editor.
+    private static Deutung InDerListe(int code, Schreiblage lage, string zeichen)
+    {
+        var haltung = lage.Haltung;
+        var imWert = lage.Liste == Listenlage.Wert;
+
+        // Mitten in einer Akzent-Folge brechen Esc und die Rücktaste nur diese ab.
+        if (lage.Folge && code is Tastencodes.Esc or Tastencodes.Ruecktaste)
+        {
+            return new(Tastenbefehl.Verschlucken);
+        }
+
+        if (haltung.Strg)
+        {
+            return MitStrgInDerListe(code, lage, imWert);
+        }
+
+        Bewegung? zeile = code switch
+        {
+            Tastencodes.Hoch => Bewegung.Hoch,
+            Tastencodes.Runter => Bewegung.Runter,
+            Tastencodes.BildHoch => Bewegung.SeiteHoch,
+            Tastencodes.BildRunter => Bewegung.SeiteRunter,
+            Tastencodes.Pos1 when !imWert => Bewegung.Anfang,
+            Tastencodes.Ende when !imWert => Bewegung.Ende,
+            _ => null,
+        };
+
+        if (zeile is { } bewegung)
+        {
+            return new(Tastenbefehl.ListeWaehlen, bewegung);
+        }
+
+        return code switch
+        {
+            Tastencodes.F3 when !haltung.Umschalt => new(Tastenbefehl.Spaeter),
+            Tastencodes.F8 => new(Tastenbefehl.ZumFehler),
+            Tastencodes.Esc => new(imWert ? Tastenbefehl.ListeSchliessen : Tastenbefehl.BlattZurueck),
+            Tastencodes.Tab when haltung.Umschalt && !imWert => new(Tastenbefehl.FeldWechsel),
+            Tastencodes.Tab or Tastencodes.Enter or Tastencodes.ZiffernblockEnter =>
+                new(imWert ? Tastenbefehl.ListeSchliessen : Tastenbefehl.ListeOeffnen),
+            _ => imWert
+                ? Bearbeitung(code, haltung.Umschalt, wortweise: false) ?? Eingabe(zeichen, lage.Folge)
+                : BeiGewaehlterZeile(code, zeichen),
+        };
+    }
+
+    private static Deutung BeiGewaehlterZeile(int code, string zeichen) => code switch
+    {
+        Tastencodes.Links => new(Tastenbefehl.ArtWechseln, Bewegung.Links),
+        Tastencodes.Rechts => new(Tastenbefehl.ArtWechseln, Bewegung.Rechts),
+        Tastencodes.Einfg => new(Tastenbefehl.ZeileNeu),
+        Tastencodes.Entf => new(Tastenbefehl.ZeileLoeschen),
+        Tastencodes.Ruecktaste => new(Tastenbefehl.ListeRuecktaste),
+        _ when zeichen.Length == 0 || zeichen.Any(char.IsControl) => new(Tastenbefehl.Verschlucken),
+        _ => new(Tastenbefehl.ListeZeichen, Zeichen: zeichen),
+    };
+
+    // Strg+↑ ↓ schiebt die Zeile, auch aus dem Wert; bei gewählter Zeile wählen Strg+Pos1 und Ende wie ohne Strg.
+    private static Deutung MitStrgInDerListe(int code, Schreiblage lage, bool imWert) => code switch
+    {
+        Tastencodes.Hoch => new(Tastenbefehl.ZeileSchieben, Bewegung.Hoch),
+        Tastencodes.Runter => new(Tastenbefehl.ZeileSchieben, Bewegung.Runter),
+        Tastencodes.Pos1 when !imWert => new(Tastenbefehl.ListeWaehlen, Bewegung.Anfang),
+        Tastencodes.Ende when !imWert => new(Tastenbefehl.ListeWaehlen, Bewegung.Ende),
+        Tastencodes.Links or Tastencodes.Rechts or Tastencodes.Entf or Tastencodes.Ruecktaste when !imWert =>
+            new(Tastenbefehl.Verschlucken),
+        _ when !imWert && !lage.Haltung.AltGr && lage.Beschriftung == "a" => new(Tastenbefehl.Verschlucken),
+        _ => MitStrg(code, lage),
+    };
 
     // Löschen und Bewegen: ohne Strg zeichenweise, mit Strg wortweise.
     private static Deutung? Bearbeitung(int code, bool umschalt, bool wortweise)

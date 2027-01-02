@@ -385,7 +385,8 @@ public sealed class EntwurfIntegrationTests
     [DesktopFact]
     public void Ein_im_Feld_geaenderter_Ablauf_verlangt_wieder_die_Freigabe()
     {
-        using var desktop = new Testdesktop();
+        // Hier wird die Zeile als Text geschrieben; die Liste prüfen eigene Tests.
+        using var desktop = new Testdesktop(konfiguration: "\"ablaufAnsicht\": \"text\"");
         var ablauf = Path.Combine(desktop.Datenordner, "bausteine", "a.ablauf");
         Directory.CreateDirectory(Path.GetDirectoryName(ablauf)!);
         File.WriteAllText(ablauf, "text \"alt\"\n");

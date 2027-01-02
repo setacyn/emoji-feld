@@ -35,6 +35,7 @@ public static class Tastencodes
     public const int F1 = 59;
     public const int F2 = 60;
     public const int F3 = 61;
+    public const int F8 = 66;
     public const int F10 = 68;
     public const int F11 = 87;
     public const int F12 = 88;
@@ -162,6 +163,39 @@ public enum Tastenbefehl
 
     /// <summary>Im Editor Strg+E: das Häkchen „extern öffnen“.</summary>
     ExternOeffnen,
+
+    /// <summary>In der Liste eines Ablaufs: eine andere Zeile wählen, auch aus dem Wert heraus.</summary>
+    ListeWaehlen,
+
+    /// <summary>In der Liste Enter und Tab: bei gewählter Zeile in den Wert, auf „＋ Schritt“ anlegen.</summary>
+    ListeOeffnen,
+
+    /// <summary>In der Liste im Wert Enter, Tab und Esc: zurück zur Zeile, nichts wird verworfen.</summary>
+    ListeSchliessen,
+
+    /// <summary>In der Liste ← →: die Art der Zeile wechseln.</summary>
+    ArtWechseln,
+
+    /// <summary>In der Liste Einfg: ein neuer Schritt nach der gewählten Zeile.</summary>
+    ZeileNeu,
+
+    /// <summary>In der Liste Entf: die gewählte Zeile löschen.</summary>
+    ZeileLoeschen,
+
+    /// <summary>In der Liste Strg+↑ ↓: die Zeile mit der Nachbarzeile tauschen.</summary>
+    ZeileSchieben,
+
+    /// <summary>In der Liste ein druckbares Zeichen bei gewählter Zeile.</summary>
+    ListeZeichen,
+
+    /// <summary>In der Liste die Rücktaste bei gewählter Zeile: sie löscht keine.</summary>
+    ListeRuecktaste,
+
+    /// <summary>In der Liste F8: zur Zeile, die nicht verstanden wird.</summary>
+    ZumFehler,
+
+    /// <summary>Im Editor eines Ablaufs Strg+L: „als Text“ oder „als Liste“.</summary>
+    AnsichtWechseln,
 }
 
 /// <summary>Was statt des Rasters zu sehen ist.</summary>

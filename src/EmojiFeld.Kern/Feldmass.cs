@@ -44,10 +44,32 @@ public enum Zielart
 
     // Im Editor und auf dem Titelblatt: aus der Zwischenablage.
     Einfuegen,
+
+    // Im Editor eines Ablaufs: „als Text“ oder „als Liste“.
+    Ansichtswahl,
+
+    // In der Liste eines Ablaufs, Index: der Eintrag. Die Zeile, ihr Wert und an der gewählten Art, ▲, ▼ und ✕.
+    Listenzeile,
+    Wertfeld,
+    Zeilenart,
+    ZeileHoch,
+    ZeileRunter,
+    ZeileLoeschen,
+
+    // „＋ Schritt“ unter der Liste.
+    SchrittNeu,
+
+    // Die Prüfzeile unter der Liste, wenn eine Zeile nicht verstanden wird: dorthin.
+    Pruefung,
 }
 
 // Index je Art: Ansicht, Abschnitt (Reiter und Überschrift) oder Eintrag der Ansicht.
 public readonly record struct Platz(Zielart Art, int Index, Rechteck Feld);
+
+/// <summary>Wo in einer Zeile der Liste eines Ablaufs was steht; ▲ ▼ ✕ nur an der gewählten.</summary>
+public readonly record struct Zeilenteile(
+    Rechteck Nummer, Rechteck Art, Rechteck Wert, Rechteck Einheit, Rechteck Hoch, Rechteck Runter,
+    Rechteck Loeschen);
 
 /// <summary>
 /// Aufteilung des Feldes in logischen Bildpunkten: Ansichten, Suchfeld, Abschnitte, Raster, Fußzeile.
@@ -65,6 +87,14 @@ public sealed record Feldmass(int Zelle, Rastermass Raster)
     private const int HilfeEinzeiligAb = 340;
     private const int HilfeAbTexthoehe = 80; // so viel bleibt dem Text mindestens, wenn die Hilfe dasteht
 
+    // Die Liste eines Ablaufs: Rand oben und unten, Platz für den Rollbalken und die schmale Fassung ab dieser Breite.
+    private const int Listenrand = 1;
+    private const int Listenbalken = 6;
+    private const int SchmaleListeUnter = 280;
+
+    /// <summary>Abstand eines Werts der Liste zum Rand seines Felds.</summary>
+    public const int Wertrand = 4;
+
     public int Rand { get; init; } = 8;
 
     public int Ansichtsleiste { get; init; } = 30;
@@ -74,6 +104,9 @@ public sealed record Feldmass(int Zelle, Rastermass Raster)
     public int Abschnittsleiste { get; init; } = 32;
 
     public int Fusszeile { get; init; } = 28;
+
+    /// <summary>Höhe einer Zeile in der Liste eines Ablaufs.</summary>
+    public int Listenzeilenhoehe { get; init; } = 20;
 
     /// <summary>Zeigt die Knöpfe zum Schließen, Anheften, für das Zahnrad und das Tastenbild.</summary>
     public bool Knoepfe { get; init; }
@@ -183,6 +216,79 @@ public sealed record Feldmass(int Zelle, Rastermass Raster)
         }
     }
 
+    /// <summary>Editor eines Ablaufs: „als Text“ bzw. „als Liste“, links vom Häkchen.</summary>
+    public Rechteck Ansichtsfeld
+    {
+        get
+        {
+            var haekchen = Haekchenfeld;
+            var breite = Math.Clamp(Standzeile.Breite / 4, 36, 110);
+            return new(haekchen.X - breite - 2, haekchen.Y + 2, breite, haekchen.Hoehe - 4);
+        }
+    }
+
+    /// <summary>So viele Zeilen der Liste eines Ablaufs sind auf einmal zu sehen.</summary>
+    public int Listenzeilen => Math.Max(1, (Textflaeche(ablauf: true).Hoehe - (2 * Listenrand)) / Listenzeilenhoehe);
+
+    /// <summary>Die sichtbaren Einträge der Liste, je mit ihrem Rechteck; hinter der letzten Zeile „＋ Schritt“.</summary>
+    public IEnumerable<(int Index, Rechteck Feld)> Listenreihen(Editorblatt blatt, Listenbild bild)
+    {
+        var feld = Textflaeche(ablauf: true);
+        var erste = blatt.Erste(bild.Gewaehlt, Listenzeilen, bild.Eintraege);
+
+        for (var i = erste; i < Math.Min(bild.Eintraege, erste + Listenzeilen); i++)
+        {
+            yield return (i, new(
+                feld.X, feld.Y + Listenrand + ((i - erste) * Listenzeilenhoehe), feld.Breite - Listenbalken,
+                Listenzeilenhoehe));
+        }
+    }
+
+    /// <summary>Nummer, Art, Wert (bei Pause und Takt mit „ms“ dahinter) und rechts ▲ ▼ ✕.</summary>
+    /// <param name="reihe">Das Rechteck der ganzen Zeile.</param>
+    /// <param name="art">Ihre Art.</param>
+    /// <param name="schritte">So viele Schritte zählt die Liste: die größte Nummer braucht ihren Platz.</param>
+    public Zeilenteile Teile(Rechteck reihe, Zeilenart art, int schritte)
+    {
+        var schmal = reihe.Breite < SchmaleListeUnter;
+        // Bei größerer Schrift (höhere Zeilen) wachsen Nummer, Knöpfe und „ms“ mit.
+        var faktor = Math.Max(1.0, (Listenzeilenhoehe - 3) / 17.0);
+        var stellen = schritte >= 100 ? 3 : schritte >= 10 ? 2 : 1;
+        var nummernbreite = schmal ? 7 + (6 * stellen) : 24 + (stellen > 2 ? 4 : 0);
+        var nummer = reihe with { Breite = (int)(nummernbreite * faktor) };
+        var wort = reihe with { X = nummer.X + nummer.Breite, Breite = schmal ? 50 : 96 };
+        var knopf = Math.Min((int)((schmal ? 15 : 24) * faktor), reihe.Breite / 8);
+        var loeschen = reihe with { X = reihe.X + reihe.Breite - knopf, Breite = knopf };
+        var runter = loeschen with { X = loeschen.X - knopf };
+        var hoch = runter with { X = runter.X - knopf };
+        var einheit = art is Zeilenart.Pause or Zeilenart.Takt ? (int)((schmal ? 18 : 22) * faktor) : 0;
+        var platz = hoch.X - (wort.X + wort.Breite) - einheit - 2;
+        var wert = reihe with { X = wort.X + wort.Breite, Breite = Math.Max(0, platz) };
+        return new(nummer, wort, wert, wert with { X = wert.X + wert.Breite, Breite = einheit }, hoch, runter, loeschen);
+    }
+
+    /// <summary>Das Wertfeld einer Zeile dieser Art; in jeder Reihe steht es gleich breit an derselben Stelle.</summary>
+    public Rechteck Wertfeld(Zeilenart art, int schritte)
+    {
+        var feld = Textflaeche(ablauf: true);
+        return Teile(new(feld.X, feld.Y, feld.Breite - Listenbalken, Listenzeilenhoehe), art, schritte).Wert;
+    }
+
+    /// <summary>
+    /// Wie weit ein Wert in seinem Feld nach links geschoben ist: so, dass der Cursor darin bleibt und rechts nichts
+    /// leer steht, sonst wie bisher.
+    /// </summary>
+    /// <param name="bisher">So weit war er geschoben.</param>
+    /// <param name="cursor">Wo im Wert der Cursor gezeichnet ist.</param>
+    /// <param name="gesamt">Wie breit der Wert ist.</param>
+    /// <param name="breite">So viel fasst das Feld.</param>
+    public static double Wertversatz(double bisher, double cursor, double gesamt, int breite)
+    {
+        var mindestens = Math.Max(0, cursor - breite);
+        var hoechstens = Math.Max(mindestens, Math.Min(cursor, gesamt - breite));
+        return Math.Clamp(bisher, mindestens, hoechstens);
+    }
+
     /// <summary>Editor: der Text eines Eintrags; unter dem eines Ablaufs stehen Hilfe und Prüfzeile.</summary>
     public Rechteck Textflaeche(bool ablauf)
     {
@@ -258,11 +364,68 @@ public sealed record Feldmass(int Zelle, Rastermass Raster)
             yield return new(Zielart.Extern, 0, Haekchenfeld);
         }
 
-        yield return new(Zielart.Textfeld, 0, Textflaeche(blatt.Entwurf.Inhalt is { Art: Herkunft.Ablauf }));
+        var ablauf = blatt.Entwurf.Inhalt is { Art: Herkunft.Ablauf };
+
+        if (ablauf && blatt.Frage == Editorfrage.Keine)
+        {
+            yield return new(Zielart.Ansichtswahl, 0, Ansichtsfeld);
+        }
+
+        if (blatt.Entwurf.AlsListe)
+        {
+            foreach (var platz in Listenplaetze(blatt))
+            {
+                yield return platz;
+            }
+        }
+        else
+        {
+            yield return new(Zielart.Textfeld, 0, Textflaeche(ablauf));
+        }
 
         foreach (var platz in Editorknoepfe(blatt.Frage))
         {
             yield return platz;
+        }
+    }
+
+    // Die Teile einer Zeile liegen auf ihr und gehen ihr vor. Bei einer Rückfrage ist nur zu sehen, was dasteht.
+    private IEnumerable<Platz> Listenplaetze(Editorblatt blatt)
+    {
+        var bild = blatt.Entwurf.Liste();
+        var frei = blatt.Frage == Editorfrage.Keine;
+
+        foreach (var (i, reihe) in Listenreihen(blatt, bild))
+        {
+            if (i == bild.Zeilen.Count)
+            {
+                yield return new(Zielart.SchrittNeu, i, reihe);
+                continue;
+            }
+
+            var zeile = bild.Zeilen[i];
+            var teile = Teile(reihe, zeile.Art, bild.Schritte);
+            yield return new(Zielart.Listenzeile, i, reihe);
+            yield return new(Zielart.Wertfeld, i, teile.Wert);
+
+            if (i != bild.Gewaehlt || !frei || !zeile.Aenderbar)
+            {
+                continue;
+            }
+
+            if (zeile.Art != Zeilenart.Notiz)
+            {
+                yield return new(Zielart.Zeilenart, i, teile.Art);
+            }
+
+            yield return new(Zielart.ZeileHoch, i, teile.Hoch);
+            yield return new(Zielart.ZeileRunter, i, teile.Runter);
+            yield return new(Zielart.ZeileLoeschen, i, teile.Loeschen);
+        }
+
+        if (frei && bild.Fehlerzeile is not null)
+        {
+            yield return new(Zielart.Pruefung, 0, Pruefzeile);
         }
     }
 

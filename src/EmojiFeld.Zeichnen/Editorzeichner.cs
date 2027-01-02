@@ -7,13 +7,15 @@ using SkiaSharp;
 namespace EmojiFeld.Zeichnen;
 
 /// <summary>
-/// Der Editor: Kopf mit Einfügen ↶ ↷ ✕, Stand oder Rückfrage mit dem Häkchen, Titelfeld, Text, bei Abläufen Hilfe und
-/// Prüfzeile, und die Knöpfe.
+/// Der Editor: Kopf mit Einfügen ↶ ↷ ✕, Stand oder Rückfrage mit dem Häkchen, Titelfeld, Text, bei Abläufen die
+/// Wahl „als Text“ oder „als Liste“, Hilfe und Prüfzeile, und die Knöpfe.
 /// </summary>
 /// <param name="masse">Die Aufteilung des Feldes, wie sie gerade gilt.</param>
 /// <param name="schrift">Text und Knöpfe.</param>
 /// <param name="titel">Zeichnet das Titelfeld wie auf dem Titelblatt.</param>
-internal sealed class Editorzeichner(Func<Feldmass> masse, Schriftbild schrift, Titelzeichner titel)
+/// <param name="liste">Zeichnet einen Ablauf als Liste.</param>
+internal sealed class Editorzeichner(
+    Func<Feldmass> masse, Schriftbild schrift, Titelzeichner titel, Ablauflistenzeichner liste)
 {
     private const int Rollbalken = 4;
     private const string Rueckfrage = "Strg+Enter speichern · Strg+Entf verwerfen · Esc weiter";
@@ -54,16 +56,29 @@ internal sealed class Editorzeichner(Func<Feldmass> masse, Schriftbild schrift, 
         MaleStand(leinwand, pinsel, blatt);
         titel.MaleFeld(leinwand, pinsel, entwurf.Titel, entwurf.Vorgabe, cursor: entwurf.ImTitel,
             fest: entwurf.Inhalt!.TitelFest);
-        MaleText(leinwand, pinsel, blatt);
+
+        if (entwurf.AlsListe)
+        {
+            liste.Male(leinwand, pinsel, blatt);
+        }
+        else
+        {
+            MaleText(leinwand, pinsel, blatt);
+        }
 
         if (IstAblauf(blatt))
         {
-            MaleAblaufzeilen(leinwand, pinsel, entwurf.Inhalt.Puffer.Text);
+            MaleAblaufzeilen(leinwand, pinsel, blatt);
         }
 
         if (blatt.Frage == Editorfrage.Keine)
         {
             MaleHaekchen(leinwand, pinsel, blatt.Extern);
+
+            if (IstAblauf(blatt))
+            {
+                MaleAnsichtswahl(leinwand, pinsel, entwurf.AlsListe);
+            }
         }
 
         MaleKnoepfe(leinwand, pinsel, blatt);
@@ -126,13 +141,15 @@ internal sealed class Editorzeichner(Func<Feldmass> masse, Schriftbild schrift, 
     {
         var zeile = Mass.Standzeile;
 
-        // Rechts steht das Häkchen; eine Rückfrage hat die Zeile für sich.
+        // Rechts stehen das Häkchen und bei Abläufen die Ansicht; eine Rückfrage hat die Zeile für sich.
         if (blatt.Frage == Editorfrage.Keine)
         {
-            zeile = zeile with { Breite = Mass.Haekchenfeld.X - zeile.X };
+            var rechts = IstAblauf(blatt) ? Mass.Ansichtsfeld.X : Mass.Haekchenfeld.X;
+            zeile = zeile with { Breite = rechts - zeile.X };
         }
 
-        var warnung = Frage(blatt, zeile.Breite) ?? blatt.Hinweis;
+        var warnung = Frage(blatt, zeile.Breite)
+            ?? (blatt.Hinweis is { } hinweis ? Passender(hinweis, zeile.Breite) : null);
 
         if (blatt.Frage == Editorfrage.Konflikt && MaleKonflikt(leinwand, pinsel, zeile, warnung))
         {
@@ -145,11 +162,32 @@ internal sealed class Editorzeichner(Func<Feldmass> masse, Schriftbild schrift, 
             return;
         }
 
+        if (blatt.Entwurf.AlsListe)
+        {
+            liste.MaleStand(leinwand, pinsel, blatt, zeile);
+            return;
+        }
+
         var puffer = blatt.Entwurf.Inhalt!.Puffer;
         var nummer = puffer.Text.AsSpan(0, puffer.Cursor).Count('\n') + 1;
         var zeichen = StringInfo.ParseCombiningCharacters(puffer.Text).Length;
         var stand = $"Zeile {nummer} · {zeichen} Zeichen" + (blatt.Sammlung is { } name ? " · in: " + name : null);
+
+        // Bei einem Ablauf steht daneben die Ansicht: dann lieber weniger sagen als mitten im Wort abschneiden.
+        if (IstAblauf(blatt) && schrift.Satz.Breite(stand, schrift.Kleingrad) > zeile.Breite - 8)
+        {
+            var kurz = $"Zeile {nummer} · {zeichen} Zeichen";
+            stand = schrift.Satz.Breite(kurz, schrift.Kleingrad) <= zeile.Breite - 8 ? kurz : $"Zeile {nummer}";
+        }
+
         schrift.Schreibe(leinwand, pinsel, stand, zeile, schrift.Kleingrad, Farben.Gedaempft);
+    }
+
+    // Die längste Fassung eines Hinweises, die in die zwei Zeilen passt.
+    private string Passender(string hinweis, int breite)
+    {
+        var fassungen = Editorhinweise.Fassungen(hinweis);
+        return fassungen.FirstOrDefault(f => schrift.Zeilenzahl(f, breite - 8) <= 2) ?? fassungen[^1];
     }
 
     // Beim Konflikt steht erst der Grund, darunter die Tasten der Antworten, sofern beides je in eine Zeile passt;
@@ -178,9 +216,37 @@ internal sealed class Editorzeichner(Func<Feldmass> masse, Schriftbild schrift, 
         _ => null,
     };
 
-    // Die Hilfe, wo Platz ist, und darunter, was der Leser des Ablaufs versteht.
-    private void MaleAblaufzeilen(SKCanvas leinwand, SKPaint pinsel, string text)
+    // Die Wahl „als Text“ bzw. „als Liste“, mit der Taste, wo Platz ist.
+    private void MaleAnsichtswahl(SKCanvas leinwand, SKPaint pinsel, bool alsListe)
     {
+        var feld = Mass.Ansichtsfeld;
+        schrift.Knopf(leinwand, pinsel, feld, schrift.Passend(feld, Ansichtsnamen(alsListe)), Farben.Mulde);
+    }
+
+    /// <summary>
+    /// Wie der Knopf für die Ansicht heißen kann, das Längste zuerst; jede Fassung nennt, wohin er führt, nicht was
+    /// gerade gilt.
+    /// </summary>
+    internal static string[] Ansichtsnamen(bool alsListe) => alsListe
+        ? ["als Text Strg+L", "als Text", "→ Text", "→Text"]
+        : ["als Liste Strg+L", "als Liste", "→ Liste", "→Liste"];
+
+    // Die Hilfe, wo Platz ist, und darunter, was der Leser des Ablaufs versteht.
+    private void MaleAblaufzeilen(SKCanvas leinwand, SKPaint pinsel, Editorblatt blatt)
+    {
+        var text = blatt.Entwurf.Inhalt!.Puffer.Text;
+
+        if (blatt.Entwurf.AlsListe)
+        {
+            if (Mass.Hilfefeld is { } hilfe)
+            {
+                liste.MaleHilfe(leinwand, pinsel, blatt, hilfe);
+            }
+
+            liste.MalePruefzeile(leinwand, pinsel, blatt);
+            return;
+        }
+
         if (Mass.Hilfefeld is { } feld)
         {
             var einzeilig = HilfeEins + " · " + HilfeZwei;
@@ -307,9 +373,11 @@ internal sealed class Editorzeichner(Func<Feldmass> masse, Schriftbild schrift, 
 
     private void MaleKnoepfe(SKCanvas leinwand, SKPaint pinsel, Editorblatt blatt)
     {
+        var imWert = blatt.Entwurf is { AlsListe: true, ImTitel: false, ImWert: true } && blatt.Entwurf.Liste().ImWert;
+
         foreach (var platz in Mass.Editorplaetze(blatt))
         {
-            if (Beschriftungen(platz.Art, blatt.Frage, blatt.Entwurf.Neu) is { } wege)
+            if (Beschriftungen(platz.Art, blatt.Frage, blatt.Entwurf.Neu, imWert) is { } wege)
             {
                 schrift.Knopf(leinwand, pinsel, platz.Feld, schrift.Passend(platz.Feld, wege),
                     platz.Art == Zielart.Einsetzen ? Farben.Markierung : Farben.Mulde);
@@ -321,18 +389,21 @@ internal sealed class Editorzeichner(Func<Feldmass> masse, Schriftbild schrift, 
     /// Was auf einem Knopf stehen kann, das Längste zuerst: gezeigt wird die erste Fassung, die ungekürzt passt.
     /// Nichts, wenn dort kein Knopf ist.
     /// </summary>
-    internal static string[]? Beschriftungen(Zielart art, Editorfrage frage, bool neu) => (art, frage) switch
-    {
-        (Zielart.Einsetzen, Editorfrage.Konflikt) => ["Als neuen Eintrag anlegen", "Als neu anlegen", "Als neu"],
-        (Zielart.Einsetzen, Editorfrage.Oeffnen) when neu => ["Anlegen und öffnen", "Anlegen + öffnen", "OK ⏎"],
-        (Zielart.Einsetzen, Editorfrage.Oeffnen) => ["Speichern und öffnen", "Speichern + öffnen", "Öffnen ⏎", "OK ⏎"],
-        (Zielart.Einsetzen, _) => ["Speichern Strg+⏎", "Speichern", "OK ⏎"],
-        (Zielart.Spaeter, _) => ["Später F3", "Später", "F3"],
-        (Zielart.Zurueck, Editorfrage.Keine) => ["Verwerfen Esc", "Verwerfen", "Weg"],
-        (Zielart.Zurueck, Editorfrage.Verwerfen) => ["Verwerfen Strg+Entf", "Verwerfen", "Weg"],
-        (Zielart.Zurueck, _) => ["Verwerfen", "Weg"],
-        (Zielart.Weiter, Editorfrage.Oeffnen) => ["Zurück Esc", "Zurück", "Esc"],
-        (Zielart.Weiter, _) => ["Weiter Esc", "Weiter", "Esc"],
-        _ => null,
-    };
+    internal static string[]? Beschriftungen(Zielart art, Editorfrage frage, bool neu, bool imWert = false) =>
+        (art, frage) switch
+        {
+            (Zielart.Einsetzen, Editorfrage.Konflikt) => ["Als neuen Eintrag anlegen", "Als neu anlegen", "Als neu"],
+            (Zielart.Einsetzen, Editorfrage.Oeffnen) when neu => ["Anlegen und öffnen", "Anlegen + öffnen", "OK ⏎"],
+            (Zielart.Einsetzen, Editorfrage.Oeffnen) => ["Speichern und öffnen", "Speichern + öffnen", "Öffnen ⏎", "OK ⏎"],
+            (Zielart.Einsetzen, _) => ["Speichern Strg+⏎", "Speichern", "OK ⏎"],
+            (Zielart.Spaeter, _) => ["Später F3", "Später", "F3"],
+            // Im Wert einer Zeile verlässt Esc nur ihn: dort verspricht der Knopf die Taste nicht.
+            (Zielart.Zurueck, Editorfrage.Keine) when imWert => ["Verwerfen", "Weg"],
+            (Zielart.Zurueck, Editorfrage.Keine) => ["Verwerfen Esc", "Verwerfen", "Weg"],
+            (Zielart.Zurueck, Editorfrage.Verwerfen) => ["Verwerfen Strg+Entf", "Verwerfen", "Weg"],
+            (Zielart.Zurueck, _) => ["Verwerfen", "Weg"],
+            (Zielart.Weiter, Editorfrage.Oeffnen) => ["Zurück Esc", "Zurück", "Esc"],
+            (Zielart.Weiter, _) => ["Weiter Esc", "Weiter", "Esc"],
+            _ => null,
+        };
 }

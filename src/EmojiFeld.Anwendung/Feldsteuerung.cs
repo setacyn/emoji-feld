@@ -124,16 +124,19 @@ public sealed class Feldsteuerung : IEingabeereignisse
         var klicks = new Klickfolge(uhr);
         _flaechenwechsel = new(uhr);
         var holer = new Ablageholer(_sitzung, ausgaenge.Zwischenablage);
+        var editoranzeige = new Editoranzeige(_sitzung, _buehne, ausgaenge.Zeichner);
+        var liste = new Listenbedienung(_sitzung, _buehne, editoranzeige, ausgaenge.Zeichner);
         _wahl = new(ausgaenge.Wahl, einstellungen.Bearbeiten);
         _entwurf = new(_sitzung, _buehne, ausgaenge.Entwurf, uhr);
         var schreiben = _schreiben = new Schreibbedienung(
             _sitzung, _buehne, schliessen, _wiederholung, pflege, anheften, wegeZumSchreiben,
             new Rueckziele((eintrag, wahl) => menues!.Oeffne(eintrag, wahl), baustein.Zeige),
-            klicks, _wahl, holer);
+            klicks, _wahl, holer, einstellungen);
         var abschluss = new Editorabschluss(
             _sitzung, _buehne, _wiederholung, pflege, schreiben, wegeZumSchreiben, _wahl);
         var editor = new Editorbedienung(
-            _sitzung, _buehne, schliessen, _wiederholung, abschluss, wegeZumSchreiben, einstellungen, klicks, holer);
+            _sitzung, _buehne, schliessen, _wiederholung, abschluss, wegeZumSchreiben, einstellungen, klicks, holer,
+            editoranzeige, liste);
         menues = new Menuebedienung(
             _sitzung, _buehne, baustein, pflege, anheften, tasten, _ablauf, schreiben, _wahl);
         var vorschauen = new Vorschaubedienung(_buehne, baustein, schreiben, einstellungen);
@@ -263,8 +266,9 @@ public sealed class Feldsteuerung : IEingabeereignisse
     private bool NochGehalten(Deutung deutung)
     {
         var haltung = _sitzung.Spur.Haltung;
-        var brauchtStrg = deutung.Befehl == Tastenbefehl.Baustein || deutung.Schritt is { Wortweise: true }
-            or { Befehl: Pufferbefehl.Rueckgaengig or Pufferbefehl.Wiederholen };
+        var brauchtStrg = deutung.Befehl is Tastenbefehl.Baustein or Tastenbefehl.ZeileSchieben
+            || deutung.Schritt is { Wortweise: true }
+                or { Befehl: Pufferbefehl.Rueckgaengig or Pufferbefehl.Wiederholen };
         var brauchtUmschalt = deutung.Markierend || deutung.Schritt is { Markierend: true };
         return (!brauchtStrg || haltung.Strg) && (!brauchtUmschalt || haltung.Umschalt);
     }
@@ -368,18 +372,48 @@ public sealed class Feldsteuerung : IEingabeereignisse
         }
 
         _strg.Stoppe();
-        var zuvor = Schreibflaeche;
+        var zuvor = Unter(x, y);
         Verteile(auswahl, x, y);
+        MerkeWechsel(zuvor, x, y);
+    }
 
-        // Erschienen, verschwunden oder gewechselt: an der Stelle liegt jetzt etwas anderes als eben noch.
-        if (Schreibflaeche != zuvor)
+    // Die eine Regel gegen den zweiten Klick eines Doppelklicks: liegt an der Stelle jetzt etwas anderes als eben
+    // noch, wirkt er dort kurz nicht.
+    private void MerkeWechsel(object? zuvor, double x, double y)
+    {
+        if (!Equals(Unter(x, y), zuvor))
         {
             _flaechenwechsel.Merke(x, y);
         }
     }
 
-    // Titelblatt oder Editor, falls eines offen ist.
-    private Type? Schreibflaeche => _sitzung.Blatt is Titelblatt or Editorblatt ? _sitzung.Blatt.GetType() : null;
+    // Was an dieser Stelle liegt, soweit es darauf ankommt: Titelblatt oder Editor, und in einem Ablauf die Teile
+    // der Liste und der Knopf für die Ansicht.
+    private object? Unter(double x, double y) => _sitzung.Blatt switch
+    {
+        Titelblatt => typeof(Titelblatt),
+        Editorblatt editor => (typeof(Editorblatt), Listenteil(editor, x, y)),
+        _ => null,
+    };
+
+    // Knöpfe und „＋ Schritt“ gehören zum Stand des Texts: nach dem Löschen rückt eine andere Zeile darunter.
+    private object? Listenteil(Editorblatt editor, double x, double y)
+    {
+        if (editor.Entwurf.Inhalt is not { Art: Herkunft.Ablauf } inhalt)
+        {
+            return null;
+        }
+
+        var platz = _sitzung.Mass.Blatttreffer(x, y, editor);
+        return platz.Art switch
+        {
+            Zielart.Listenzeile or Zielart.Wertfeld or Zielart.Zeilenart => (platz.Art, platz.Index),
+            Zielart.ZeileHoch or Zielart.ZeileRunter or Zielart.ZeileLoeschen or Zielart.SchrittNeu =>
+                (platz.Art, platz.Index, inhalt.Puffer.Text),
+            Zielart.Ansichtswahl => (platz.Art, editor.Entwurf.Ansicht),
+            _ => null,
+        };
+    }
 
     private void Verteile(Auswahl auswahl, double x, double y)
     {
@@ -418,7 +452,10 @@ public sealed class Feldsteuerung : IEingabeereignisse
         }
 
         _strg.Stoppe();
-        return _befehle.Blaetter.Greife(_sitzung.Mass.Blatttreffer(x, y, _sitzung.Blatt), x, y);
+        var zuvor = Unter(x, y);
+        var greift = _befehle.Blaetter.Greife(_sitzung.Mass.Blatttreffer(x, y, _sitzung.Blatt), x, y);
+        MerkeWechsel(zuvor, x, y);
+        return greift;
     }
 
     public void ZieheText(double x, double y) => _zug = Ohnezoom(x, y);

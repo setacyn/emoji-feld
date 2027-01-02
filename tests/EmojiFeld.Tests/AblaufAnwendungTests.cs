@@ -20,7 +20,7 @@ public sealed class AblaufAnwendungTests
 
     private readonly Attrappe _welt = new() { Mass = Mass, Vorschauzeilen = 20 };
     private readonly Uhr _uhr = new();
-    private readonly Feldsteuerung _feld;
+    private Feldsteuerung _feld;
     private Ablauf _ablauf;
 
     public AblaufAnwendungTests()
@@ -30,7 +30,8 @@ public sealed class AblaufAnwendungTests
         _feld = Baue();
     }
 
-    private Feldsteuerung Baue(int nachTaste = 150, int hoechstensMinuten = 10)
+    private Feldsteuerung Baue(
+        int nachTaste = 150, int hoechstensMinuten = 10, Ablaufansicht ansicht = Ablaufansicht.Liste)
     {
         var einstellungen = new Feldeinstellungen(
             Mass.Raster, 5, 3, TimeSpan.FromMilliseconds(400), TimeSpan.FromMilliseconds(40), Tastencodes.Punkt,
@@ -40,6 +41,7 @@ public sealed class AblaufAnwendungTests
             Ablaeufe = true,
             AblaufNachTaste = TimeSpan.FromMilliseconds(nachTaste),
             AblaufHoechstdauer = TimeSpan.FromMinutes(hoechstensMinuten),
+            AblaufAnsicht = ansicht,
         };
         var feld = new Feldsteuerung(_welt.Ausgaenge(), einstellungen, Mass, _uhr);
         Assert.True(feld.Starte().Ok);
@@ -844,6 +846,7 @@ public sealed class AblaufAnwendungTests
     [Fact]
     public void Neuer_Ablauf_in_der_Liste_oeffnet_den_Editor_mit_der_Vorlage_und_legt_erst_beim_Speichern_an()
     {
+        _feld = Baue(ansicht: Ablaufansicht.Text); // die ausführliche Vorlage gibt es in der Text-Ansicht
         Bausteine();
         var eintraege = _welt.Rasterbild!.Aktuell;
         Assert.Equal(

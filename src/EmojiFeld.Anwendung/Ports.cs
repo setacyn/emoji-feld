@@ -83,6 +83,12 @@ public interface IFeldzeichner
     /// <summary>Die Stelle im Titel, die ein Klick bei <paramref name="x"/> meint.</summary>
     int Schreibstelle(Editierpuffer titel, double x);
 
+    /// <summary>Wo in einem Wert der Liste die Stelle gezeichnet ist, gemessen ab seinem Anfang.</summary>
+    double Wertbreite(string wert, int stelle);
+
+    /// <summary>Die Stelle eines Werts der Liste, die <paramref name="x"/> ab seinem Anfang meint.</summary>
+    int Wertstelle(string wert, double x);
+
     /// <summary>Der Text des Editors, umbrochen, wie er gezeichnet wird.</summary>
     /// <param name="text">Der ganze Text.</param>
     /// <param name="ablauf">Unter dem Text eines Ablaufs stehen Hilfe und Prüfzeile: sein Feld ist kleiner.</param>
@@ -132,6 +138,9 @@ public interface IBausteinablage
 
     /// <summary>Womit ein neuer Ablauf beginnt.</summary>
     string Ablaufvorlage { get; }
+
+    /// <summary>Womit er beginnt, wenn er als Liste geschrieben wird: eine Notiz und ein Schritt.</summary>
+    string Listenvorlage { get; }
 
     /// <summary>Hängt einen Baustein an die Sammlung von <paramref name="nahe"/>, sonst an die eigene.</summary>
     /// <returns>Der Schlüssel des neuen Bausteins.</returns>

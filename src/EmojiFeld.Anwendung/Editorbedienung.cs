@@ -5,7 +5,7 @@ namespace EmojiFeld.Anwendung;
 
 /// <summary>
 /// Der Editor mit Titel und Text: Tasten, Maus und Rollen. Jede Änderung geht in den Entwurf der Sitzung, das
-/// Blatt zeigt ihn nur.
+/// Blatt zeigt ihn nur. Einen Ablauf als Liste führt die <see cref="Listenbedienung"/>.
 /// </summary>
 internal sealed class Editorbedienung(
     Feldsitzung sitzung,
@@ -16,12 +16,31 @@ internal sealed class Editorbedienung(
     Schreibwege wege,
     Feldeinstellungen einstellungen,
     Klickfolge klicks,
-    Ablageholer ablage)
+    Ablageholer ablage,
+    Editoranzeige anzeige,
+    Listenbedienung liste)
 {
-    private const string ZuLang = "Länger als 64 KiB geht ein Text nicht.";
-
     /// <returns>Ob das Halten der Taste den Befehl wiederholen darf.</returns>
     public bool Wende(Editorblatt blatt, Deutung deutung)
+    {
+        var zuvor = Lage(blatt);
+        var wiederholbar = Fuehre(blatt, deutung);
+
+        // Jeder Wechsel zwischen Zeile, Wert, Titel und Ansicht beendet das Wiederholen, auch ein laufendes: die
+        // gehaltene Taste gälte sonst dem Neuen.
+        if (sitzung.Blatt is Editorblatt danach && Lage(danach) == zuvor)
+        {
+            return wiederholbar;
+        }
+
+        wiederholung.Stoppe();
+        return false;
+    }
+
+    private static (bool Liste, bool Titel, bool Wert, Editorfrage Frage) Lage(Editorblatt blatt) =>
+        (blatt.Entwurf.AlsListe, blatt.Entwurf.ImTitel, blatt.Entwurf.ImWert, blatt.Frage);
+
+    private bool Fuehre(Editorblatt blatt, Deutung deutung)
     {
         switch (deutung.Befehl)
         {
@@ -31,6 +50,17 @@ internal sealed class Editorbedienung(
             case Tastenbefehl.Zeile:
                 Senkrecht(blatt, deutung.Bewegung, deutung.Markierend);
                 return true;
+            case Tastenbefehl.ListeWaehlen or Tastenbefehl.ZeileSchieben:
+                liste.Wende(blatt, deutung);
+                return true;
+            case Tastenbefehl.ListeOeffnen or Tastenbefehl.ListeSchliessen or Tastenbefehl.ArtWechseln
+                or Tastenbefehl.ZeileNeu or Tastenbefehl.ZeileLoeschen or Tastenbefehl.ListeZeichen
+                or Tastenbefehl.ListeRuecktaste or Tastenbefehl.ZumFehler:
+                liste.Wende(blatt, deutung);
+                return false;
+            case Tastenbefehl.AnsichtWechseln:
+                WechsleAnsicht(blatt);
+                return false;
             case Tastenbefehl.FeldWechsel:
                 Wechsle(blatt);
                 return false;
@@ -70,7 +100,14 @@ internal sealed class Editorbedienung(
             return;
         }
 
+        var zuvor = Lage(blatt);
         Bediene(blatt, platz, x, y);
+
+        // Auch mit der Maus: wechselt die Lage, wiederholt eine noch gehaltene Taste nicht weiter.
+        if (sitzung.Blatt is not Editorblatt gewechselt || Lage(gewechselt) != zuvor)
+        {
+            wiederholung.Stoppe();
+        }
 
         if (sitzung.Blatt is Editorblatt { Frage: not Editorfrage.Keine } danach && danach.Frage != blatt.Frage)
         {
@@ -109,25 +146,67 @@ internal sealed class Editorbedienung(
             case Zielart.Wiederholen when blatt.Frage == Editorfrage.Keine:
                 Tippe(blatt, new(Pufferbefehl.Wiederholen));
                 break;
-            case Zielart.Titelfeld or Zielart.Textfeld:
+            case Zielart.Titelfeld or Zielart.Textfeld or Zielart.Wertfeld:
                 Greife(blatt, platz, x, y);
                 break;
+            case Zielart.Ansichtswahl when blatt.Frage == Editorfrage.Keine:
+                WechsleAnsicht(blatt);
+                break;
+            case Zielart.Listenzeile or Zielart.Zeilenart or Zielart.ZeileHoch or Zielart.ZeileRunter
+                or Zielart.ZeileLoeschen or Zielart.SchrittNeu or Zielart.Pruefung
+                when blatt.Frage == Editorfrage.Keine:
+            // Auch unter der letzten Zeile ist man in der Liste.
+            case Zielart.Nichts when blatt.Frage == Editorfrage.Keine && blatt.Entwurf.AlsListe
+                && sitzung.Mass.Textflaeche(ablauf: true).Enthaelt(x, y):
+                wiederholung.Stoppe();
+                wege.Zeichenbildung.Vergiss();
+                liste.Klick(blatt, platz, x);
+                break;
         }
+    }
+
+    // „als Text“ ⇄ „als Liste“: derselbe Text, dieselbe Zeile; gewählt ist in der Liste die Zeile des Cursors.
+    private void WechsleAnsicht(Editorblatt blatt)
+    {
+        wiederholung.Stoppe();
+        wege.Zeichenbildung.Vergiss();
+
+        if (blatt.Frage != Editorfrage.Keine || !IstAblauf(blatt))
+        {
+            return;
+        }
+
+        var entwurf = blatt.Entwurf with
+        {
+            Ansicht = blatt.Entwurf.AlsListe ? Ablaufansicht.Text : Ablaufansicht.Liste,
+            ImWert = false,
+            AufPlus = false,
+            Gemerkt = null,
+        };
+        var erste = entwurf.AlsListe ? entwurf.Liste().ErsteAnweisung : 0;
+        anzeige.Uebernimm(blatt with { ErsteZeile = erste }, entwurf);
     }
 
     /// <returns>Ob dort geschrieben wird und die Maus markieren darf.</returns>
     public bool Greife(Editorblatt blatt, Platz platz, double x, double y)
     {
-        if (blatt.Frage != Editorfrage.Keine || platz.Art is not (Zielart.Titelfeld or Zielart.Textfeld))
+        if (blatt.Frage != Editorfrage.Keine
+            || platz.Art is not (Zielart.Titelfeld or Zielart.Textfeld or Zielart.Wertfeld))
         {
             return false;
         }
 
         wiederholung.Stoppe(); // eine noch gehaltene Taste schreibt nicht dort weiter, wohin die Maus den Cursor setzt
-        var imTitel = platz.Art == Zielart.Titelfeld;
         var doppelt = klicks.Doppelt(x, y);
         wege.Zeichenbildung.Vergiss();
-        var gewechselt = blatt with { Entwurf = blatt.Entwurf with { ImTitel = imTitel } };
+
+        if (platz.Art == Zielart.Wertfeld)
+        {
+            return liste.Greife(blatt, platz, x, doppelt);
+        }
+
+        var imTitel = platz.Art == Zielart.Titelfeld;
+        var gewechselt = blatt with { Entwurf = blatt.Entwurf with { ImTitel = imTitel, ImWert = false } };
         var bisher = Puffer(gewechselt);
         var stelle = Stelle(gewechselt, x, y);
         var neu = doppelt
@@ -145,6 +224,12 @@ internal sealed class Editorbedienung(
             return;
         }
 
+        if (blatt.Entwurf is { AlsListe: true, ImTitel: false })
+        {
+            liste.Ziehe(blatt, x);
+            return;
+        }
+
         var bisher = Puffer(blatt);
         var neu = bisher.Setze(Stelle(blatt, x, y), markierend: true);
 
@@ -157,6 +242,12 @@ internal sealed class Editorbedienung(
 
     public void Rolle(Editorblatt blatt, int schritte)
     {
+        if (blatt.Entwurf.AlsListe)
+        {
+            liste.Rolle(blatt, schritte * einstellungen.RadZeilen);
+            return;
+        }
+
         var bild = Bild(blatt);
         var erste = Erste(blatt, bild) + (schritte * einstellungen.RadZeilen);
         var neu = blatt with { ErsteZeile = Math.Clamp(erste, 0, Math.Max(0, bild.Zeilen - bild.Sichtbar)), FolgtCursor = false };
@@ -207,6 +298,12 @@ internal sealed class Editorbedienung(
             return;
         }
 
+        if (entwurf.AlsListe)
+        {
+            liste.Puffer(blatt, schritt);
+            return;
+        }
+
         var bisher = entwurf.Inhalt!.Puffer;
 
         // Pos1 und Ende gelten ohne Strg der sichtbaren Zeile.
@@ -224,7 +321,7 @@ internal sealed class Editorbedienung(
         // Was größer wäre, ließe sich nicht mehr einsetzen; vorher war der Text nie so groß.
         if (Textpruefung.IstZuGross(neu.Text))
         {
-            buehne.Zeige(blatt with { Hinweis = ZuLang });
+            buehne.Zeige(blatt with { Hinweis = Editorhinweise.ZuLang });
             return;
         }
 
@@ -258,7 +355,7 @@ internal sealed class Editorbedienung(
             return;
         }
 
-        var neu = blatt with { Entwurf = blatt.Entwurf with { ImTitel = imTitel } };
+        var neu = blatt with { Entwurf = blatt.Entwurf with { ImTitel = imTitel, ImWert = false } };
         Uebernimm(neu, Puffer(neu), imTitel);
     }
 
@@ -269,9 +366,7 @@ internal sealed class Editorbedienung(
         var entwurf = imTitel
             ? blatt.Entwurf with { Titel = puffer, ImTitel = true }
             : blatt.Entwurf with { Inhalt = blatt.Entwurf.Inhalt! with { Puffer = puffer }, ImTitel = false };
-        var neu = blatt with { Entwurf = entwurf, Hinweis = hinweis, Spalte = spalte, FolgtCursor = true };
-        sitzung.Entwurf = entwurf;
-        buehne.Zeige(neu with { ErsteZeile = Erste(neu, Bild(neu)) });
+        anzeige.Uebernimm(blatt, entwurf, hinweis, spalte);
     }
 
     // Esc und „Verwerfen“ bzw. „Weiter“: aus der Rückfrage zurück; unverändert geht der Editor gleich zu.
@@ -303,7 +398,18 @@ internal sealed class Editorbedienung(
         buehne.Raeume();
     }
 
-    private void FuegeAusZwischenablageEin() => ablage.Hole((blatt, lesung) => Fuege((Editorblatt)blatt, lesung));
+    // In der Liste nur in einen Wert: bei gewählter Zeile sagt das Feld, wie man hineinkommt.
+    private void FuegeAusZwischenablageEin()
+    {
+        if (sitzung.Blatt is Editorblatt { Frage: Editorfrage.Keine, Entwurf: { AlsListe: true, ImTitel: false } } blatt
+            && !blatt.Entwurf.Liste().ImWert)
+        {
+            buehne.Zeige(blatt with { Hinweis = Editorhinweise.ErstInDenWert });
+            return;
+        }
+
+        ablage.Hole((ziel, lesung) => Fuege((Editorblatt)ziel, lesung));
+    }
 
     // Ganz oder gar nicht, als ein Schritt; in den Titel einzeilig.
     private void Fuege(Editorblatt blatt, Ablagelesung lesung)
@@ -325,6 +431,13 @@ internal sealed class Editorbedienung(
             return;
         }
 
+        if (!imTitel && entwurf.AlsListe)
+        {
+            wege.Zeichenbildung.Vergiss();
+            liste.FuegeEin(blatt, text, Ablageholer.Warnung(lesung));
+            return;
+        }
+
         var neu = Puffer(blatt).FuegeEin(text);
 
         if (imTitel && Schreibregeln.TitelZuLang(entwurf.Titel, neu))
@@ -333,7 +446,7 @@ internal sealed class Editorbedienung(
         }
         else if (!imTitel && Textpruefung.IstZuGross(neu.Text))
         {
-            buehne.Zeige(blatt with { Hinweis = ZuLang });
+            buehne.Zeige(blatt with { Hinweis = Editorhinweise.ZuLang });
         }
         else
         {

@@ -49,8 +49,12 @@ public sealed record Editierpuffer
         Sonst,
     }
 
-    // Ab „Stelle“ stand „Weg“, jetzt steht dort „Neu“.
-    private sealed record Aenderung(int Stelle, string Weg, string Neu, int CursorVorher, int AnkerVorher);
+    // Ab „Stelle“ stand „Weg“, jetzt steht dort „Neu“. Wiederholen setzt den Cursor hinter das Neue, sonst nach
+    // „Danach“.
+    private sealed record Aenderung(int Stelle, string Weg, string Neu, int CursorVorher, int AnkerVorher)
+    {
+        public (int Cursor, int Anker)? Danach { get; init; }
+    }
 
     public string Text { get; private init; } = string.Empty;
 
@@ -70,6 +74,13 @@ public sealed record Editierpuffer
 
     public bool KannVor => Getan < Schritte.Count;
 
+    /// <summary>
+    /// Ob seit <paramref name="frueher"/> eingesetzt, gelöscht, zurückgenommen oder wiederholt wurde, auch wenn der
+    /// Text dabei derselbe blieb. Bewegen und Markieren zählen nicht.
+    /// </summary>
+    public bool HatGeschrieben(Editierpuffer frueher) =>
+        Getan != frueher.Getan || !ReferenceEquals(Schritte, frueher.Schritte);
+
     /// <summary>Anfang und Ende der Markierung; ohne eine sind beide gleich.</summary>
     public (int Von, int Bis) Markierung => (Math.Min(Cursor, Anker), Math.Max(Cursor, Anker));
 
@@ -86,10 +97,32 @@ public sealed record Editierpuffer
     public static Editierpuffer Aus(string text, int cursor, int anker) =>
         new Editierpuffer { Text = text }.Setze(anker).Setze(cursor, markierend: true);
 
-    public Editierpuffer Wende(Pufferschritt schritt)
+    public Editierpuffer Wende(Pufferschritt schritt) => Wende(schritt, 0, Text.Length);
+
+    /// <summary>
+    /// Wie <see cref="Wende(Pufferschritt)"/>, aber allein im Stück von <paramref name="ab"/> bis
+    /// <paramref name="bis"/>: Cursor, Markierung, Zeichengrenzen und „Anfang“, „Ende“ und „Alles“ gelten darin, als
+    /// wäre es der ganze Text. Rückgängig und Wiederholen gelten immer dem ganzen.
+    /// </summary>
+    public Editierpuffer Wende(Pufferschritt schritt, int ab, int bis)
     {
-        var (von, bis) = Markierung;
-        var markiert = von != bis;
+        if (schritt.Befehl is Pufferbefehl.Rueckgaengig)
+        {
+            return Zurueck();
+        }
+
+        if (schritt.Befehl is Pufferbefehl.Wiederholen)
+        {
+            return Vor();
+        }
+
+        return Im(ab, bis).Aendere(schritt, ab, bis);
+    }
+
+    private Editierpuffer Aendere(Pufferschritt schritt, int ab, int bis)
+    {
+        var (von, zu) = Markierung;
+        var markiert = von != zu;
         var wortweise = schritt.Wortweise;
         var markierend = schritt.Markierend;
         // Eine Markierung fällt beim Schritt zur Seite auf ihren Rand zusammen.
@@ -97,22 +130,27 @@ public sealed record Editierpuffer
 
         return schritt.Befehl switch
         {
-            Pufferbefehl.Einfuegen => Ersetze(von, bis, schritt.Text ?? string.Empty),
+            Pufferbefehl.Einfuegen => Ersetze(von, zu, schritt.Text ?? string.Empty),
             Pufferbefehl.LoescheZurueck => markiert
-                ? Ersetze(von, bis, string.Empty)
-                : Ersetze(Links(Grenzen(), Cursor, wortweise), Cursor, string.Empty),
+                ? Ersetze(von, zu, string.Empty)
+                : Ersetze(Links(Grenzen(ab, bis), Cursor, ab, wortweise), Cursor, string.Empty),
             Pufferbefehl.LoescheVor => markiert
-                ? Ersetze(von, bis, string.Empty)
-                : Ersetze(Cursor, Rechts(Grenzen(), Cursor, wortweise), string.Empty),
-            Pufferbefehl.Links => Gehe(zumRand ? von : Links(Grenzen(), Cursor, wortweise), markierend),
-            Pufferbefehl.Rechts => Gehe(zumRand ? bis : Rechts(Grenzen(), Cursor, wortweise), markierend),
-            Pufferbefehl.Anfang => Gehe(0, markierend),
-            Pufferbefehl.Ende => Gehe(Text.Length, markierend),
-            Pufferbefehl.Alles => this with { Anker = 0, Cursor = Text.Length, Anschliessbar = false },
-            Pufferbefehl.Rueckgaengig => Zurueck(),
-            Pufferbefehl.Wiederholen => Vor(),
+                ? Ersetze(von, zu, string.Empty)
+                : Ersetze(Cursor, Rechts(Grenzen(ab, bis), Cursor, bis, wortweise), string.Empty),
+            Pufferbefehl.Links => Gehe(zumRand ? von : Links(Grenzen(ab, bis), Cursor, ab, wortweise), markierend),
+            Pufferbefehl.Rechts => Gehe(zumRand ? zu : Rechts(Grenzen(ab, bis), Cursor, bis, wortweise), markierend),
+            Pufferbefehl.Anfang => Gehe(ab, markierend),
+            Pufferbefehl.Ende => Gehe(bis, markierend),
+            Pufferbefehl.Alles => this with { Anker = ab, Cursor = bis, Anschliessbar = false },
             _ => this,
         };
+    }
+
+    // Cursor und Anker, die außerhalb liegen, rücken an den Rand des Stücks.
+    private Editierpuffer Im(int ab, int bis)
+    {
+        var (cursor, anker) = (Math.Clamp(Cursor, ab, bis), Math.Clamp(Anker, ab, bis));
+        return cursor == Cursor && anker == Anker ? this : this with { Cursor = cursor, Anker = anker, Anschliessbar = false };
     }
 
     /// <summary>
@@ -125,46 +163,68 @@ public sealed record Editierpuffer
         return (this with { Anschliessbar = false }).Ersetze(von, bis, text) with { Anschliessbar = false };
     }
 
-    /// <summary>Setzt den Cursor an diese Stelle; mitten in einem Zeichen an dessen Anfang.</summary>
-    public Editierpuffer Setze(int stelle, bool markierend = false)
+    /// <summary>
+    /// Ersetzt genau den Bereich von <paramref name="von"/> bis <paramref name="bis"/> (auch mitten in einem
+    /// zusammengesetzten Zeichen) als eigenen Schritt; Cursor und Anker stehen danach und nach dem Wiederholen, wie
+    /// angegeben.
+    /// </summary>
+    public Editierpuffer Ersetzt(int von, int bis, string neu, int cursor, int anker)
     {
-        var grenzen = Grenzen();
-        var treffer = Array.BinarySearch(grenzen, Math.Clamp(stelle, 0, Text.Length));
-        return Gehe(grenzen[treffer >= 0 ? treffer : ~treffer - 1], markierend);
+        var geaendert = (this with { Anschliessbar = false }).Ersetze(von, bis, neu);
+        var schritte = ReferenceEquals(geaendert.Schritte, Schritte)
+            ? Schritte
+            : geaendert.Schritte.SetItem(
+                geaendert.Getan - 1, geaendert.Schritte[geaendert.Getan - 1] with { Danach = (cursor, anker) });
+        return geaendert with { Cursor = cursor, Anker = anker, Schritte = schritte, Anschliessbar = false };
+    }
+
+    /// <summary>Setzt den Cursor an diese Stelle; mitten in einem Zeichen an dessen Anfang.</summary>
+    public Editierpuffer Setze(int stelle, bool markierend = false) => Setze(stelle, markierend, 0, Text.Length);
+
+    /// <summary>Wie <see cref="Setze(int, bool)"/>, allein im Stück von <paramref name="ab"/> bis <paramref name="bis"/>.</summary>
+    public Editierpuffer Setze(int stelle, bool markierend, int ab, int bis)
+    {
+        var grenzen = Grenzen(ab, bis);
+        var treffer = Array.BinarySearch(grenzen, Math.Clamp(stelle, ab, bis));
+        var ziel = grenzen[treffer >= 0 ? treffer : ~treffer - 1];
+        return Im(ab, bis).Gehe(ziel, markierend);
     }
 
     /// <summary>Markiert das Wort an dieser Stelle, ebenso eine Folge anderer Zeichen oder Leerraum.</summary>
-    public Editierpuffer MarkiereWort(int stelle)
+    public Editierpuffer MarkiereWort(int stelle) => MarkiereWort(stelle, 0, Text.Length);
+
+    /// <summary>Wie <see cref="MarkiereWort(int)"/>, allein im Stück von <paramref name="ab"/> bis <paramref name="bis"/>.</summary>
+    public Editierpuffer MarkiereWort(int stelle, int ab, int bis)
     {
-        var grenzen = Grenzen();
-        var hier = Setze(stelle).Cursor;
+        var grenzen = Grenzen(ab, bis);
+        var hier = Setze(stelle, markierend: false, ab, bis).Cursor;
 
         // Am Ende einer Zeile ist das Zeichen davor gemeint.
-        if ((hier == Text.Length || Text[hier] == '\n') && hier > 0 && Text[hier - 1] != '\n')
+        if ((hier == bis || Text[hier] == '\n') && hier > ab && Text[hier - 1] != '\n')
         {
             hier = Davor(grenzen, hier);
         }
 
-        if (hier == Text.Length || Text[hier] == '\n')
+        if (hier == bis || Text[hier] == '\n')
         {
             return Gehe(hier, markierend: false);
         }
 
         var art = Art(hier);
         var von = hier;
-        var bis = Danach(grenzen, hier);
+        var zu = Danach(grenzen, hier);
 
-        while (von > 0 && Art(Davor(grenzen, von)) == art)
+        while (von > ab && Art(Davor(grenzen, von)) == art)
         {
             von = Davor(grenzen, von);
         }
 
-        while (bis < Text.Length && Art(bis) == art)
+        while (zu < bis && Art(zu) == art)
         {
-            bis = Danach(grenzen, bis);
+            zu = Danach(grenzen, zu);
         }
 
-        return this with { Anker = von, Cursor = bis, Anschliessbar = false };
+        return this with { Anker = von, Cursor = zu, Anschliessbar = false };
     }
 
     private Editierpuffer Gehe(int stelle, bool markierend) =>
@@ -256,36 +316,37 @@ public sealed record Editierpuffer
         }
 
         var s = Schritte[Getan];
+        var (cursor, anker) = s.Danach ?? (s.Stelle + s.Neu.Length, s.Stelle + s.Neu.Length);
         return this with
         {
             Text = Text[..s.Stelle] + s.Neu + Text[(s.Stelle + s.Weg.Length)..],
-            Cursor = s.Stelle + s.Neu.Length,
-            Anker = s.Stelle + s.Neu.Length,
+            Cursor = cursor,
+            Anker = anker,
             Getan = Getan + 1,
             Anschliessbar = false,
         };
     }
 
-    private int Links(int[] grenzen, int stelle, bool wortweise)
+    private int Links(int[] grenzen, int stelle, int ab, bool wortweise)
     {
         if (!wortweise)
         {
             return Davor(grenzen, stelle);
         }
 
-        while (stelle > 0 && IstLeer(Art(Davor(grenzen, stelle))))
+        while (stelle > ab && IstLeer(Art(Davor(grenzen, stelle))))
         {
             stelle = Davor(grenzen, stelle);
         }
 
-        if (stelle == 0)
+        if (stelle == ab)
         {
-            return 0;
+            return ab;
         }
 
         var art = Art(Davor(grenzen, stelle));
 
-        while (stelle > 0 && Art(Davor(grenzen, stelle)) == art)
+        while (stelle > ab && Art(Davor(grenzen, stelle)) == art)
         {
             stelle = Davor(grenzen, stelle);
         }
@@ -293,22 +354,22 @@ public sealed record Editierpuffer
         return stelle;
     }
 
-    private int Rechts(int[] grenzen, int stelle, bool wortweise)
+    private int Rechts(int[] grenzen, int stelle, int bis, bool wortweise)
     {
         if (!wortweise)
         {
             return Danach(grenzen, stelle);
         }
 
-        if (stelle < Text.Length && Art(stelle) is var art && !IstLeer(art))
+        if (stelle < bis && Art(stelle) is var art && !IstLeer(art))
         {
-            while (stelle < Text.Length && Art(stelle) == art)
+            while (stelle < bis && Art(stelle) == art)
             {
                 stelle = Danach(grenzen, stelle);
             }
         }
 
-        while (stelle < Text.Length && IstLeer(Art(stelle)))
+        while (stelle < bis && IstLeer(Art(stelle)))
         {
             stelle = Danach(grenzen, stelle);
         }
@@ -316,14 +377,24 @@ public sealed record Editierpuffer
         return stelle;
     }
 
-    // Wo ein sichtbares Zeichen beginnt, dazu das Ende des Textes. Einmal je Schritt: der Text kann lang sein.
-    private int[] Grenzen() => [.. StringInfo.ParseCombiningCharacters(Text), Text.Length];
+    // Wo im Stück ein sichtbares Zeichen beginnt, dazu sein Ende. Einmal je Schritt: der Text kann lang sein.
+    private int[] Grenzen(int ab, int bis)
+    {
+        var grenzen = StringInfo.ParseCombiningCharacters(ab == 0 && bis == Text.Length ? Text : Text[ab..bis]);
+
+        for (var i = 0; i < grenzen.Length; i++)
+        {
+            grenzen[i] += ab;
+        }
+
+        return [.. grenzen, bis];
+    }
 
     private static int Davor(int[] grenzen, int stelle)
     {
         var treffer = Array.BinarySearch(grenzen, stelle);
         var vorher = (treffer >= 0 ? treffer : ~treffer) - 1;
-        return vorher < 0 ? 0 : grenzen[vorher];
+        return vorher < 0 ? grenzen[0] : grenzen[vorher];
     }
 
     private static int Danach(int[] grenzen, int stelle)

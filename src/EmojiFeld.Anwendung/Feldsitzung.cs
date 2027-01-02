@@ -57,6 +57,9 @@ public sealed record Feldeinstellungen(
     /// <summary>Wo bearbeitet wird, solange das Häkchen nichts anderes gemerkt hat.</summary>
     public Bearbeitungsart Bearbeiten { get; init; }
 
+    /// <summary>Wie der Editor einen Ablauf zuerst zeigt.</summary>
+    public Ablaufansicht AblaufAnsicht { get; init; } = Ablaufansicht.Liste;
+
     /// <summary>Griff, Strg+Mausrad und Strg+Plus/Minus/0 ändern die Größe.</summary>
     public bool GroesseAenderbar { get; init; }
 
@@ -113,6 +116,12 @@ internal sealed class Feldsitzung
     /// einen Stand wartet, erkennt daran, ob es ihn noch gibt.
     /// </summary>
     public int Schreibfolge { get; private set; }
+
+    /// <summary>
+    /// Zählt, was am Text eines Entwurfs anderes geschah als Schreiben in einem Wert der Liste. Danach kann an der
+    /// Nummer einer Zeile eine andere stehen: wer auf eine Zeile wartet, erkennt es daran.
+    /// </summary>
+    public int Zeilenfolge { get; set; }
 
     /// <summary>
     /// Woran gerade geschrieben wird. Er überlebt das Blatt: ein geänderter steht beim nächsten Öffnen wieder da,

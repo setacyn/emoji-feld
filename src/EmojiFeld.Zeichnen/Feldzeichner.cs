@@ -26,6 +26,7 @@ public sealed class Feldzeichner : IFeldzeichner, IDisposable
     private readonly Titelzeichner _titel;
     private readonly Editorzeichner _editor;
     private readonly Listenzeichner _liste;
+    private readonly Ablauflistenzeichner _ablaufliste;
 
     private Feldzeichner(Feldmass mass, SKTypeface emoji, Aussehen aussehen, bool mitSuche)
     {
@@ -43,7 +44,8 @@ public sealed class Feldzeichner : IFeldzeichner, IDisposable
             () => Mass, _schrift, (leinwand, pinsel, zeichen, feld) => MaleEmoji(leinwand, pinsel, zeichen, _reiterSchrift, feld));
         _liste = new Listenzeichner(() => Mass, _schrift);
         _titel = new Titelzeichner(() => Mass, _schrift);
-        _editor = new Editorzeichner(() => Mass, _schrift, _titel);
+        _ablaufliste = new Ablauflistenzeichner(() => Mass, _schrift);
+        _editor = new Editorzeichner(() => Mass, _schrift, _titel, _ablaufliste);
     }
 
     // Die Zellengröße ist fest; Spalten, Zeilen und Zoom ändern sich zur Laufzeit.
@@ -87,6 +89,10 @@ public sealed class Feldzeichner : IFeldzeichner, IDisposable
     public int Schreibstelle(Editierpuffer titel, double x) => _titel.Stelle(titel, x);
 
     public ITextbild Setze(string text, bool ablauf = false) => _editor.Setze(text, ablauf);
+
+    public double Wertbreite(string wert, int stelle) => _ablaufliste.Wertbreite(wert, stelle);
+
+    public int Wertstelle(string wert, double x) => _ablaufliste.Wertstelle(wert, x);
 
     // Ein Balken in der Breite des Feldes: links was läuft, rechts wie es stoppt; das Rechte bleibt immer ganz.
     public Feldbild ZeichneLauf(Laufanzeige anzeige, int skalierung)

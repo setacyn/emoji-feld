@@ -46,10 +46,29 @@ public static class Ablaufleser
 
     // Steuerzeichen könnten ein Terminal steuern, Zeilentrenner wirken wie ein verstecktes Enter, und die Zeichen
     // für die Schreibrichtung lassen die Vorschau etwas anderes zeigen, als ankommt.
-    private static bool Verboten(char zeichen) =>
+    internal static bool Verboten(char zeichen) =>
         (char.IsControl(zeichen) && zeichen != '\t')
         || zeichen is (char)0x2028 or (char)0x2029
             or (>= (char)0x202A and <= (char)0x202E) or (>= (char)0x2066 and <= (char)0x2069);
+
+    // Eine Anweisung ohne Leerraum am Rand: ihr Wort endet am ersten Leerzeichen oder Tabulator. Die Liste des
+    // Editors liest ihre Zeilen genauso.
+    internal static (string Wort, string Danach) Zerlege(string zeile)
+    {
+        var ende = zeile.IndexOfAny(Leer);
+        return ende < 0 ? (zeile, string.Empty) : (zeile[..ende], zeile[ende..].Trim());
+    }
+
+    // Ob der Rest einer „text“-Anweisung zwischen Anführungszeichen steht.
+    internal static bool InAnfuehrung(string rest) => rest.Length >= 2 && rest[0] == '"' && rest[^1] == '"';
+
+    // Was an jeder Zeile falsch ist, auch hinter der ersten falschen; nichts, wo sie gilt. Wo eine Anweisung
+    // stehen darf, hängt an den Zeilen davor.
+    internal static IReadOnlyList<string?> Zeilenfehler(IReadOnlyList<string> zeilen)
+    {
+        var entwurf = new Entwurf();
+        return [.. zeilen.Select(entwurf.Lies)];
+    }
 
     private sealed class Entwurf
     {
@@ -76,9 +95,7 @@ public static class Ablaufleser
                 return null;
             }
 
-            var ende = zeile.IndexOfAny(Leer);
-            var wort = ende < 0 ? zeile : zeile[..ende];
-            var rest = ende < 0 ? string.Empty : zeile[ende..].Trim();
+            var (wort, rest) = Zerlege(zeile);
 
             return wort.ToLowerInvariant() switch
             {
@@ -95,7 +112,7 @@ public static class Ablaufleser
 
         private string? Text(string rest)
         {
-            if (rest.Length < 2 || rest[0] != '"' || rest[^1] != '"')
+            if (!InAnfuehrung(rest))
             {
                 return "der Text gehört in Anführungszeichen: text \"…\"";
             }

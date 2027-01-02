@@ -21,8 +21,10 @@ public sealed class Bausteinablage(Bausteinverzeichnis verzeichnis, Action<strin
     private const string EigeneSammlung = "Eigene";
     private const string EigeneAblaeufe = "Abläufe";
 
+    private const string Kennwortnotiz = "# Keine Kennwörter hineinschreiben: alles ist Klartext.";
+
     // Was ein neuer Ablauf mitbringt: ein Schritt zum Ausprobieren und das Format zum Nachlesen.
-    private const string Vorlagentext = """
+    private const string Vorlagentext = $"""
         # Je Zeile ein Schritt, Zeilen mit # sind Notizen. Vor dem ersten Start zeigt das Feld alle Schritte.
         # text "Hallo"      tippt genau diesen Text
         # taste enter       drückt eine Taste: tab, strg+s, umschalt+tab, links 3
@@ -30,7 +32,7 @@ public sealed class Bausteinablage(Bausteinverzeichnis verzeichnis, Action<strin
         # takt 40           Millisekunden zwischen den Zeichen
         # wiederhole 3      der ganze Ablauf, auch „wiederhole endlos“; nur vor dem ersten Schritt
         # stopp esc         nur Esc stoppt statt jeder Taste; nur vor dem ersten Schritt
-        # Keine Kennwörter hineinschreiben: alles ist Klartext.
+        {Kennwortnotiz}
         text "Hallo"
         """;
     private static readonly UTF8Encoding Streng = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
@@ -108,6 +110,9 @@ public sealed class Bausteinablage(Bausteinverzeichnis verzeichnis, Action<strin
     });
 
     public string Ablaufvorlage => Vorlagentext.ReplaceLineEndings("\n");
+
+    // Als Liste braucht es das Format nicht: nur den Hinweis und den Schritt zum Ausprobieren.
+    public string Listenvorlage => Kennwortnotiz + "\ntext \"Hallo\"";
 
     public Ergebnis<string> LegeAn(string name, Baustein? nahe, string text = "") =>
         Zieldatei(nahe, ablauf: false) is { } ziel ? Haenge(ziel, name, text) : KeineSammlung(EigeneSammlung);

@@ -28,7 +28,8 @@ internal sealed class Schreibbedienung(
     Rueckziele zurueck,
     Klickfolge klicks,
     Bearbeitungswahl wahl,
-    Ablageholer ablage)
+    Ablageholer ablage,
+    Feldeinstellungen einstellungen)
 {
     private const string Zuerst = "Zuerst das Ungespeicherte hier: speichern oder verwerfen.";
 
@@ -55,11 +56,14 @@ internal sealed class Schreibbedienung(
         var ziel = ablauf ? Titelziel.NeuerAblauf : Titelziel.NeuerBaustein;
         var art = ablauf ? Herkunft.Ablauf : Herkunft.Datei;
         var bezug = (auswahl.Gewaehlt as Baustein)?.Schluessel;
-        Beginne(new Entwurf(ziel, bezug, auswahl.Suche.Trim())
+        var vorlage = !ablauf ? string.Empty
+            : einstellungen.AblaufAnsicht == Ablaufansicht.Liste ? wege.Ablage.Listenvorlage
+            : wege.Ablage.Ablaufvorlage;
+        Beginne(ErsterSchrittGewaehlt(MitAnsicht(new Entwurf(ziel, bezug, auswahl.Suche.Trim())
         {
-            Inhalt = wahl.Aussen ? null : new Schreibtext(art, ablauf ? wege.Ablage.Ablaufvorlage : string.Empty),
+            Inhalt = wahl.Aussen ? null : new Schreibtext(art, vorlage),
             ImTitel = true,
-        });
+        })));
     }
 
     /// <summary>Am zurückgestellten Entwurf weiterschreiben.</summary>
@@ -139,13 +143,12 @@ internal sealed class Schreibbedienung(
         {
             case Oeffnung.Gelesen gelesen:
                 var inhalt = new Schreibtext(eintrag.Herkunft, gelesen.Text) { Stand = gelesen.Stand };
-                Beginne(
-                    new Entwurf(Titelziel.Bearbeiten, eintrag.Schluessel, gelesen.Name)
-                    {
-                        Titel = Editierpuffer.Am(gelesen.Name),
-                        Inhalt = inhalt,
-                    },
-                    rueckweg: rueckweg);
+                var entwurf = new Entwurf(Titelziel.Bearbeiten, eintrag.Schluessel, gelesen.Name)
+                {
+                    Titel = Editierpuffer.Am(gelesen.Name),
+                    Inhalt = inhalt,
+                };
+                Beginne(ErsterSchrittGewaehlt(MitAnsicht(entwurf)), rueckweg: rueckweg);
                 break;
             case Oeffnung.NurAussen aussen:
                 // Das Feld ist danach zu: warum es nicht der eigene Editor war, steht beim nächsten Öffnen da.
@@ -174,7 +177,7 @@ internal sealed class Schreibbedienung(
     /// </summary>
     public void Wiederaufnehmen()
     {
-        sitzung.Entwurf = Gehalten;
+        sitzung.Entwurf = Gehalten is { } gehalten ? MitAnsicht(gehalten) : null;
 
         if (sitzung.Entwurf is { Zurueckgestellt: false } entwurf)
         {
@@ -352,6 +355,7 @@ internal sealed class Schreibbedienung(
         wiederholung.Stoppe(); // eine gehaltene Taste des Rasters wirkt hier nicht weiter
         wege.Zeichenbildung.Vergiss();
         var offen = entwurf.Zurueckgestellt ? entwurf with { Zurueckgestellt = false } : entwurf;
+        offen = MitAnsicht(offen);
         sitzung.Entwurf = offen;
         buehne.Zeige(Blatt(offen, hinweis, rueckweg ?? Herkunftsort(offen)));
     }
@@ -368,7 +372,33 @@ internal sealed class Schreibbedienung(
             Hinweis = hinweis,
             Rueckweg = rueckweg,
             Extern = wahl.Aussen,
+            ErsteZeile = entwurf.AlsListe ? entwurf.Liste().ErsteAnweisung : 0,
         };
+
+    // Ein Ablauf zeigt sich, wie eingestellt, bis „als Text“ oder „als Liste“ etwas anderes wählt. Ein Entwurf von
+    // früher, ohne Angabe, folgt der Einstellung.
+    private Entwurf MitAnsicht(Entwurf entwurf) =>
+        entwurf.Inhalt is { Art: Herkunft.Ablauf } && entwurf.Ansicht is null
+            ? entwurf with { Ansicht = einstellungen.AblaufAnsicht }
+            : entwurf;
+
+    // In der Liste ist beim Öffnen der erste Schritt gewählt; der Text bleibt, wie er ist.
+    private static Entwurf ErsterSchrittGewaehlt(Entwurf entwurf)
+    {
+        if (!entwurf.AlsListe)
+        {
+            return entwurf;
+        }
+
+        var liste = entwurf.Liste();
+        var erster = liste.ErsterSchritt();
+        return erster < liste.Zeilen.Count
+            ? entwurf with
+            {
+                Inhalt = entwurf.Inhalt! with { Puffer = entwurf.Inhalt.Puffer.Setze(liste.Zeilen[erster].Ende) },
+            }
+            : entwurf;
+    }
 
     // Wo der Eintrag steht oder stehen wird; eine geänderte Vorlage kommt als eigene Fassung in die eigene.
     private string? Sammlung(Entwurf entwurf)

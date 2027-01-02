@@ -37,6 +37,9 @@ public sealed record Editorblatt(Entwurf Entwurf) : Blatt
     /// <summary>Die Spalte, an die Auf und Ab zurückkehren.</summary>
     public double? Spalte { get; init; }
 
+    /// <summary>In der Liste eines Ablaufs: so weit ist der Wert im Wertfeld nach links geschoben.</summary>
+    public double Versatz { get; init; }
+
     public Editorfrage Frage { get; init; }
 
     /// <summary>Warum eben nichts geschah.</summary>

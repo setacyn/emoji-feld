@@ -131,7 +131,11 @@ internal sealed class TasteVerarbeiten(
                 or Tastenbefehl.TasteGewaehlt or Tastenbefehl.TasteLoesen or Tastenbefehl.Bearbeiten
                 or Tastenbefehl.Umbenennen or Tastenbefehl.Puffer or Tastenbefehl.Zwischenablage or Tastenbefehl.Zeile
                 or Tastenbefehl.FeldWechsel or Tastenbefehl.Speichern or Tastenbefehl.Verwerfen
-                or Tastenbefehl.ZwischenablageEinfuegen or Tastenbefehl.Spaeter or Tastenbefehl.ExternOeffnen:
+                or Tastenbefehl.ZwischenablageEinfuegen or Tastenbefehl.Spaeter or Tastenbefehl.ExternOeffnen
+                or Tastenbefehl.ListeWaehlen or Tastenbefehl.ListeOeffnen or Tastenbefehl.ListeSchliessen
+                or Tastenbefehl.ArtWechseln or Tastenbefehl.ZeileNeu or Tastenbefehl.ZeileLoeschen
+                or Tastenbefehl.ZeileSchieben or Tastenbefehl.ListeZeichen or Tastenbefehl.ListeRuecktaste
+                or Tastenbefehl.ZumFehler or Tastenbefehl.AnsichtWechseln:
                 return befehle.Blaetter.Wende(deutung);
             case Tastenbefehl.Weiterschreiben:
                 befehle.Blaetter.Weiterschreiben();
@@ -249,6 +253,7 @@ internal sealed class TasteVerarbeiten(
             ImEditor = editor is not null,
             ImTitel = editor is { Entwurf.ImTitel: true },
             Rueckfrage = editor is { Frage: not Editorfrage.Keine },
+            Liste = Lage(editor),
         };
 
         if (folge && code is Tastencodes.Esc or Tastencodes.Ruecktaste)
@@ -258,6 +263,13 @@ internal sealed class TasteVerarbeiten(
 
         return Schreibtasten.Deute(code, lage, zeichen);
     }
+
+    // Nur im Editor eines Ablaufs: als Text oder als Liste, und dort bei der Zeile oder in ihrem Wert.
+    private static Listenlage Lage(Editorblatt? editor) =>
+        editor?.Entwurf is not { Inhalt.Art: Herkunft.Ablauf } entwurf ? Listenlage.Keine
+        : !entwurf.AlsListe ? Listenlage.Text
+        : entwurf.Liste().ImWert ? Listenlage.Wert
+        : Listenlage.Zeile;
 
     private Tastenbefehl? Groessentaste(int code, Haltung haltung) =>
         einstellungen.GroesseAenderbar && haltung.Strg

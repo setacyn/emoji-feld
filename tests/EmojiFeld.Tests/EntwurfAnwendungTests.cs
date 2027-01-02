@@ -12,6 +12,7 @@ namespace EmojiFeld.Tests;
 public sealed class EntwurfAnwendungTests
 {
     private const int TasteE = 18;
+    private const int TasteL = 38;
     private const int TasteS = 31;
     private const int TasteU = 22;
     private const int TasteX = 45;
@@ -782,8 +783,10 @@ public sealed class EntwurfAnwendungTests
     [Fact]
     public void Ein_Ablauf_mit_Fehler_laesst_sich_trotzdem_speichern()
     {
+        _welt.Beschriftung[TasteL] = "l";
         Starte();
         Bearbeite(Lauf);
+        Strg(TasteL); // als Text
         Tippe(TasteX); // hinter dem schließenden Anführungszeichen
         Assert.False(Ablaufpruefung.Von(Text).Gilt);
 

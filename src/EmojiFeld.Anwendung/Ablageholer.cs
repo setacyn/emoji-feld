@@ -11,7 +11,7 @@ internal sealed class Ablageholer(Feldsitzung sitzung, IZwischenablage ablage)
 {
     private const string Kennwort = "Kennwort: liegt im Klartext auf Platte";
 
-    private (int Folge, bool ImTitel)? _erwartet;
+    private (int Folge, bool ImTitel, (int Nummer, int Zeilenfolge)? Listenzeile)? _erwartet;
 
     /// <summary>Läuft für dieselbe Stelle schon ein Lesen, bleibt es beim ersten.</summary>
     /// <param name="fuege">Bekommt das Ergebnis, solange die Stelle noch besteht.</param>
@@ -58,11 +58,17 @@ internal sealed class Ablageholer(Feldsitzung sitzung, IZwischenablage ablage)
         _ => "Einfügen ging nicht",
     };
 
-    // Wo gerade geschrieben wird; nichts, wenn nirgends.
-    private (int, bool)? Stelle() => sitzung.Blatt switch
+    // Wo gerade geschrieben wird; nichts, wenn nirgends. Der Titel ist in beiden Ansichten dasselbe Feld. Der Text
+    // und der Wert einer Zeile der Liste sind es nicht: dort wäre mehrzeilig, was hier nur eine Zeile sein darf.
+    // Dieselbe Zeile ist es nur, solange keine verrückt ist: ihre Nummer allein sagt das nicht.
+    private (int, bool, (int, int)?)? Stelle() => sitzung.Blatt switch
     {
-        Editorblatt { Frage: Editorfrage.Keine } editor => (sitzung.Schreibfolge, editor.Entwurf.ImTitel),
-        Titelblatt => (sitzung.Schreibfolge, true),
+        Editorblatt { Frage: Editorfrage.Keine, Entwurf: { AlsListe: true, ImTitel: false } } editor =>
+            editor.Entwurf.Liste() is { ImWert: true, Zeile: { } zeile }
+                ? (sitzung.Schreibfolge, false, (zeile.Nummer, sitzung.Zeilenfolge))
+                : null,
+        Editorblatt { Frage: Editorfrage.Keine } editor => (sitzung.Schreibfolge, editor.Entwurf.ImTitel, null),
+        Titelblatt => (sitzung.Schreibfolge, true, null),
         _ => null,
     };
 }

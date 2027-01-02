@@ -212,6 +212,11 @@ internal sealed class Attrappe : ITextziel, ITastenziel, ITastengriff, ITastenbe
 
     public ITextbild Setze(string text, bool ablauf = false) => new Attrappenbild(text, Textfeld.Spalten, Textfeld.Zeilen);
 
+    // In der Liste ebenso zehn Punkte je Zeichen.
+    public double Wertbreite(string wert, int stelle) => stelle * 10;
+
+    public int Wertstelle(string wert, double x) => Math.Clamp((int)Math.Round(x / 10), 0, wert.Length);
+
     /// <summary>Einträge, die nur außen bearbeitet werden können.</summary>
     public Dictionary<string, Aussengrund> NurAussen { get; } = [];
 
@@ -322,6 +327,8 @@ internal sealed class Attrappe : ITextziel, ITastenziel, ITastengriff, ITastenbe
     public void Entziehe(string ablauf) => Freigegeben.RemoveWhere(f => f.Ablauf == ablauf);
 
     public string Ablaufvorlage => "# Vorlage\ntext \"Hallo\"";
+
+    public string Listenvorlage => "# Notiz\ntext \"Hallo\"";
 
     public Ergebnis<string> LegeAnAblauf(string name, Baustein? nahe, string text)
     {

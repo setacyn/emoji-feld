@@ -25,6 +25,13 @@ internal sealed class Entwurfsinhalt
 
     public bool Zurueckgestellt { get; set; }
 
+    // Nur bei Abläufen; fehlen sie, gelten die Einstellung und die gewählte Zeile.
+    public Ablaufansicht? Ansicht { get; set; }
+
+    public bool? ImWert { get; set; }
+
+    public bool? AufPlus { get; set; }
+
     public Textinhalt? Inhalt { get; set; }
 }
 
@@ -159,7 +166,8 @@ public sealed class EntwurfDatei(string pfad, Action<string> warne) : IEntwurfss
     // Nur was zusammenpasst, wird wieder ein Entwurf; alles andere ist eine kaputte Datei.
     private static Entwurf? Aus(Entwurfsinhalt i)
     {
-        if (i is not { Ziel: { } ziel, Anfang: { } anfang } || !Enum.IsDefined(ziel) || Puffer(i.Titel) is not { } titel)
+        if (i is not { Ziel: { } ziel, Anfang: { } anfang } || !Enum.IsDefined(ziel) || Puffer(i.Titel) is not { } titel
+            || (i.Ansicht is { } ansicht && !Enum.IsDefined(ansicht)))
         {
             return null;
         }
@@ -179,6 +187,9 @@ public sealed class EntwurfDatei(string pfad, Action<string> warne) : IEntwurfss
                 Inhalt = inhalt,
                 ImTitel = i.ImTitel,
                 Zurueckgestellt = i.Zurueckgestellt,
+                Ansicht = i.Ansicht,
+                ImWert = i.ImWert ?? false,
+                AufPlus = i.AufPlus ?? false,
             }
             : null;
     }
@@ -199,6 +210,9 @@ public sealed class EntwurfDatei(string pfad, Action<string> warne) : IEntwurfss
         Titel = Von(entwurf.Titel),
         ImTitel = entwurf.ImTitel,
         Zurueckgestellt = entwurf.Zurueckgestellt,
+        Ansicht = entwurf.Ansicht,
+        ImWert = entwurf.ImWert ? true : null,
+        AufPlus = entwurf.AufPlus ? true : null,
         Inhalt = entwurf.Inhalt is { } inhalt
             ? new Textinhalt
             {

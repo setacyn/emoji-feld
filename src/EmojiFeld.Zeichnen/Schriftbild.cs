@@ -78,6 +78,32 @@ internal sealed class Schriftbild(Aussehen aussehen) : IDisposable
         }
     }
 
+    /// <summary>So viele Zeilen braucht der Text, an Leerzeichen umbrochen; ein zu breites Wort passt in keine.</summary>
+    public int Zeilenzahl(string text, float breite)
+    {
+        var (zeilen, belegt) = (1, string.Empty);
+
+        foreach (var wort in text.Split(' '))
+        {
+            var mit = belegt.Length == 0 ? wort : belegt + " " + wort;
+
+            if (Satz.Breite(mit, Kleingrad) <= breite)
+            {
+                belegt = mit;
+                continue;
+            }
+
+            if (Satz.Breite(wort, Kleingrad) > breite)
+            {
+                return int.MaxValue;
+            }
+
+            (zeilen, belegt) = (zeilen + 1, wort);
+        }
+
+        return zeilen;
+    }
+
     // Bis zum letzten Leerzeichen, das noch passt; ein erstes Wort, das allein zu breit ist, bleibt ganz.
     private string Wortzeile(string rest, float breite)
     {

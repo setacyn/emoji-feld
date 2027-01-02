@@ -18,7 +18,13 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
   Tabulator), als ein Schritt zum Zurücknehmen. Ein als Kennwort markierter Text wird eingefügt, mit Warnung.
   Braucht keinen neuen Eintrag in der Desktop-Datei.
 - Häkchen „extern öffnen“ (Strg+E) und ⚙ „Öffnen ‹ im Feld | außen ›“; Einstellung `bearbeiten` (Vorgabe `feld`).
-- Im Editor eines Ablaufs eine kurze Hilfe und die Prüfzeile („✓ 3 Schritte“ bzw. „Zeile 2: …“).
+- Abläufe als Liste von Schritten im Editor: je Zeile Art (Text, Taste, Pause, Takt, Wiederholen, Stopp) und Wert,
+  anlegen, löschen, schieben und die Art wechseln mit Maus und Tasten; die Vorgabe einer neu gewählten Art ist beim
+  Öffnen mit Enter oder Tab markiert. Die Liste ist eine Ansicht auf denselben Text:
+  eine Änderung berührt nur die betroffenen Zeilen, ohne Änderung wird nichts geschrieben. „als Text“ / „als Liste“ (Strg+L);
+  Einstellung `ablaufAnsicht` (Vorgabe `liste`). Neu in `entwurf.json`, freiwillig: `ansicht`, `imWert`, `aufPlus`.
+- Im Editor eines Ablaufs eine kurze Hilfe und die Prüfzeile („✓ 3 Schritte“ bzw. „Schritt 2: …“ in der Liste,
+  „Zeile 2: …“ als Text); F8 oder ein Klick führt in der Liste zu der Zeile.
 - Titel im Feld schreiben, wenn extern bearbeitet wird: „＋ Neu“, „＋ Neuer Ablauf“ und Einfg fragen nach dem
   Titel, vorgegeben mit dem Gesuchten. Angelegt wird erst mit Enter oder „Anlegen“; Esc oder „Abbrechen“ schreibt
   nichts.
@@ -36,6 +42,8 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 - „Text bearbeiten“ öffnet den Editor im Feld statt das Programm aus `editor`; mit `"bearbeiten": "extern"` bleibt
   es wie bisher.
 - „＋ Neu“ legt nicht mehr sofort an: erst „Speichern“ im Editor bzw. „Anlegen“ im Titelblatt schreibt.
+- „＋ Neuer Ablauf“ beginnt in der Liste mit einer Notiz und einem Text-Schritt; die ausführliche Vorlage mit dem
+  Format gibt es mit `"ablaufAnsicht": "text"` und beim externen Bearbeiten.
 
 ### Entfernt
 - Die acht mitgelieferten Vorlagen der Gruppe „Prompts“ (`vorlage:prompt-…`). Eigene Bausteine einer Gruppe

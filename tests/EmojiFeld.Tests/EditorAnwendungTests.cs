@@ -31,7 +31,7 @@ public sealed class EditorAnwendungTests
 
     private readonly Attrappe _welt = new();
     private readonly Uhr _uhr = new();
-    private readonly Feldsteuerung _feld;
+    private Feldsteuerung _feld;
 
     public EditorAnwendungTests()
     {
@@ -64,6 +64,11 @@ public sealed class EditorAnwendungTests
         _welt.Texte[Taste] = Ergebnis<string>.Gut("T");
         _welt.Schritte[Lauf] = Ergebnis<Ablauf>.Gut(new Ablauf([new Textschritt("x", 0)], 1, Stoppart.Taste));
         _welt.Texte[Lauf] = Ergebnis<string>.Gut("text \"x\"");
+        _feld = Baue(Ablaufansicht.Liste);
+    }
+
+    private Feldsteuerung Baue(Ablaufansicht ansicht)
+    {
         var einstellungen = new Feldeinstellungen(
             Beispiele.Klein, 5, 3, TimeSpan.FromMilliseconds(400), TimeSpan.FromMilliseconds(40), Tastencodes.Punkt,
             Tippmodus.Suchen)
@@ -72,11 +77,13 @@ public sealed class EditorAnwendungTests
             Bausteine = true,
             Ablaeufe = true,
             GroesseAenderbar = true,
+            AblaufAnsicht = ansicht,
         };
-        _feld = new Feldsteuerung(_welt.Ausgaenge(), einstellungen, Mass, _uhr);
-        Assert.True(_feld.Starte().Ok);
-        _feld.TextfeldAktiviert();
-        Assert.Equal(Umschaltergebnis.Geoeffnet, _feld.Umschalten());
+        var feld = new Feldsteuerung(_welt.Ausgaenge(), einstellungen, Mass, _uhr);
+        Assert.True(feld.Starte().Ok);
+        feld.TextfeldAktiviert();
+        Assert.Equal(Umschaltergebnis.Geoeffnet, feld.Umschalten());
+        return feld;
     }
 
     private Editorblatt Blatt => _welt.Editorbild ?? throw new Xunit.Sdk.XunitException("kein Editor offen");
@@ -589,6 +596,7 @@ public sealed class EditorAnwendungTests
     [InlineData("aktion:neuer-ablauf", "lege Ablauf an Neuer Ablauf bei -", "# Vorlage\ntext \"Hallo\"")]
     public void Neu_schreibt_erst_beim_Speichern_und_leer_ist_erlaubt(string aktion, string getan, string text)
     {
+        _feld = Baue(Ablaufansicht.Text); // die ausführliche Vorlage gibt es in der Text-Ansicht
         Zur(aktion);
         Tippe(Tastencodes.Enter);
         Assert.Equal((true, text), (Blatt.Entwurf.ImTitel, Text));

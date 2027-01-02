@@ -224,8 +224,9 @@ der Zeile `".": { "text": "…" }` oder über das Zahnrad dazu.
 
 „Text bearbeiten“ (⚙, Taste E, Knopf unter der Vorschau), „＋ Neu“, Einfg und „＋ Neuer Ablauf“ schreiben in der
 Fläche des Felds: Titel, mehrzeiliger Text mit Wortumbruch und Rollbalken, darunter Speichern, „Später“ und
-Verwerfen. Vorgegeben und markiert ist bei einem neuen Eintrag das Gesuchte, ein neuer Ablauf beginnt mit einer
-Vorlage. Geschrieben wird erst mit „Speichern“; dann steht der Eintrag im Raster gewählt, Enter setzt ihn ein.
+Verwerfen. Bei einem Ablauf steht ab Werk statt des Texts die [Liste seiner Schritte](#schritte-als-liste).
+Vorgegeben und markiert ist bei einem neuen Eintrag das Gesuchte, ein neuer Ablauf beginnt mit einer Vorlage.
+Geschrieben wird erst mit „Speichern“; dann steht der Eintrag im Raster gewählt, Enter setzt ihn ein.
 
 | im Editor | Taste | Maus |
 |---|---|---|
@@ -243,6 +244,9 @@ Vorlage. Geschrieben wird erst mit „Speichern“; dann steht der Eintrag im Ra
 | rückgängig / wiederholen | Strg+Z / Strg+Y, Strg+Umschalt+Z | ↶ ↷ |
 | rollen, zoomen | Strg+Plus / Minus / 0 | Rad, Strg+Rad |
 | Akzent | tote Taste, dann Buchstabe; `^` und Backtick mit Leertaste, `´` zweimal | |
+
+Bei einem Ablauf in der Liste bedeuten Enter, Tab, Esc, Pfeile und Entf anderes, siehe
+[Schritte als Liste](#schritte-als-liste).
 
 Halten wiederholt Zeichen, Cursor und Löschen. Im Editor gehört jede Taste dem Feld: Es gelten keine
 Strg-Kürzel der Bausteine, und Alt und Meta erreichen das Programm nicht. **Kopieren und Ausschneiden gibt es
@@ -357,13 +361,70 @@ Windows-Taste (`meta+`) und Mausklicks gibt es nicht.
 | Stoppen | Klick auf die Laufanzeige | jede Taste (oder Esc), Win+., `emoji-feld stopp` |
 | Alle Schritte ansehen | ⚙ → „Ansehen“ | F2 |
 | Ändern | ⚙ → „Text bearbeiten“ ([Editor](#editor-im-feld)) | F2, E |
-| Neu | „＋ Neuer Ablauf“ (Editor mit Vorlage und Erklärung) | |
+| Neu | „＋ Neuer Ablauf“ (Editor mit Vorlage) | |
 | Stoppart | ⚙ → „Stopp ‹ jede Taste / nur Esc ›“ | F2 |
 | Freigabe zurücknehmen | ⚙ → „Freigabe zurücknehmen“ | F2 |
 
+### Schritte als Liste
+
+Im Editor stehen die Zeilen eines Ablaufs als Liste: je Zeile Art und Wert, die Schritte (Text, Taste, Pause)
+nummeriert. Die Anweisungswörter der Datei muss man dafür nicht kennen.
+
+```
+┌ Ablauf ─────────────────────── ✕ ┐
+│ Titel   [ Gruß                  ] │
+│  1  Text    Viele Grüße           │
+│  2  Taste   enter                 │
+│  3  Pause   200 ms                │
+│  ＋ Schritt                       │
+└───────────────────────────────────┘
+```
+
+Die Liste ist eine Ansicht auf denselben Text: Was du darin änderst, ändert nur die betroffenen Zeilen. Notizen,
+Leerzeilen, Einrückung und die übrigen Einträge der Datei bleiben; ohne Änderung wird nichts geschrieben. „als
+Text“ zeigt die Zeilen selbst, „als Liste“ führt zurück; welche Ansicht gilt, bleibt beim Entwurf. Womit der Editor
+beginnt, sagt `ablaufAnsicht` in der [Konfiguration](#konfiguration).
+
+Eine Zeile ist entweder **gewählt** oder ihr **Wert offen** (mit Schreibmarke):
+
+| Aufgabe | gewählte Zeile | im Wert | Maus |
+|---|---|---|---|
+| andere Zeile wählen | ↑ ↓, Bild↑↓, Pos1, Ende | ↑ ↓, Bild↑↓ (schließt den Wert) | Klick auf die Zeile; Rad rollt |
+| in den Wert, wieder heraus | Enter, Tab | Enter, Tab, Umschalt+Tab, Esc | Klick auf den Wert |
+| Art wechseln | ← → | | Klick auf die Art (links zurück, rechts weiter) |
+| neuer Schritt | Einfg (dahinter), Enter auf „＋ Schritt“ | | „＋ Schritt“ (am Ende) |
+| Zeile löschen | Entf | (Entf und Rücktaste löschen Zeichen) | ✕ |
+| Zeile schieben | Strg+↑ ↓ | Strg+↑ ↓ | ▲ ▼ |
+| im Wert bewegen, markieren | | ← → Pos1 Ende, mit Strg wortweise, Umschalt, Strg+A | Klick, Ziehen, Doppelklick |
+| zur Zeile, die nicht verstanden wird | F8 | F8 | Klick auf die Prüfzeile |
+| Liste ⇄ Text | Strg+L | Strg+L | „als Text“, „als Liste“ |
+| in den Titel | Umschalt+Tab | | Klick ins Titelfeld |
+
+Speichern, „Später“, Rückgängig und Wiederholen, extern öffnen und Zoomen gehen wie im Text; Esc bei gewählter
+Zeile verwirft wie dort (geändert: erst Rückfrage).
+
+- Die Art wechselt im Ring Text, Taste, Pause, Takt, Wiederholen, Stopp. Wiederholen und Stopp bietet die Liste nur
+  vor dem ersten Schritt an und nur, wenn es die Zeile noch nicht gibt. Jede Art bringt eine Vorgabe mit (Text leer,
+  `enter`, 500, 40, 2, `esc`). Öffnest du nach einem Artwechsel den Wert mit Enter oder Tab und steht dort noch die
+  Vorgabe, ohne dass du daran geschrieben hast, ist sie markiert: Tippen ersetzt sie. Wechselst du zu einer Art
+  zurück, steht ihr früherer Wert wieder da. Gemerkt ist das nur, solange die Zeile gewählt bleibt; „als Text“
+  (Strg+L), Rückgängig, Wiederholen und ein Neustart des Dienstes vergessen es auch.
+- Ein neuer Schritt ist ein leerer Text und gewählt: erst die Art, dann Enter. Tippen bei gewählter Zeile schreibt
+  nur in einen leeren Wert, sonst sagt das Feld, wie man hineinkommt.
+- Strg+V fügt in der Liste nur in einen offenen Wert ein, und nur eine Zeile (ein Umbruch am Ende fällt weg).
+  Lässt die Antwort auf sich warten, kommt der Text nur in genau dieser Zeile an: Löschst oder schiebst du
+  inzwischen eine Zeile, legst eine an, wechselst eine Art oder nimmst etwas zurück, verfällt er.
+- Gehaltenes Entf löscht nur eine Zeile, die Rücktaste bei gewählter Zeile keine. Ein zweiter Klick eines
+  Doppelklicks wirkt nicht, wenn der erste unter dem Zeiger etwas anderes erscheinen ließ.
+- Zeilen, die das Feld nicht lesen kann (unbekannte Anweisung, `text` ohne Anführungszeichen, Steuerzeichen),
+  stehen als „?“ da: wählbar, ändern, löschen und schieben lassen sie sich aber nur „als Text“. Andere Zeilen ziehen
+  an ihnen vorbei.
+- Der Wert einer unveränderten Vorlage ist beim ersten Enter markiert: Tippen ersetzt ihn.
+
 **Im Editor** stehen bei einem Ablauf eine kurze Hilfe (an kleinen Feldern nur die Prüfzeile) und darunter, was
-das Feld versteht: „✓ 3 Schritte“ oder „Zeile 2: …“, gezählt ab der ersten Zeile des Texts und ohne dessen
-Inhalt. Speichern geht auch mit Fehler; laufen kann er dann nicht.
+das Feld versteht: „✓ 3 Schritte“ oder die erste Zeile, die es nicht versteht, ohne deren Inhalt: in der Liste so
+benannt, wie man sie dort sieht („Schritt 2: …“, „Takt: …“), als Text „Zeile 2: …“, gezählt ab der ersten Zeile des
+Texts. Speichern geht auch mit Fehler; laufen kann er dann nicht.
 
 **Freigabe.** Nichts läuft von selbst, und kein Ablauf läuft ungesehen: Vor dem ersten Start zeigt das Feld
 jeden Schritt in Worten, mit hervorgehobenem Enter, Strg, Alt und „endlos“. Was nicht zu sehen wäre (etwa ein
@@ -522,6 +583,7 @@ Ohne Befehl läuft der Dienst (nur, wenn KWin ihn mit `WAYLAND_SOCKET` startet).
                                              // das Häkchen im Editor und ⚙ „Öffnen“ ändern die Wahl
   "editor": ["xdg-open"],                    // das Programm zum extern Bearbeiten; der Pfad wird angehängt
   "ordnerBefehl": ["xdg-open"],              // „Ordner öffnen“
+  "ablaufAnsicht": "liste",                  // oder "text": wie der Editor einen Ablauf zuerst zeigt
   "zielerkennung": true,                     // false: die Fensterliste (mit Titeln) wird nicht angefragt
   "terminals": ["org.kde.konsole", "org.kde.yakuake", "kitty", "Alacritty", "foot",
                 "org.wezfurlong.wezterm", "com.mitchellh.ghostty", "org.gnome.Console", "org.gnome.Ptyxis"],
@@ -564,7 +626,7 @@ der nächsten Anmeldung.
 
 | Projekt | Inhalt | kennt |
 |---|---|---|
-| `EmojiFeld.Kern` | Katalog, Ansichten, Auswahl, Suche, Verlauf, Tastenart, Feldmaße; `Bausteine/`: Regeln für Tasten, Texte und Einfügen; `Ablauf/`: Format und Lauf der Abläufe, ohne Tastencodes | nichts |
+| `EmojiFeld.Kern` | Katalog, Ansichten, Auswahl, Suche, Verlauf, Tastenart, Feldmaße; `Bausteine/`: Regeln für Tasten, Texte und Einfügen; `Ablauf/`: Format, Liste und Lauf der Abläufe, ohne Tastencodes | nichts |
 | `EmojiFeld.Anwendung` | Anwendungsfälle und alle Ports | Kern |
 | `EmojiFeld.Wayland` | eigener schmaler Wayland-Client: Eingabemethode, Fläche, Maus, Lesen der Zwischenablage | Anwendung, Kern |
 | `EmojiFeld.Zeichnen` | Feldbild mit SkiaSharp und HarfBuzz | Anwendung, Kern |
