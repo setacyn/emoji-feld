@@ -1,0 +1,177 @@
+name: windows-messlauf
+
+# Misst, was unter Windows baut und besteht; eine Windows-Fassung gibt es noch nicht. Rote Tests sind hier das
+# Ergebnis: sie sind die Liste dessen, was dafür noch zu tun ist. Alles liegt im Artefakt „windows-messlauf“:
+# bau*.log, tests/ (zwei Durchgänge), je Schrift bilder/ und zeichnen/, dazu schriften.md.
+
+on:
+  # Von Hand geht es erst, wenn diese Datei auch auf dem Vorgabe-Zweig liegt; bis dahin startet der Push.
+  workflow_dispatch:
+  push:
+    branches:
+      - windows/messlauf
+
+permissions:
+  contents: read
+
+jobs:
+  messlauf:
+    runs-on: windows-2025
+    timeout-minutes: 70
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+    steps:
+      # Git für Windows setzte sonst CRLF, und mehrzeilige Zeichenketten in den Tests änderten sich.
+      - name: Zeilenenden wie im Repository lassen
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Bauen
+        id: bauen
+        timeout-minutes: 15
+        run: >
+          dotnet build EmojiFeld.slnx
+          "-flp1:logfile=ergebnis/bau.log;verbosity=minimal"
+          "-flp2:logfile=ergebnis/bau-fehler.log;errorsonly"
+
+      - name: Tests ohne die Ebene „Integration“
+        timeout-minutes: 15
+        run: >
+          dotnet test EmojiFeld.slnx --no-build --filter "Ebene!=Integration"
+          --logger "trx;LogFileName=tests.trx" --results-directory ergebnis/tests
+          --blame-hang-timeout 3min --blame-hang-dump-type none
+
+      # Fester Stand mit Prüfsumme; nichts davon kommt ins Repository oder ins Artefakt.
+      - name: Emoji-Liste und Noto-Schriften holen
+        id: holen
+        if: ${{ !cancelled() && steps.bauen.outcome == 'success' }}
+        timeout-minutes: 5
+        run: |
+          $noto = 'https://raw.githubusercontent.com/googlefonts/noto-emoji/8998f5dd683424a73e2314a8c1f1e359c19e8742/fonts'
+          $quellen = @(
+            @{ Name = 'emoji-test.txt'
+               Adresse = 'https://www.unicode.org/Public/emoji/15.1/emoji-test.txt'
+               Summe = 'd876ee249aa28eaa76cfa6dfaa702847a8d13b062aa488d465d0395ee8137ed9' }
+            @{ Name = 'NotoColorEmoji.ttf'
+               Adresse = "$noto/NotoColorEmoji.ttf"
+               Summe = '72a635cb3d2f3524c51620cdde406b217204e8a6a06c6a096ff8ed4b5fd6e27b' }
+            @{ Name = 'NotoColorEmoji_WindowsCompatible.ttf'
+               Adresse = "$noto/NotoColorEmoji_WindowsCompatible.ttf"
+               Summe = '19473341d23f8fdf90e91ffca381d727c43f7bc05b2758dec9687a58fbb81150' }
+          )
+
+          foreach ($quelle in $quellen) {
+            $datei = Join-Path $env:RUNNER_TEMP $quelle.Name
+            Invoke-WebRequest -Uri $quelle.Adresse -OutFile $datei -MaximumRetryCount 3 -RetryIntervalSec 10
+            $gemessen = (Get-FileHash -Algorithm SHA256 $datei).Hash
+
+            if ($gemessen -ne $quelle.Summe) {
+              throw "Prüfsumme von $($quelle.Name) stimmt nicht: $gemessen"
+            }
+          }
+
+      # Je Schrift alle Zeichentests: die Bilder zeigen, wie es aussieht, der Flaggen-Test, ob Flaggen gehen.
+      - name: Startansicht je Schrift zeichnen
+        if: ${{ !cancelled() && steps.holen.outcome == 'success' }}
+        timeout-minutes: 10
+        run: |
+          $schriften = [ordered]@{
+            'segoe-ui-emoji' = Join-Path $env:WINDIR 'Fonts/seguiemj.ttf'
+            'noto-color-emoji' = Join-Path $env:RUNNER_TEMP 'NotoColorEmoji.ttf'
+            'noto-color-emoji-windows' = Join-Path $env:RUNNER_TEMP 'NotoColorEmoji_WindowsCompatible.ttf'
+          }
+          $env:EMOJI_FELD_LISTE = Join-Path $env:RUNNER_TEMP 'emoji-test.txt'
+          $uebersicht = @(
+            '| Schrift | Datei da | Startbild | Zeichentests bestanden | Flaggen-Test |'
+            '|---|---|---|---|---|'
+          )
+          $mitStartbild = 0
+
+          foreach ($schrift in $schriften.GetEnumerator()) {
+            $name = $schrift.Key
+            $bildordner = Join-Path $env:GITHUB_WORKSPACE "ergebnis/bilder/$name"
+            New-Item -ItemType Directory -Force $bildordner | Out-Null
+            $env:EMOJI_FELD_SCHRIFT = $schrift.Value
+            $env:EMOJI_FELD_BILD = Join-Path $bildordner 'start.png'
+
+            dotnet test EmojiFeld.slnx --no-build --filter 'FullyQualifiedName~EmojiFeld.Tests.ZeichnenTests.' `
+              --logger "trx;LogFileName=$name.trx" --results-directory ergebnis/zeichnen `
+              --blame-hang-timeout 3min --blame-hang-dump-type none
+
+            $protokoll = "ergebnis/zeichnen/$name.trx"
+            $bestanden = 'kein Protokoll'
+            $flaggen = 'kein Protokoll'
+
+            if (Test-Path $protokoll) {
+              $faelle = @(([xml](Get-Content -Raw $protokoll)).TestRun.Results.UnitTestResult)
+              $bestanden = '{0} von {1}' -f @($faelle | Where-Object outcome -eq 'Passed').Count, $faelle.Count
+              $flaggen = ($faelle | Where-Object testName -like '*Flaggen*').outcome
+            }
+
+            $startbild = Test-Path $env:EMOJI_FELD_BILD
+
+            if ($startbild) {
+              $mitStartbild++
+            }
+
+            $vorhanden = (Test-Path $schrift.Value) ? 'ja' : 'nein'
+            $gezeichnet = $startbild ? 'ja' : 'nein'
+            $uebersicht += "| $name | $vorhanden | $gezeichnet | $bestanden | $flaggen |"
+          }
+
+          $uebersicht | Set-Content ergebnis/schriften.md
+          $uebersicht | Add-Content $env:GITHUB_STEP_SUMMARY
+          $uebersicht
+
+          # Rote Zeichentests sind Messwerte; der Schritt scheitert nur, wenn gar kein Startbild entstand.
+          if ($mitStartbild -eq 0) {
+            Write-Output '::error::Mit keiner Schrift ist ein Startbild entstanden.'
+            exit 1
+          }
+
+          exit 0
+
+      # Viele Zeichentests nennen die Linux-Pfade fest und scheitern oben schon daran. Liegen dort Dateien, zeigt
+      # sich, was dahinter steckt. Die unverfälschte Messung bleibt tests/tests.trx.
+      - name: Tests noch einmal, mit Schrift und Liste an den Linux-Orten
+        if: ${{ !cancelled() && steps.holen.outcome == 'success' }}
+        timeout-minutes: 15
+        run: |
+          $laufwerk = [System.IO.Path]::GetPathRoot($env:GITHUB_WORKSPACE)
+          $orte = @{
+            'emoji-test.txt' = 'usr/share/unicode/emoji/emoji-test.txt'
+            'NotoColorEmoji.ttf' = 'usr/share/fonts/truetype/noto/NotoColorEmoji.ttf'
+          }
+
+          foreach ($ort in $orte.GetEnumerator()) {
+            $hin = Join-Path $laufwerk $ort.Value
+
+            if (-not (Test-Path $hin)) {
+              New-Item -ItemType Directory -Force (Split-Path $hin) | Out-Null
+              Copy-Item (Join-Path $env:RUNNER_TEMP $ort.Key) $hin
+            }
+          }
+
+          dotnet test EmojiFeld.slnx --no-build --filter "Ebene!=Integration" `
+            --logger "trx;LogFileName=tests-linuxpfade.trx" --results-directory ergebnis/tests `
+            --blame-hang-timeout 3min --blame-hang-dump-type none
+
+      - name: Ergebnis hochladen
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-messlauf
+          path: ergebnis/
+          if-no-files-found: error
+          retention-days: 30

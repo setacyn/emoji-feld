@@ -524,6 +524,11 @@ richtigen Desktop abstürzen.
 `EMOJI_FELD_BILD=<datei.png>` legt beim Zeichentest das Feld ab (dazu Suche, Symbole, Kaomoji), `EMOJI_FELD_SCHIRMFOTO=<datei.png>`
 beim Integrationstest ein Bildschirmfoto des Test-Desktops.
 
+`EMOJI_FELD_SCHRIFT=<datei.ttf>` und `EMOJI_FELD_LISTE=<emoji-test.txt>` lassen den Zeichentest (`ZeichnenTests`)
+andere Dateien nehmen als die Systempfade. Das nutzt der Arbeitsablauf
+[`windows-messlauf`](.github/workflows/windows-messlauf.yml): Er baut und testet auf einem Windows-Läufer und misst,
+was dort noch fehlt. Rote Tests sind dabei zu erwarten; eine Windows-Fassung gibt es nicht.
+
 ## Befehle
 
 ```
