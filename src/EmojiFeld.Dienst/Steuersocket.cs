@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net.Sockets;
 using System.Text;
 using EmojiFeld.Daten;
@@ -10,6 +11,7 @@ internal sealed class Steuersocket : IDisposable
 {
     private const int Frist = 200;
     private const int Befehlsfrist = 3000;
+    private const int Wiederholpause = 20;
     private readonly string _pfad;
 
     private Steuersocket(Socket lauscher, string pfad)
@@ -38,16 +40,15 @@ internal sealed class Steuersocket : IDisposable
     }
 
     /// <summary>Befehlszeilenseite.</summary>
-    public static Ergebnis<string> Sende(string pfad, string befehl)
+    /// <param name="pfad">Der Socket.</param>
+    /// <param name="befehl">Die Befehlszeile.</param>
+    /// <param name="wiederholen">Einen abgewiesenen Verbindungsversuch bis zur Frist wiederholen; ohne Angabe nur
+    /// unter Windows.</param>
+    public static Ergebnis<string> Sende(string pfad, string befehl, bool? wiederholen = null)
     {
         try
         {
-            using var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
-            // Die Sendefrist begrenzt unter Linux auch das Verbinden: ist die Warteschlange voll, weil niemand annimmt,
-            // wartete „Connect“ sonst ohne Ende.
-            socket.SendTimeout = Befehlsfrist;
-            socket.ReceiveTimeout = Befehlsfrist;
-            socket.Connect(new UnixDomainSocketEndPoint(pfad));
+            using var socket = Verbinde(pfad, wiederholen ?? OperatingSystem.IsWindows());
             socket.Send(Encoding.UTF8.GetBytes(befehl + "\n"));
             return Ergebnis<string>.Gut(LiesZeile(socket));
         }
@@ -78,6 +79,38 @@ internal sealed class Steuersocket : IDisposable
     {
         Lauscher.Dispose();
         File.Delete(_pfad);
+    }
+
+    // Unter Linux wartet „Connect“ bei voller Warteschlange selbst, begrenzt von der Sendefrist (sonst ohne Ende).
+    // Ob Windows dort abweist oder wartet, ist nicht gemessen. Vorsorglich wird eine Abweisung bis zur selben Frist
+    // wiederholt, solange die Datei da ist.
+    private static Socket Verbinde(string pfad, bool wiederholen)
+    {
+        var uhr = Stopwatch.StartNew();
+
+        while (true)
+        {
+            var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+
+            try
+            {
+                socket.SendTimeout = Befehlsfrist;
+                socket.ReceiveTimeout = Befehlsfrist;
+                socket.Connect(new UnixDomainSocketEndPoint(pfad));
+                return socket;
+            }
+            catch (SocketException e) when (wiederholen && e.SocketErrorCode == SocketError.ConnectionRefused
+                && uhr.ElapsedMilliseconds < Befehlsfrist && File.Exists(pfad))
+            {
+                socket.Dispose();
+                Thread.Sleep(Wiederholpause);
+            }
+            catch (SocketException)
+            {
+                socket.Dispose();
+                throw;
+            }
+        }
     }
 
     private static string LiesZeile(Socket socket)

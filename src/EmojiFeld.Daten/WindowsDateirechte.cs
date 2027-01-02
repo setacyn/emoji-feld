@@ -6,7 +6,8 @@ namespace EmojiFeld.Daten;
 
 /// <summary>
 /// Dieselbe Zusage als Zugriffsliste (DACL): „nur für mich“ heißt nichts vom Elternordner geerbt und Vollzugriff
-/// allein für den angemeldeten Benutzer und SYSTEM.
+/// allein für den angemeldeten Benutzer und SYSTEM. Das Attribut „schreibgeschützt“ steht daneben: es entspricht dem
+/// fehlenden Schreibrecht (0400) und sperrt hier auch das Ersetzen und Löschen.
 /// </summary>
 [SupportedOSPlatform("windows")]
 internal sealed class WindowsDateirechte : IDateirechte
@@ -19,13 +20,19 @@ internal sealed class WindowsDateirechte : IDateirechte
     // Über den Pfad: der Griff eines zum Schreiben geöffneten Stroms darf die Liste nicht ändern (kein WRITE_DAC).
     public void NurFuerMich(FileStream datei) => NurFuerMich(datei.Name);
 
-    public void NurFuerMich(string pfad) =>
+    // „Nur für mich“ heißt wie 0600 auch: beschreibbar.
+    public void NurFuerMich(string pfad)
+    {
         new FileInfo(pfad).SetAccessControl(NurIchUndSystem(new FileSecurity(), InheritanceFlags.None));
+        Schreibschutz(pfad, false);
+    }
 
     public void Uebernimm(string vorbild, FileStream datei) => Uebernimm(vorbild, datei.Name);
 
     public void Uebernimm(string vorbild, string pfad)
     {
+        // Vor der Liste: die des Vorbilds könnte das Ändern der Attribute verwehren.
+        Schreibschutz(pfad, IstSchreibgeschuetzt(vorbild));
         var gelesen = new FileInfo(vorbild).GetAccessControl(AccessControlSections.Access);
 
         // Ein gelesenes Objekt unverändert zurückzuschreiben tut nichts: erst in ein neues gesetzt, gilt es als
@@ -42,10 +49,53 @@ internal sealed class WindowsDateirechte : IDateirechte
         Uebernimm(vorbild, kopie);
     }
 
+    public void Ersetze(string neu, string ziel) =>
+        TrotzSchreibschutz(ziel, () => File.Move(neu, ziel, overwrite: true));
+
+    public void Entferne(string pfad) => TrotzSchreibschutz(pfad, () => File.Delete(pfad));
+
     // Nichts zu tun: ohne XDG_RUNTIME_DIR liegt die Datei im Temp-Ordner des Benutzerprofils und erbt dessen Rechte.
     // AF_UNIX-Dateien sind Reparse-Punkte, an denen die Aufrufe für Zugriffslisten scheitern können (ungeprüft).
     public void SchuetzeSocket(string pfad)
     {
+    }
+
+    // Das Attribut kommt vorher weg; scheitert der Vorgang, steht es wieder da.
+    private static void TrotzSchreibschutz(string pfad, Action vorgang)
+    {
+        var geschuetzt = File.Exists(pfad) && IstSchreibgeschuetzt(pfad);
+
+        if (geschuetzt)
+        {
+            Schreibschutz(pfad, false);
+        }
+
+        try
+        {
+            vorgang();
+        }
+        catch
+        {
+            if (geschuetzt)
+            {
+                Schreibschutz(pfad, true);
+            }
+
+            throw;
+        }
+    }
+
+    private static bool IstSchreibgeschuetzt(string pfad) => File.GetAttributes(pfad).HasFlag(FileAttributes.ReadOnly);
+
+    private static void Schreibschutz(string pfad, bool gesetzt)
+    {
+        var bisher = File.GetAttributes(pfad);
+        var neu = gesetzt ? bisher | FileAttributes.ReadOnly : bisher & ~FileAttributes.ReadOnly;
+
+        if (neu != bisher)
+        {
+            File.SetAttributes(pfad, neu);
+        }
     }
 
     private static T NurIchUndSystem<T>(T rechte, InheritanceFlags vererbung)

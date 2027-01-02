@@ -87,7 +87,7 @@ public sealed class GroessenDatei(string pfad, Action<string> warne) : IGroessen
             }
             else if (File.Exists(pfad))
             {
-                File.Delete(pfad);
+                Dateirechte.Hier.Entferne(pfad);
             }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)

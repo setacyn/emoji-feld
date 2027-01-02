@@ -89,7 +89,7 @@ public sealed class BearbeitenDatei(string pfad, Action<string> warne) : IBearbe
             }
             else if (File.Exists(pfad))
             {
-                File.Delete(pfad);
+                Dateirechte.Hier.Entferne(pfad);
             }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)

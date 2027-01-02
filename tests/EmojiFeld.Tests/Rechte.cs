@@ -55,6 +55,18 @@ internal static class Rechte
         }
     }
 
+    public static void PruefeSchreibbar(string pfad)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.False(File.GetAttributes(pfad).HasFlag(FileAttributes.ReadOnly), pfad + " ist schreibgeschützt");
+        }
+        else
+        {
+            Assert.True(File.GetUnixFileMode(pfad).HasFlag(UnixFileMode.UserWrite), pfad + " ist schreibgeschützt");
+        }
+    }
+
     public static void PruefeNurLesen(string pfad)
     {
         if (OperatingSystem.IsWindows())

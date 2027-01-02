@@ -9,7 +9,16 @@ namespace EmojiFeld.Zeichnen;
 /// kennt (Sonderzeichen, Kaomoji). Eingehegt belegt jeder Lauf mindestens den Platz, den er bemalt: nötig, wo
 /// nichts unlesbar werden darf.
 /// </summary>
-internal sealed class Textsatz(string grundschrift = "Noto Sans", bool eingehegt = false) : IDisposable
+/// <param name="grundschrift">Die Familie, in der gesetzt wird.</param>
+/// <param name="eingehegt">Ob jeder Lauf mindestens den Platz seiner Tinte belegt.</param>
+/// <param name="suche">Findet eine Schrift für ein Zeichen; ohne Angabe die des Systems.</param>
+/// <param name="merkeErsatz">
+/// Ob für ostasiatische Zeichen zuerst die zuletzt gefundene Ersatzschrift gefragt wird; ohne Angabe nur unter Windows,
+/// wo die Suche teuer ist. Anderswo entschiede sonst der Text davor, in welcher Schrift ein Zeichen steht.
+/// </param>
+internal sealed class Textsatz(
+    string grundschrift = "Noto Sans", bool eingehegt = false, Func<int, SKTypeface?>? suche = null,
+    bool? merkeErsatz = null) : IDisposable
 {
     // So viele Zeichen misst das Kürzen zuerst am Stück; ein Name oder eine Meldung ist selten länger.
     private const int ErsteProbe = 256;
@@ -25,6 +34,10 @@ internal sealed class Textsatz(string grundschrift = "Noto Sans", bool eingehegt
     private readonly SKTypeface _grund = SKTypeface.FromFamilyName(grundschrift) ?? SKTypeface.Default;
     private readonly Dictionary<int, SKTypeface> _ersatz = [];
     private readonly Dictionary<SKTypeface, SKShaper> _former = [];
+    private readonly Dictionary<(string, int, int, SKFontStyleSlant), List<SKTypeface>> _familien = [];
+    private readonly Func<int, SKTypeface?> _suche = suche ?? (zeichen => SKFontManager.Default.MatchCharacter(zeichen));
+    private readonly bool _merkeErsatz = merkeErsatz ?? OperatingSystem.IsWindows();
+    private SKTypeface? _zuletztOstasiatisch;
 
     public float Breite(string text, float grad) => Setze(text, grad).Sum(lauf => lauf.Weite);
 
@@ -186,12 +199,71 @@ internal sealed class Textsatz(string grundschrift = "Noto Sans", bool eingehegt
     {
         if (!_ersatz.TryGetValue(rune.Value, out var art))
         {
-            using var probe = Schrift(_grund, 12);
-            art = probe.ContainsGlyph(rune.Value) ? _grund : SKFontManager.Default.MatchCharacter(rune.Value) ?? _grund;
+            art = Kennt(_grund, rune.Value) ? _grund : Ersatz(rune.Value);
             _ersatz[rune.Value] = art;
         }
 
         return art;
+    }
+
+    private SKTypeface Ersatz(int zeichen)
+    {
+        var merken = _merkeErsatz && IstOstasiatisch(zeichen);
+
+        if (merken && _zuletztOstasiatisch is { } zuletzt && Kennt(zuletzt, zeichen))
+        {
+            return zuletzt;
+        }
+
+        if (_suche(zeichen) is not { } gefunden)
+        {
+            return _grund;
+        }
+
+        var art = Einzig(gefunden, zeichen);
+
+        if (merken)
+        {
+            _zuletztOstasiatisch = art;
+        }
+
+        return art;
+    }
+
+    // Liefert ein System je Suche ein neues Objekt derselben Schrift (unter Windows vermutet), bekäme jedes eigene Läufe
+    // und einen eigenen Former, der die ganze Schriftdatei liest: darum gilt je Schrift das erste, das das Zeichen kennt.
+    private SKTypeface Einzig(SKTypeface gefunden, int zeichen)
+    {
+        var schrift = (gefunden.FamilyName, gefunden.FontWeight, gefunden.FontWidth, gefunden.FontSlant);
+
+        if (!_familien.TryGetValue(schrift, out var behalten))
+        {
+            _familien[schrift] = behalten = [];
+        }
+
+        if (behalten.Contains(gefunden))
+        {
+            return gefunden;
+        }
+
+        if (behalten.Find(art => Kennt(art, zeichen)) is { } erste)
+        {
+            gefunden.Dispose(); // an Schriften, die das System selbst verwaltet, ohne Wirkung
+            return erste;
+        }
+
+        behalten.Add(gefunden);
+        return gefunden;
+    }
+
+    // CJK-Ideogramme und Hangul: viele verschiedene Zeichen, fast immer aus derselben Schrift.
+    private static bool IstOstasiatisch(int zeichen) => zeichen is (>= 0x3400 and <= 0x4DBF) or (>= 0x4E00 and <= 0x9FFF)
+        or (>= 0xAC00 and <= 0xD7A3) or (>= 0xF900 and <= 0xFAFF) or (>= 0x20000 and <= 0x3FFFF);
+
+    private static bool Kennt(SKTypeface art, int zeichen)
+    {
+        using var probe = Schrift(art, 12);
+        return probe.ContainsGlyph(zeichen);
     }
 
     private SKShaper Former(SKTypeface art)

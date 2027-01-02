@@ -9,18 +9,27 @@ internal sealed class Schriftbild(Aussehen aussehen) : IDisposable
     /// <summary>Für Hinweise, Rückfragen und Favoriten.</summary>
     public static readonly SKColor Warnfarbe = new(0xF5, 0xB9, 0x1E);
 
-    private const string Festbreite = "Noto Sans Mono";
+    // Dicktengleiche Familien in der Reihenfolge der Wahl; nicht jedes System hat die erste.
+    private static readonly string[] Festschriften = ["Noto Sans Mono", "Consolas", "Courier New"];
 
     public Textsatz Satz { get; } = new();
 
     /// <summary>Dicktengleich und eingehegt, für Texte, die unverändert zu sehen sein müssen.</summary>
-    public Textsatz Fest { get; } = new(Festbreite, eingehegt: true);
+    public Textsatz Fest { get; } = new(Festschrift(), eingehegt: true);
 
     public Farbschema Farben => aussehen.Farben;
 
     public float Textgrad => aussehen.Schriftgrad;
 
     public float Kleingrad => aussehen.Schriftgrad * 0.88f;
+
+    /// <summary>Die erste installierte dicktengleiche Familie; ist keine da, ersetzt das System die erste.</summary>
+    public static string Festschrift() => Festschrift(name => SKTypeface.FromFamilyName(name)?.FamilyName);
+
+    /// <param name="geliefert">Welche Familie das System für einen Namen hergibt: fehlt er, eine andere.</param>
+    internal static string Festschrift(Func<string, string?> geliefert) =>
+        Festschriften.FirstOrDefault(name => string.Equals(geliefert(name), name, StringComparison.OrdinalIgnoreCase))
+        ?? Festschriften[0];
 
     public void Dispose()
     {

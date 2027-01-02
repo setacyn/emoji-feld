@@ -117,9 +117,9 @@ public sealed class EntwurfDatei(string pfad, Action<string> warne) : IEntwurfss
         {
             if (entwurf is null)
             {
-                File.Delete(pfad);
-                File.Delete(Vorher);
-                File.Delete(pfad + ".neu");
+                Dateirechte.Hier.Entferne(pfad);
+                Dateirechte.Hier.Entferne(Vorher);
+                Dateirechte.Hier.Entferne(pfad + ".neu");
             }
             else
             {

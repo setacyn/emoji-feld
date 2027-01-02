@@ -14,6 +14,7 @@ namespace EmojiFeld.Tests;
 /// <summary>Daten, Konfiguration und Drahtformat ohne Compositor.</summary>
 public sealed class AdapterTests : IDisposable
 {
+    private const int Empfangsfrist = 5000;
     private readonly string _ordner = Directory.CreateTempSubdirectory("emoji-feld-test-").FullName;
 
     public void Dispose() => Directory.Delete(_ordner, recursive: true);
@@ -307,16 +308,17 @@ public sealed class AdapterTests : IDisposable
     {
         var pfad = Path.Combine(_ordner, "voll");
         var lauscher = Lauscher(pfad);
-        var wartende = FuelleWarteschlange(pfad);
+        var (wartende, gesehen) = FuelleWarteschlange(pfad);
 
         try
         {
-            var uhr = Stopwatch.StartNew();
-            var antwort = await Task.Run(() => Steuersocket.Sende(pfad, "umschalten"))
-                .WaitAsync(TimeSpan.FromSeconds(10));
+            var gesendet = Anrufen(pfad, "umschalten");
+            Assert.True(Beendet(gesendet), $"nach 10 s noch unterwegs; {gesehen}");
+            var (antwort, dauer) = await gesendet;
+            var bericht = $"{dauer}, Antwort: {(antwort.Ok ? antwort.Wert : antwort.Fehler)}; {gesehen}";
 
-            Assert.False(antwort.Ok);
-            Assert.InRange(uhr.Elapsed, TimeSpan.FromSeconds(2.5), TimeSpan.FromSeconds(8));
+            Assert.False(antwort.Ok, bericht);
+            Assert.True(dauer >= TimeSpan.FromSeconds(2.5) && dauer <= TimeSpan.FromSeconds(8), bericht);
         }
         finally
         {
@@ -330,21 +332,93 @@ public sealed class AdapterTests : IDisposable
     {
         var pfad = Path.Combine(_ordner, "spaet");
         using var lauscher = Lauscher(pfad);
-        var wartende = FuelleWarteschlange(pfad);
-        var gesendet = Task.Run(() => Steuersocket.Sende(pfad, "umschalten"));
-        await Task.Delay(300);
-        Assert.False(gesendet.IsCompleted);
+        var (wartende, gesehen) = FuelleWarteschlange(pfad);
+        var uhr = Stopwatch.StartNew();
+        var gesendet = Anrufen(pfad, "umschalten");
+        Thread.Sleep(300);
+        var vorzeitig = gesendet.IsCompleted;
+        Assert.False(
+            vorzeitig, vorzeitig ? $"{uhr.Elapsed}: {(await gesendet).Antwort.Fehler}; {gesehen}" : string.Empty);
 
-        wartende.ForEach(_ => lauscher.Accept().Dispose());
-        using var kunde = await lauscher.AcceptAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        // Erst fragen, dann annehmen: wartet weniger als gedacht, bliebe „Accept“ sonst für immer stehen.
+        wartende.ForEach(_ =>
+        {
+            Assert.True(lauscher.Poll(TimeSpan.FromSeconds(5), SelectMode.SelectRead), gesehen);
+            lauscher.Accept().Dispose();
+        });
+        var da = lauscher.Poll(TimeSpan.FromSeconds(5), SelectMode.SelectRead);
+        var gescheitert = gesendet.IsCompleted ? (await gesendet).Antwort.Fehler : "der Anrufer wartet noch";
+        Assert.True(da, $"{uhr.Elapsed}: {gescheitert}; {gesehen}");
+        using var kunde = lauscher.Accept();
+        kunde.ReceiveTimeout = Empfangsfrist;
+        var puffer = new byte[64];
+        var gelesen = kunde.Receive(puffer);
+        kunde.Send(Encoding.UTF8.GetBytes("geoeffnet\n"));
+
+        Assert.True(
+            Encoding.UTF8.GetString(puffer, 0, gelesen) == "umschalten\n", $"{uhr.Elapsed}, {gelesen} Byte; {gesehen}");
+        var (antwort, _) = await gesendet;
+        Assert.True(antwort.Ok, $"{uhr.Elapsed}: {(antwort.Ok ? string.Empty : antwort.Fehler)}; {gesehen}");
+        Assert.Equal("geoeffnet", antwort.Wert);
+        wartende.ForEach(s => s.Dispose());
+    }
+
+    // Abgewiesen wird hier von einem Socket, auf dem noch niemand hört. Ob Windows bei voller Warteschlange abweist oder
+    // wartet, ist nicht gemessen.
+    [Fact]
+    public async Task Eine_abgewiesene_Verbindung_wird_wiederholt_bis_jemand_annimmt()
+    {
+        var pfad = Path.Combine(_ordner, "noch");
+        using var lauscher = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+        lauscher.Bind(new UnixDomainSocketEndPoint(pfad));
+        var gesendet = Anrufen(pfad, "umschalten", wiederholen: true);
+        Thread.Sleep(300);
+        var vorzeitig = gesendet.IsCompleted;
+        Assert.False(vorzeitig, vorzeitig ? (await gesendet).Antwort.Fehler : string.Empty);
+
+        lauscher.Listen(1);
+        Assert.True(lauscher.Poll(TimeSpan.FromSeconds(5), SelectMode.SelectRead), "niemand ruft mehr an");
+        using var kunde = lauscher.Accept();
+        kunde.ReceiveTimeout = Empfangsfrist;
         var puffer = new byte[64];
         var gelesen = kunde.Receive(puffer);
         kunde.Send(Encoding.UTF8.GetBytes("geoeffnet\n"));
 
         Assert.Equal("umschalten\n", Encoding.UTF8.GetString(puffer, 0, gelesen));
-        Assert.Equal("geoeffnet", (await gesendet).Wert);
-        wartende.ForEach(s => s.Dispose());
+        Assert.Equal("geoeffnet", (await gesendet).Antwort.Wert);
     }
+
+    [Fact]
+    public async Task Wiederholt_wird_nur_bis_zur_Frist_und_solange_die_Datei_da_ist()
+    {
+        var pfad = Path.Combine(_ordner, "tot");
+        using var niemand = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+        niemand.Bind(new UnixDomainSocketEndPoint(pfad));
+
+        var gesendet = Anrufen(pfad, "stand", wiederholen: true);
+        Assert.True(Beendet(gesendet), "nach 10 s noch unterwegs");
+        var (antwort, dauer) = await gesendet;
+        Assert.False(antwort.Ok);
+        Assert.True(dauer >= TimeSpan.FromSeconds(2.5) && dauer <= TimeSpan.FromSeconds(8), $"{dauer}: {antwort.Fehler}");
+
+        var uhr = Stopwatch.StartNew();
+        Assert.False(Steuersocket.Sende(Path.Combine(_ordner, "fehlt"), "stand", wiederholen: true).Ok);
+        Assert.InRange(uhr.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(2));
+    }
+
+    // Der Anruf auf eigenem Faden, und bis zur Antwort kein „await“: beides hinge sonst an freien Pool-Threads, während
+    // die Frist von 3 s läuft. Die Dauer misst der Faden selbst.
+    private static Task<(Ergebnis<string> Antwort, TimeSpan Dauer)> Anrufen(
+        string pfad, string befehl, bool? wiederholen = null) => Task.Factory.StartNew(
+            () =>
+            {
+                var uhr = Stopwatch.StartNew();
+                var antwort = Steuersocket.Sende(pfad, befehl, wiederholen);
+                return (antwort, uhr.Elapsed);
+            },
+            CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+
+    private static bool Beendet(Task anruf) => ((IAsyncResult)anruf).AsyncWaitHandle.WaitOne(TimeSpan.FromSeconds(10));
 
     private static Socket Lauscher(string pfad)
     {
@@ -354,28 +428,51 @@ public sealed class AdapterTests : IDisposable
         return lauscher;
     }
 
-    // Verbindet, ohne dass jemand annimmt, bis kein weiterer Anrufer mehr Platz hat.
-    private static List<Socket> FuelleWarteschlange(string pfad)
+    // Verbindet, ohne dass jemand annimmt, bis kein weiterer Anrufer mehr Platz hat. Dazu, was dabei zu sehen war.
+    private static (List<Socket> Wartende, string Gesehen) FuelleWarteschlange(string pfad)
     {
         var wartende = new List<Socket>();
+        // Wie Windows die verlangte Länge 0 rundet, ist offen.
+        var hoechstens = OperatingSystem.IsWindows() ? 256 : 16;
 
-        while (wartende.Count < 16)
+        while (wartende.Count < hoechstens)
         {
             var anrufer = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified) { Blocking = false };
 
-            try
-            {
-                anrufer.Connect(new UnixDomainSocketEndPoint(pfad));
-            }
-            catch (SocketException)
+            if (Abweisung(anrufer, pfad) is { } grund)
             {
                 anrufer.Dispose();
-                return wartende;
+                return (wartende, $"{wartende.Count} wartend, dann {grund}");
             }
 
             wartende.Add(anrufer);
         }
 
-        throw new InvalidOperationException("Die Warteschlange wird nicht voll.");
+        throw new InvalidOperationException($"Die Warteschlange wird nicht voll: {wartende.Count} wartend.");
+    }
+
+    // Null, wenn der Anrufer einen Platz hat. Unter Windows meldet auch ein laufender Versuch „WouldBlock“: dort
+    // entscheidet erst, was danach kommt.
+    private static string? Abweisung(Socket anrufer, string pfad)
+    {
+        try
+        {
+            anrufer.Connect(new UnixDomainSocketEndPoint(pfad));
+            return null;
+        }
+        catch (SocketException e) when (OperatingSystem.IsWindows() && e.SocketErrorCode == SocketError.WouldBlock)
+        {
+            if (anrufer.Poll(TimeSpan.FromSeconds(1), SelectMode.SelectWrite))
+            {
+                return null;
+            }
+
+            var fehler = (int)anrufer.GetSocketOption(SocketOptionLevel.Socket, SocketOptionName.Error)!;
+            return fehler == 0 ? "noch nach 1 s in Arbeit" : $"abgewiesen ({(SocketError)fehler})";
+        }
+        catch (SocketException e)
+        {
+            return $"abgewiesen ({e.SocketErrorCode})";
+        }
     }
 }

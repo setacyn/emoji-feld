@@ -2,7 +2,8 @@ namespace EmojiFeld.Daten;
 
 /// <summary>
 /// Dateirechte, wie das Programm sie zusagt: Eigenes darf nur der angemeldete Benutzer (unter Windows auch SYSTEM),
-/// und was schon enger gesetzt ist, bleibt es. Die Umsetzung je System wählt <see cref="Dateirechte.Hier"/>.
+/// und was schon enger gesetzt ist, bleibt es. Gelöscht und überschrieben wird über denselben Anschluss, weil beides
+/// von den Rechten abhängt. Die Umsetzung je System wählt <see cref="Dateirechte.Hier"/>.
 /// </summary>
 public interface IDateirechte
 {
@@ -26,6 +27,12 @@ public interface IDateirechte
 
     /// <summary>Kopiert in eine neue Datei, die die Rechte des Vorbilds trägt.</summary>
     void Kopiere(string vorbild, string kopie);
+
+    /// <summary>Setzt die neue Datei an die Stelle des Ziels, auch wenn dieses nur lesbar ist.</summary>
+    void Ersetze(string neu, string ziel);
+
+    /// <summary>Löscht die Datei, auch eine nur lesbare; fehlt sie, geschieht nichts.</summary>
+    void Entferne(string pfad);
 
     /// <summary>Den eben gebundenen Steuersocket gegen andere Benutzer schützen.</summary>
     void SchuetzeSocket(string pfad);

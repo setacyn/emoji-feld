@@ -20,7 +20,8 @@ internal sealed class Ordnerquelle(string wurzel, Action<string> warne, bool mit
     {
         RecurseSubdirectories = true,
         MaxRecursionDepth = 8,
-        AttributesToSkip = FileAttributes.Hidden | FileAttributes.System,
+        // Unter Linux heißt „versteckt“ allein: der Name beginnt mit einem Punkt. Das prüft Versteckt.
+        AttributesToSkip = OperatingSystem.IsWindows() ? FileAttributes.Hidden | FileAttributes.System : FileAttributes.System,
         IgnoreInaccessible = true,
     };
 
@@ -81,12 +82,16 @@ internal sealed class Ordnerquelle(string wurzel, Action<string> warne, bool mit
             Suche)
         {
             ShouldIncludePredicate = (ref FileSystemEntry e) =>
-                !e.IsDirectory && (e.FileName.EndsWith(".txt", StringComparison.OrdinalIgnoreCase)
+                !e.IsDirectory && !Versteckt(e.FileName) && (e.FileName.EndsWith(".txt", StringComparison.OrdinalIgnoreCase)
                     || e.FileName.EndsWith(".md", StringComparison.OrdinalIgnoreCase)
                     || (ablaeufe && e.FileName.EndsWith(Ablaufendung, StringComparison.OrdinalIgnoreCase))),
-            ShouldRecursePredicate = (ref FileSystemEntry e) => !e.Attributes.HasFlag(FileAttributes.ReparsePoint),
+            ShouldRecursePredicate = (ref FileSystemEntry e) =>
+                !Versteckt(e.FileName) && !e.Attributes.HasFlag(FileAttributes.ReparsePoint),
         };
     }
+
+    // Dateien und Ordner mit führendem Punkt zählen auf jedem System nicht, etwa „.git“.
+    private static bool Versteckt(ReadOnlySpan<char> name) => name.StartsWith('.');
 
     private void Baue()
     {

@@ -23,5 +23,10 @@ internal sealed class UnixDateirechte : IDateirechte
     // „Copy“ nimmt den Modus mit.
     public void Kopiere(string vorbild, string kopie) => File.Copy(vorbild, kopie);
 
+    // Ersetzen und Löschen richten sich hier nach den Rechten des Ordners, nicht nach denen der Datei.
+    public void Ersetze(string neu, string ziel) => File.Move(neu, ziel, overwrite: true);
+
+    public void Entferne(string pfad) => File.Delete(pfad);
+
     public void SchuetzeSocket(string pfad) => NurFuerMich(pfad);
 }

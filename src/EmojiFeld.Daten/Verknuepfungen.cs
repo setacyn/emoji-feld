@@ -30,8 +30,10 @@ internal static class Verknuepfungen
     // Verknüpfte Ordner aufgelöst; die Datei selbst bleibt, wie sie heißt.
     private static string MitEchtemOrdner(string pfad)
     {
-        var teile = pfad.Split('/', StringSplitOptions.RemoveEmptyEntries);
-        var ordner = "/";
+        // Wurzel und Trennzeichen wie das System: „/“, unter Windows Laufwerk und „\“ oder „/“.
+        var ordner = Path.GetPathRoot(pfad) ?? string.Empty;
+        var teile = pfad[ordner.Length..].Split(
+            [Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries);
 
         foreach (var teil in teile.SkipLast(1))
         {

@@ -527,7 +527,7 @@ beim Integrationstest ein Bildschirmfoto des Test-Desktops.
 `EMOJI_FELD_SCHRIFT=<datei.ttf>` und `EMOJI_FELD_LISTE=<emoji-test.txt>` lassen die Zeichentests andere Dateien
 nehmen als die Systempfade (ohne die Referenzbilder und die Integrationstests). Das nutzt der Arbeitsablauf
 [`windows-messlauf`](.github/workflows/windows-messlauf.yml): Er baut und testet auf einem Windows-Läufer und misst,
-was dort noch fehlt. Rote Tests sind dabei zu erwarten; eine Windows-Fassung gibt es nicht. Fälle, die eine
+was dort noch fehlt. Rote Tests sind dort Messwerte; eine Windows-Fassung gibt es nicht. Fälle, die eine
 Linux-Bibliothek brauchen oder einen Fehlschlag mit `chmod` erzwingen, werden dort mit Grund übersprungen.
 
 ## Befehle
