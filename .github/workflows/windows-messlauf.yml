@@ -2,14 +2,14 @@ name: windows-messlauf
 
 # Misst, was unter Windows baut und besteht; eine Windows-Fassung gibt es noch nicht. Rote Tests sind hier das
 # Ergebnis: sie sind die Liste dessen, was dafür noch zu tun ist. Alles liegt im Artefakt „windows-messlauf“:
-# bau*.log, tests/ (zwei Durchgänge), je Schrift bilder/ und zeichnen/, dazu schriften.md.
+# bau*.log, tests/, je Schrift bilder/ und zeichnen/, dazu schriften.md.
 
 on:
   # Von Hand geht es erst, wenn diese Datei auch auf dem Vorgabe-Zweig liegt; bis dahin startet der Push.
   workflow_dispatch:
   push:
     branches:
-      - windows/messlauf
+      - 'windows/**'
 
 permissions:
   contents: read
@@ -45,14 +45,8 @@ jobs:
           "-flp1:logfile=ergebnis/bau.log;verbosity=minimal"
           "-flp2:logfile=ergebnis/bau-fehler.log;errorsonly"
 
-      - name: Tests ohne die Ebene „Integration“
-        timeout-minutes: 15
-        run: >
-          dotnet test EmojiFeld.slnx --no-build --filter "Ebene!=Integration"
-          --logger "trx;LogFileName=tests.trx" --results-directory ergebnis/tests
-          --blame-hang-timeout 3min --blame-hang-dump-type none
-
-      # Fester Stand mit Prüfsumme; nichts davon kommt ins Repository oder ins Artefakt.
+      # Vor den Tests: die Zeichentests brauchen Schrift und Liste. Fester Stand mit Prüfsumme; nichts davon kommt ins
+      # Repository oder ins Artefakt.
       - name: Emoji-Liste und Noto-Schriften holen
         id: holen
         if: ${{ !cancelled() && steps.bauen.outcome == 'success' }}
@@ -80,6 +74,18 @@ jobs:
               throw "Prüfsumme von $($quelle.Name) stimmt nicht: $gemessen"
             }
           }
+
+      # Läuft auch, wenn das Holen scheiterte: dann bleiben die Variablen leer, und leer zählt wie nicht gesetzt.
+      - name: Tests ohne die Ebene „Integration“
+        if: ${{ !cancelled() && steps.bauen.outcome == 'success' }}
+        timeout-minutes: 15
+        env:
+          EMOJI_FELD_SCHRIFT: ${{ steps.holen.outcome == 'success' && format('{0}/NotoColorEmoji.ttf', runner.temp) || '' }}
+          EMOJI_FELD_LISTE: ${{ steps.holen.outcome == 'success' && format('{0}/emoji-test.txt', runner.temp) || '' }}
+        run: >
+          dotnet test EmojiFeld.slnx --no-build --filter "Ebene!=Integration"
+          --logger "trx;LogFileName=tests.trx" --results-directory ergebnis/tests
+          --blame-hang-timeout 3min --blame-hang-dump-type none
 
       # Je Schrift alle Zeichentests: die Bilder zeigen, wie es aussieht, der Flaggen-Test, ob Flaggen gehen.
       - name: Startansicht je Schrift zeichnen
@@ -141,31 +147,6 @@ jobs:
           }
 
           exit 0
-
-      # Viele Zeichentests nennen die Linux-Pfade fest und scheitern oben schon daran. Liegen dort Dateien, zeigt
-      # sich, was dahinter steckt. Die unverfälschte Messung bleibt tests/tests.trx.
-      - name: Tests noch einmal, mit Schrift und Liste an den Linux-Orten
-        if: ${{ !cancelled() && steps.holen.outcome == 'success' }}
-        timeout-minutes: 15
-        run: |
-          $laufwerk = [System.IO.Path]::GetPathRoot($env:GITHUB_WORKSPACE)
-          $orte = @{
-            'emoji-test.txt' = 'usr/share/unicode/emoji/emoji-test.txt'
-            'NotoColorEmoji.ttf' = 'usr/share/fonts/truetype/noto/NotoColorEmoji.ttf'
-          }
-
-          foreach ($ort in $orte.GetEnumerator()) {
-            $hin = Join-Path $laufwerk $ort.Value
-
-            if (-not (Test-Path $hin)) {
-              New-Item -ItemType Directory -Force (Split-Path $hin) | Out-Null
-              Copy-Item (Join-Path $env:RUNNER_TEMP $ort.Key) $hin
-            }
-          }
-
-          dotnet test EmojiFeld.slnx --no-build --filter "Ebene!=Integration" `
-            --logger "trx;LogFileName=tests-linuxpfade.trx" --results-directory ergebnis/tests `
-            --blame-hang-timeout 3min --blame-hang-dump-type none
 
       - name: Ergebnis hochladen
         if: ${{ always() }}
