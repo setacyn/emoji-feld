@@ -624,7 +624,7 @@ public sealed class GroesseZeichnenTests
     [Fact]
     public void Gezeichnet_wird_in_der_gewaehlten_Groesse_der_Griff_nur_mit_Knoepfen()
     {
-        var optionen = new Optionen();
+        var optionen = Zeichenvorgaben.Neu();
         using var zeichner = Feldzeichner.Aus(optionen.Mass(), optionen.EmojiSchriftPfad).Wert!;
         var auswahl = Auswahl.Oeffne([new Ansicht(Ansichtsart.Senke, [])], new Rastermass(10, 6));
 

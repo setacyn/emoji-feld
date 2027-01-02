@@ -97,12 +97,12 @@ public sealed class BausteinOffenTests : IDisposable
     public void Enger_gesetzte_Dateirechte_bleiben_beim_Speichern()
     {
         Schreibe("Emoji-Feld/bausteine.json", """{ "tasten": {} }""");
-        File.SetUnixFileMode(Json, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        Rechte.Enger(Json);
         var (_, ablage) = Beide();
 
         Assert.True(ablage.Belege(Taste("k"), new Tasteninhalt(null, "K")).Ok);
 
-        Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(Json));
+        Rechte.NurIch(Json);
     }
 
     [Fact]

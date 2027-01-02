@@ -160,11 +160,9 @@ public sealed class AblaufDatenTests : IDisposable
         Assert.All(
             new[] { ("ablauf:c", "abc", "kate"), ("ablauf:a", "abd", "kate"), ("ablauf:a", "abc", "kwrite") },
             f => Assert.False(neu.Gilt(f.Item1, f.Item2, f.Item3)));
-        Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(Freigaben));
-        Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(Freigaben + ".vorher"));
-        Assert.Equal(
-            UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute,
-            File.GetUnixFileMode(Path.GetDirectoryName(Freigaben)!));
+        Rechte.NurIch(Freigaben);
+        Rechte.NurIch(Freigaben + ".vorher");
+        Rechte.NurIchOrdner(Path.GetDirectoryName(Freigaben)!);
 
         neu.Entziehe("ablauf:a");
         Assert.Equal((false, true), (neu.Erteilt("ablauf:a"), neu.Gilt("ablauf:b", "abc", "kate")));
@@ -176,11 +174,12 @@ public sealed class AblaufDatenTests : IDisposable
     {
         var freigaben = new FreigabenDatei(Freigaben, _warnungen.Add);
         freigaben.Erteile("ablauf:a", "abc", "kate");
-        File.SetUnixFileMode(Freigaben, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.OtherRead);
+        Rechte.Lockerer(Freigaben);
 
         freigaben.Erteile("ablauf:b", "abc", "kate");
 
-        Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(Freigaben));
+        Rechte.NurIch(Freigaben);
+        Rechte.NurIch(Freigaben + ".vorher"); // sonst läge der alte Inhalt locker daneben
     }
 
     [Theory]

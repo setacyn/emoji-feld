@@ -611,7 +611,7 @@ public sealed class AblaufIntegrationTests(ITestOutputHelper ausgabe)
         Ende(desktop);
         Erwarte(desktop, ziel, "\tfrei");
 
-        Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(freigaben));
+        Rechte.NurIch(freigaben);
         Assert.DoesNotContain("frei\"", File.ReadAllText(freigaben));
         Assert.False(File.Exists(Path.Combine(desktop.Datenordner, "freigaben.json")));
 

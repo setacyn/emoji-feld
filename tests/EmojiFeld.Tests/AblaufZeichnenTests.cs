@@ -12,7 +12,7 @@ public sealed class AblaufZeichnenTests(Xunit.Abstractions.ITestOutputHelper aus
     // Ein Zeichen, eine Spalte, aber vielfach so breit gezeichnet.
     private const string Breit = "\uFDFD";
 
-    private static readonly Optionen Vorgaben = new();
+    private static readonly Optionen Vorgaben = Zeichenvorgaben.Neu();
 
     private static Feldzeichner Zeichner() => Feldzeichner.Aus(Vorgaben.Mass(), Vorgaben.EmojiSchriftPfad).Wert!;
 

@@ -17,12 +17,15 @@ namespace EmojiFeld.Tests;
 public sealed class BausteinRegressionTests : IDisposable
 {
     private const int TasteK = 37;
-    private const UnixFileMode NurIch = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
 
     private readonly string _ordner = Directory.CreateTempSubdirectory("ef-r-").FullName;
     private readonly List<string> _warnungen = [];
 
-    public void Dispose() => Directory.Delete(_ordner, recursive: true);
+    public void Dispose()
+    {
+        Rechte.Beschreibbar(_ordner);
+        Directory.Delete(_ordner, recursive: true);
+    }
 
     private string Pfad(string relativ) => Path.Combine(_ordner, relativ);
 
@@ -244,27 +247,41 @@ public sealed class BausteinRegressionTests : IDisposable
     {
         Datenordner.LegeAn(Pfad("Emoji-Feld"), _warnungen.Add);
         string[] ebenen = ["Emoji-Feld", "Emoji-Feld/bausteine", "Emoji-Feld/bausteine/Grüße"];
-        Assert.All(ebenen, e => Assert.Equal(NurIch, File.GetUnixFileMode(Pfad(e))));
+        Assert.All(ebenen, e => Rechte.NurIchOrdner(Pfad(e)));
         var (_, ablage) = Beide();
         Directory.Delete(Pfad("Emoji-Feld"), recursive: true);
 
         Assert.True(ablage.Belege(Taste("k"), new Tasteninhalt(null, "K")).Ok);
         Assert.True(ablage.LegeAn("Neu", null).Ok);
 
-        Assert.All(ebenen[..2], e => Assert.Equal(NurIch, File.GetUnixFileMode(Pfad(e))));
+        Assert.All(ebenen[..2], e => Rechte.NurIchOrdner(Pfad(e)));
     }
 
     [Fact]
     public void Auch_die_Vorfassung_behaelt_enger_gesetzte_Rechte()
     {
-        const UnixFileMode Eng = UnixFileMode.UserRead | UnixFileMode.UserWrite;
         Schreibe("Emoji-Feld/bausteine.json", """{ "tasten": {} }""");
-        File.SetUnixFileMode(Json, Eng);
+        Rechte.Enger(Json);
         var (_, ablage) = Beide();
 
         Assert.True(ablage.Belege(Taste("k"), new Tasteninhalt(null, "K")).Ok);
 
-        Assert.Equal((Eng, Eng), (File.GetUnixFileMode(Json), File.GetUnixFileMode(Json + ".vorher")));
+        Rechte.NurIch(Json);
+        Rechte.NurIch(Json + ".vorher");
+    }
+
+    [Theory]
+    [InlineData("{ kaputt", "kaputt")]
+    [InlineData("{ /* meine Notiz */ \"tasten\": {} }", "kommentiert")]
+    public void Die_aufgehobene_Kopie_traegt_die_engen_Rechte_der_Datei(string inhalt, string art)
+    {
+        Schreibe("Emoji-Feld/bausteine.json", inhalt);
+        Rechte.Enger(Json);
+        var (_, ablage) = Beide();
+
+        ablage.Belege(Taste("k"), new Tasteninhalt(null, "K")); // die kommentierte wird erst beim Schreiben aufgehoben
+
+        Rechte.NurIch(Assert.Single(Directory.GetFiles(Pfad("Emoji-Feld"), $"bausteine.json.{art}-*")));
     }
 
     [Fact]
@@ -534,17 +551,17 @@ public sealed class BausteinRegressionTests : IDisposable
     [Fact]
     public void Auch_eine_nur_lesbare_Datei_laesst_sich_mehrmals_speichern()
     {
-        const UnixFileMode NurLesen = UnixFileMode.UserRead;
         Schreibe("Emoji-Feld/bausteine.json", """{ "tasten": {} }""");
         Schreibe("Emoji-Feld/bausteine.json.neu", "Rest eines Abbruchs");
-        File.SetUnixFileMode(Pfad("Emoji-Feld/bausteine.json.neu"), NurLesen);
-        File.SetUnixFileMode(Json, NurLesen);
+        Rechte.NurLesen(Pfad("Emoji-Feld/bausteine.json.neu"));
+        Rechte.NurLesen(Json);
         var (_, ablage) = Beide();
 
         Assert.True(ablage.Belege(Taste("k"), new Tasteninhalt(null, "K")).Ok);
         Assert.True(ablage.Belege(Taste("j"), new Tasteninhalt(null, "J")).Ok);
 
-        Assert.Equal((NurLesen, NurLesen), (File.GetUnixFileMode(Json), File.GetUnixFileMode(Json + ".vorher")));
+        Rechte.PruefeNurLesen(Json);
+        Rechte.PruefeNurLesen(Json + ".vorher");
         Assert.Contains("\"j\"", File.ReadAllText(Json));
     }
 

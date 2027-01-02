@@ -26,7 +26,7 @@ public sealed class VorschauBreiteTests(Xunit.Abstractions.ITestOutputHelper aus
 {
     private const string Befehl = " ;rm -rf ~/x";
 
-    private static readonly Optionen Vorgaben = new();
+    private static readonly Optionen Vorgaben = Zeichenvorgaben.Neu();
 
     private static Feldzeichner Zeichner() => Feldzeichner.Aus(Vorgaben.Mass(), Vorgaben.EmojiSchriftPfad).Wert!;
 

@@ -12,7 +12,7 @@ public sealed class TitelblattTests : IDisposable
 {
     private static readonly SKColor Warnfarbe = new(0xF5, 0xB9, 0x1E);
     private static readonly Farbschema Farben = Farbschema.Dunkel;
-    private static readonly Optionen Vorgabe = new();
+    private static readonly Optionen Vorgabe = Zeichenvorgaben.Neu();
     private static readonly Feldmass Mass = Vorgabe.Mass();
 
     private readonly Feldzeichner _zeichner = Feldzeichner.Aus(Mass, Vorgabe.EmojiSchriftPfad).Wert!;

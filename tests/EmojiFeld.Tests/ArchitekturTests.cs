@@ -131,6 +131,7 @@ public sealed class ArchitekturTests
 
     private static IEnumerable<string> Quelltexte() =>
         Directory.GetFiles(Quelle(string.Empty), "*.cs", SearchOption.AllDirectories)
+            .Select(d => d.Replace(Path.DirectorySeparatorChar, '/')) // verglichen wird mit „/“, auch unter Windows
             .Where(d => !d.Contains("/obj/", StringComparison.Ordinal) && !d.Contains("/bin/", StringComparison.Ordinal));
 
     private static string Quelle(string relativ, [CallerFilePath] string hier = "") =>

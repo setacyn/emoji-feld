@@ -10,7 +10,7 @@ namespace EmojiFeld.Tests;
 /// <summary>Häkchen, „Später“, Hilfe, Prüfzeile und Hinweiszeile gezeichnet: erreichbar, lesbar, drei Zeilen Text.</summary>
 public sealed class EntwurfZeichnenTests
 {
-    private static readonly Optionen Vorgabe = new();
+    private static readonly Optionen Vorgabe = Zeichenvorgaben.Neu();
     private static readonly SKColor Warnfarbe = new(0xF5, 0xB9, 0x1E);
     private static readonly Farbschema Farben = Farbschema.Dunkel;
     private const string Lauf = "text \"a\"\ntaste enter\npause 500\ntext \"b\"\ntaste tab\ntext \"c\"";

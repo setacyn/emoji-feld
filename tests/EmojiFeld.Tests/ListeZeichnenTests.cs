@@ -11,7 +11,7 @@ namespace EmojiFeld.Tests;
 /// <summary>Die Liste gezeichnet: bei jeder Größe erreichbar und lesbar, mindestens drei Zeilen zu sehen.</summary>
 public sealed class ListeZeichnenTests
 {
-    private static readonly Optionen Vorgabe = new();
+    private static readonly Optionen Vorgabe = Zeichenvorgaben.Neu();
     private static readonly SKColor Warnfarbe = new(0xF5, 0xB9, 0x1E);
     private static readonly Farbschema Farben = Farbschema.Dunkel;
 
@@ -146,7 +146,8 @@ public sealed class ListeZeichnenTests
     [InlineData(32, 10, 6)]
     public void Bei_jeder_Schriftgroesse_bleiben_die_Teile_in_ihrer_Zeile(int schriftgroesse, int spalten, int zeilen)
     {
-        var optionen = new Optionen { Schriftgroesse = schriftgroesse };
+        var optionen = Zeichenvorgaben.Neu();
+        optionen.Schriftgroesse = schriftgroesse;
         var mass = optionen.Mass() with { Raster = new(spalten, zeilen) };
         using var zeichner = Feldzeichner.Aus(
             mass, optionen.EmojiSchriftPfad, optionen.Aussehen(Farbschema.Dunkel, _ => { })).Wert!;

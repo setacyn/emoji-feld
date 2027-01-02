@@ -294,7 +294,12 @@ public sealed class AdapterTests : IDisposable
         var zweiter = Task.Run(() => Steuersocket.Oeffne(pfad));
         socket.Bediene(_ => "belegt");
         Assert.False((await zweiter).Ok);
-        Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(pfad));
+
+        // Unter Windows setzt das Programm am Socket nichts; er erbt die Rechte seines Ordners.
+        if (!OperatingSystem.IsWindows())
+        {
+            Rechte.NurIch(pfad);
+        }
     }
 
     [Fact]

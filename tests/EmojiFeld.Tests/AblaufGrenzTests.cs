@@ -22,10 +22,13 @@ public sealed class AblaufGrenzTests : IDisposable
 
     public void Dispose()
     {
-        // Ein Fall nimmt Rechte weg: zurückgeben, sonst bleibt der Ordner liegen.
-        foreach (var ordner in Directory.EnumerateDirectories(_ordner, "*", SearchOption.AllDirectories))
+        // Ein Fall nimmt Rechte weg: zurückgeben, sonst bleibt der Ordner liegen. Den Fall gibt es nur mit Modi.
+        if (!OperatingSystem.IsWindows())
         {
-            File.SetUnixFileMode(ordner, Alles);
+            foreach (var ordner in Directory.EnumerateDirectories(_ordner, "*", SearchOption.AllDirectories))
+            {
+                File.SetUnixFileMode(ordner, Alles);
+            }
         }
 
         Directory.Delete(_ordner, recursive: true);
@@ -198,7 +201,7 @@ public sealed class AblaufGrenzTests : IDisposable
         Assert.False(gilt);
     }
 
-    [Fact]
+    [LinuxFact(Braucht.Rechtebits)]
     public void Eine_unlesbare_Freigabendatei_gibt_nichts_frei_und_bleibt_wie_sie_ist()
     {
         new FreigabenDatei(Freigaben, _warnungen.Add).Erteile("ablauf:a", "abc", "kate");
@@ -216,7 +219,7 @@ public sealed class AblaufGrenzTests : IDisposable
         Assert.Contains(_warnungen, w => w.Contains("nicht lesbar", StringComparison.Ordinal));
     }
 
-    [Fact]
+    [LinuxFact(Braucht.Rechtebits)]
     public void Laesst_sich_die_Freigabe_nicht_speichern_warnt_es_nur()
     {
         var ordner = Directory.CreateDirectory(Path.GetDirectoryName(Freigaben)!).FullName;
@@ -231,7 +234,7 @@ public sealed class AblaufGrenzTests : IDisposable
         Assert.Contains(_warnungen, w => w.StartsWith("Freigaben nicht speicherbar", StringComparison.Ordinal));
     }
 
-    [Fact]
+    [LinuxFact(Braucht.Rechtebits)]
     public void Laesst_sich_Beschaedigtes_nicht_beiseitelegen_wird_es_nicht_ueberschrieben()
     {
         var ordner = Directory.CreateDirectory(Path.GetDirectoryName(Freigaben)!).FullName;
@@ -305,7 +308,7 @@ public sealed class AblaufGrenzTests : IDisposable
 
     // ---- Vorschau: was gesendet wird, ist zu lesen ----
 
-    private static readonly Optionen Vorgaben = new();
+    private static readonly Optionen Vorgaben = Zeichenvorgaben.Neu();
 
     private static byte[] Vorschaubild(Feldzeichner zeichner, string text)
     {

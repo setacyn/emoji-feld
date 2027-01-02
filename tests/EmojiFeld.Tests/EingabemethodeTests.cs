@@ -51,7 +51,7 @@ public sealed class EingabemethodeTests : IDisposable
 
     // ---- Einsetzen ----
 
-    [Fact]
+    [LinuxFact(Braucht.Xkbcommon)]
     public void Ein_langer_Text_geht_in_Stuecken_mit_dem_letzten_Stand_hinaus()
     {
         var text = string.Concat(Enumerable.Repeat("Zeile mit Umlaut ü und 👨‍👩‍👧\n", 400));
@@ -67,7 +67,7 @@ public sealed class EingabemethodeTests : IDisposable
         Assert.Equal(text, string.Concat(gesendet.Select(Argument)));
     }
 
-    [Fact]
+    [LinuxFact(Braucht.Xkbcommon)]
     public void Ohne_Textfeld_geht_nichts_hinaus()
     {
         _methode.Einsetzen("a");
@@ -78,7 +78,7 @@ public sealed class EingabemethodeTests : IDisposable
         Assert.Empty(_draht.Gesendet());
     }
 
-    [Fact]
+    [LinuxFact(Braucht.Xkbcommon)]
     public void Nach_dem_Verlassen_ist_der_Kontext_zerstoert_und_nimmt_nichts_mehr()
     {
         Aktiviere();
@@ -90,7 +90,7 @@ public sealed class EingabemethodeTests : IDisposable
         Assert.Equal(["aktiv", "weg"], _an.Folge);
     }
 
-    [Fact]
+    [LinuxFact(Braucht.Xkbcommon)]
     public void Ein_neues_Textfeld_beginnt_wieder_bei_Stand_null()
     {
         Aktiviere();
@@ -104,7 +104,7 @@ public sealed class EingabemethodeTests : IDisposable
         Assert.Equal(0u, Serial(gesendet[1]));
     }
 
-    [Fact]
+    [LinuxFact(Braucht.Xkbcommon)]
     public void Tasten_und_Zusatztasten_gehen_mit_Stand_ans_Programm_zurueck()
     {
         Aktiviere();
@@ -127,7 +127,7 @@ public sealed class EingabemethodeTests : IDisposable
 
     // ---- Art des Textfelds ----
 
-    [Theory]
+    [LinuxTheory(Braucht.Xkbcommon)]
     [InlineData(0u, 8u, true)]
     [InlineData(0x40u, 0u, true)] // verdeckt
     [InlineData(0x80u, 0u, true)] // vertraulich
@@ -142,7 +142,7 @@ public sealed class EingabemethodeTests : IDisposable
         Assert.Equal(passwort, _an.Passwort);
     }
 
-    [Fact]
+    [LinuxFact(Braucht.Xkbcommon)]
     public void Ein_schlichtes_Feld_gilt_nur_fuer_das_Feld_das_es_gemeldet_hat()
     {
         Aktiviere();
@@ -179,7 +179,7 @@ public sealed class EingabemethodeTests : IDisposable
     private void Zusatz(uint gedrueckt, uint gruppe = 0) =>
         _draht.Melde(Tastatur, 4, new Schreiber().U(1).U(gedrueckt).U(0).U(0).U(gruppe));
 
-    [Theory]
+    [LinuxTheory(Braucht.Xkbcommon)]
     [InlineData(21, "z")] // deutsche Beschriftung, nicht die US-Lage
     [InlineData(44, "y")]
     [InlineData(39, "ö")]
@@ -199,7 +199,7 @@ public sealed class EingabemethodeTests : IDisposable
         Assert.Equal(name, _methode.Grundzeichen(code));
     }
 
-    [Fact]
+    [LinuxFact(Braucht.Xkbcommon)]
     public void Ohne_Belegung_hat_keine_Taste_eine_Beschriftung()
     {
         Greife();
@@ -207,7 +207,7 @@ public sealed class EingabemethodeTests : IDisposable
         Assert.Equal((string.Empty, string.Empty), (_methode.Grundzeichen(30), _methode.Zeichen(30)));
     }
 
-    [Fact]
+    [LinuxFact(Braucht.Xkbcommon)]
     public void Bei_kyrillischer_Belegung_zaehlt_fuer_die_Namen_die_erste()
     {
         Greife();
@@ -218,7 +218,7 @@ public sealed class EingabemethodeTests : IDisposable
         Assert.Equal(("a", "ф"), (_methode.Grundzeichen(30), _methode.Zeichen(30)));
     }
 
-    [Fact]
+    [LinuxFact(Braucht.Xkbcommon)]
     public void Was_die_Taste_schreibt_folgt_den_Zusatztasten_und_eine_kaputte_Belegung_ersetzt_nichts()
     {
         Greife();
@@ -244,7 +244,7 @@ public sealed class EingabemethodeTests : IDisposable
         Belegung("pc+de+inet(evdev)");
     }
 
-    [Theory]
+    [LinuxTheory(Braucht.Xkbcommon)]
     [InlineData(Akut, 0u, TasteE, 0u, "é")]
     [InlineData(Akut, 1u, TasteE, 0u, "è")]
     [InlineData(Zirkumflex, 0u, TasteE, 0u, "ê")]
@@ -269,7 +269,7 @@ public sealed class EingabemethodeTests : IDisposable
         Assert.Equal("e", _methode.Tippe(TasteE)); // danach wieder wie gewohnt
     }
 
-    [Fact]
+    [LinuxFact(Braucht.Xkbcommon)]
     public void Zusatztasten_lassen_die_Folge_stehen_und_Vergiss_beendet_sie()
     {
         Deutsch();
@@ -284,7 +284,7 @@ public sealed class EingabemethodeTests : IDisposable
     }
 
     // Die Suche fragt „Zeichen“: daran ändert eine angefangene Folge nichts, und sie führt sie nicht fort.
-    [Fact]
+    [LinuxFact(Braucht.Xkbcommon)]
     public void Das_Zeichen_der_Suche_bleibt_von_der_Folge_unberuehrt()
     {
         Deutsch();
@@ -296,7 +296,7 @@ public sealed class EingabemethodeTests : IDisposable
         Assert.True(_methode.Folge);
     }
 
-    [Fact]
+    [LinuxFact(Braucht.Xkbcommon)]
     public void Ohne_Belegung_schreibt_keine_Taste_etwas()
     {
         Greife();
@@ -305,7 +305,7 @@ public sealed class EingabemethodeTests : IDisposable
         Assert.False(_methode.Folge);
     }
 
-    [Fact]
+    [LinuxFact(Braucht.Xkbcommon)]
     public void Ein_unbekannter_Sprachraum_nimmt_die_Folgen_von_en_US()
     {
         var warnungen = new List<string>();
@@ -336,7 +336,7 @@ public sealed class EingabemethodeTests : IDisposable
     private static Ablauftaste Name(string name, bool strg = false, bool umschalt = false, bool alt = false) =>
         new(strg, umschalt, alt, name);
 
-    [Fact]
+    [LinuxFact(Braucht.Xkbcommon)]
     public void Eine_Taste_geht_in_einem_Zug_mit_ihren_Zusatztasten_und_danach_gilt_wieder_der_Stand_von_Hand()
     {
         Greife();
@@ -354,7 +354,7 @@ public sealed class EingabemethodeTests : IDisposable
         Assert.Equal([0u, 0u, 0u, 2u, 0u], Zahlen(gesendet[3]));
     }
 
-    [Theory]
+    [LinuxTheory(Braucht.Xkbcommon)]
     [InlineData("enter", 28)]
     [InlineData("tab", 15)]
     [InlineData("links", 105)]
@@ -373,7 +373,7 @@ public sealed class EingabemethodeTests : IDisposable
         Assert.Equal((uint)code, Zahlen(_draht.Gesendet()[1])[2]);
     }
 
-    [Fact]
+    [LinuxFact(Braucht.Xkbcommon)]
     public void Was_die_Belegung_nicht_hat_wird_nicht_gesendet()
     {
         Greife();
@@ -386,7 +386,7 @@ public sealed class EingabemethodeTests : IDisposable
         Assert.Empty(_draht.Gesendet());
     }
 
-    [Fact]
+    [LinuxFact(Braucht.Xkbcommon)]
     public void Bei_kyrillischer_Belegung_gilt_fuer_einen_Buchstaben_die_erste()
     {
         Greife();
@@ -400,7 +400,7 @@ public sealed class EingabemethodeTests : IDisposable
         Assert.Equal(0u, maske[4]); // mit der Belegung, in der die Taste so heißt
     }
 
-    [Fact]
+    [LinuxFact(Braucht.Xkbcommon)]
     public void Der_Griff_steht_erst_mit_der_Belegung_und_kennt_gehaltene_Tasten()
     {
         Greife();
@@ -421,7 +421,7 @@ public sealed class EingabemethodeTests : IDisposable
         Assert.False(_methode.Steht);
     }
 
-    [Fact]
+    [LinuxFact(Braucht.Xkbcommon)]
     public void Ruecksetzen_und_eine_geaenderte_Art_melden_sich_dieselbe_Art_nicht()
     {
         Aktiviere();

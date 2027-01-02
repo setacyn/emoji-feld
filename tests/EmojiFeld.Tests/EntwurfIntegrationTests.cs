@@ -21,7 +21,6 @@ public sealed class EntwurfIntegrationTests
     private const int TasteZ = 44;
     private const int F2 = Tastencodes.F2;
     private const int F3 = Tastencodes.F3;
-    private const UnixFileMode NurIch = UnixFileMode.UserRead | UnixFileMode.UserWrite;
 
     // Statt eines Editors: „touch“ legt im Heim eine Marke an (und berührt die Datei, die es bekommt).
     private const string Attrappe = """ "editor": ["/usr/bin/touch", "~/editor-gestartet"] """;
@@ -126,7 +125,7 @@ public sealed class EntwurfIntegrationTests
         BearbeiteImFeld(desktop);
         desktop.Tippe(TasteX);
         Thread.Sleep(1500);
-        Assert.Equal(NurIch, File.GetUnixFileMode(Entwurf(desktop)));
+        Rechte.NurIch(Entwurf(desktop));
 
         Schiesse(desktop);
         dialog = NeuesTextfeld(desktop, dialog);

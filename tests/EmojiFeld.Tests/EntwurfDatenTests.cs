@@ -20,7 +20,7 @@ public sealed class EntwurfDatenTests : IDisposable
 
     public void Dispose()
     {
-        if (Directory.Exists(Ordner))
+        if (!OperatingSystem.IsWindows() && Directory.Exists(Ordner))
         {
             File.SetUnixFileMode(Ordner, NurIch | UnixFileMode.UserExecute);
         }
@@ -104,9 +104,9 @@ public sealed class EntwurfDatenTests : IDisposable
         datei.Speichere(Bearbeiten());
         datei.Speichere(Bearbeiten() with { Zurueckgestellt = false });
 
-        Assert.Equal(NurIch, File.GetUnixFileMode(Pfad));
-        Assert.Equal(NurIch, File.GetUnixFileMode(Pfad + ".vorher"));
-        Assert.Equal(NurIch | UnixFileMode.UserExecute, File.GetUnixFileMode(Ordner));
+        Rechte.NurIch(Pfad);
+        Rechte.NurIch(Pfad + ".vorher");
+        Rechte.NurIchOrdner(Ordner);
     }
 
     [Fact]
@@ -206,7 +206,7 @@ public sealed class EntwurfDatenTests : IDisposable
         Assert.DoesNotContain("GEHEIMNIS", geladen.Hinweis! + string.Concat(_warnungen), StringComparison.Ordinal);
     }
 
-    [Fact]
+    [LinuxFact(Braucht.Rechtebits)]
     public void Eine_nicht_lesbare_Datei_wird_beiseitegelegt()
     {
         Directory.CreateDirectory(Ordner);
@@ -220,7 +220,7 @@ public sealed class EntwurfDatenTests : IDisposable
         Assert.StartsWith(Pfad + ".kaputt-", beiseite, StringComparison.Ordinal);
     }
 
-    [Fact]
+    [LinuxFact(Braucht.Rechtebits)]
     public void Laesst_sie_sich_nicht_beiseitelegen_wird_nichts_mehr_geschrieben()
     {
         Directory.CreateDirectory(Ordner);
@@ -237,7 +237,7 @@ public sealed class EntwurfDatenTests : IDisposable
         Assert.Equal("{ kaputt", File.ReadAllText(Pfad));
     }
 
-    [Fact]
+    [LinuxFact(Braucht.Rechtebits)]
     public void Scheitert_das_Schreiben_bleibt_die_Datei_und_der_Grund_steht_im_Protokoll()
     {
         var datei = Datei();

@@ -50,7 +50,7 @@ public sealed class BausteinAdapterTests : IDisposable
         var verzeichnis = Verzeichnis();
         var bestand = verzeichnis.Lies();
 
-        Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute, File.GetUnixFileMode(Daten));
+        Rechte.NurIchOrdner(Daten);
         Assert.Equal(["←", "↑", "→", "↓", "…"], new[] { "links", "hoch", "rechts", "runter", "." }
             .Select(t => Text(verzeichnis, Auf(bestand, t)!)));
         Assert.Equal("Viele Grüße", Text(verzeichnis, "datei:Grüße/Viele Grüße.txt"));
@@ -413,7 +413,7 @@ public sealed class BausteinAdapterTests : IDisposable
         Assert.Equal(12, draht.Gegenseite.Receive(puffer)); // nur die zweite Nachricht
     }
 
-    [Fact]
+    [LinuxFact(Braucht.Libc)]
     public void Ein_Fehler_in_einem_Empfaenger_wird_gefangen_die_uebrigen_Nachrichten_kommen_an()
     {
         using var draht = new Draht(_ordner);
@@ -430,7 +430,7 @@ public sealed class BausteinAdapterTests : IDisposable
         Assert.Equal([2u], angekommen);
     }
 
-    [Fact]
+    [LinuxFact(Braucht.Libc)]
     public void Verbindungsverlust_beendet_hart_anderes_schliesst_nur_das_Feld()
     {
         using var draht = new Draht(_ordner);
@@ -519,7 +519,7 @@ public sealed class BausteinAdapterTests : IDisposable
     }
 
     // Ein nachgestellter Compositor: er bietet die Liste an und meldet ein Fenster.
-    [Fact]
+    [LinuxFact(Braucht.Libc)]
     public void Der_Fensterbeobachter_erkennt_das_aktive_Terminal_und_gibt_geschlossene_Fenster_frei()
     {
         using var draht = new Draht(_ordner);
