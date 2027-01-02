@@ -20,4 +20,10 @@
   <ItemGroup>
     <InternalsVisibleTo Include="EmojiFeld.Tests" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Nur Linux (Wayland, Unix-Socket, KDE); der Plattform-Analyzer soll das wissen. -->
+    <AssemblyAttribute Include="System.Runtime.Versioning.SupportedOSPlatformAttribute">
+      <_Parameter1>linux</_Parameter1>
+    </AssemblyAttribute>
+  </ItemGroup>
 </Project>

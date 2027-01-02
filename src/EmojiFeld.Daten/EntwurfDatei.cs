@@ -64,14 +64,12 @@ internal sealed class Textinhalt
 internal sealed partial class EntwurfJson : JsonSerializerContext;
 
 /// <summary>
-/// Der ungespeicherte Entwurf, nur für den Benutzer lesbar (0600). Geschrieben atomar; ohne Entwurf gibt es weder
+/// Der ungespeicherte Entwurf, nur für den Benutzer lesbar. Geschrieben atomar; ohne Entwurf gibt es weder
 /// die Datei noch ihre Vorfassung. Was sich nicht lesen lässt oder von einer neueren Version stammt, wird
 /// beiseitegelegt statt überschrieben; geht auch das nicht, wird nichts mehr geschrieben.
 /// </summary>
 public sealed class EntwurfDatei(string pfad, Action<string> warne) : IEntwurfsspeicher
 {
-    private const UnixFileMode NurIch = UnixFileMode.UserRead | UnixFileMode.UserWrite;
-
     private bool _gesperrt;
 
     private string Vorher => pfad + ".vorher";
@@ -128,7 +126,8 @@ public sealed class EntwurfDatei(string pfad, Action<string> warne) : IEntwurfss
                 PrivaterOrdner.LegeAn(Path.GetDirectoryName(Path.GetFullPath(pfad))!);
                 var inhalt = Von(entwurf);
                 SichereDatei.Schreibe(
-                    pfad, datei => JsonSerializer.Serialize(datei, inhalt, EntwurfJson.Default.Entwurfsinhalt), NurIch);
+                    pfad, datei => JsonSerializer.Serialize(datei, inhalt, EntwurfJson.Default.Entwurfsinhalt),
+                    nurFuerMich: true);
             }
 
             return true;

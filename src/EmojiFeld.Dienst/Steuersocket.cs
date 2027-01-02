@@ -1,5 +1,6 @@
 using System.Net.Sockets;
 using System.Text;
+using EmojiFeld.Daten;
 using EmojiFeld.Kern;
 
 namespace EmojiFeld.Dienst;
@@ -31,7 +32,7 @@ internal sealed class Steuersocket : IDisposable
         File.Delete(pfad);
         var lauscher = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
         lauscher.Bind(new UnixDomainSocketEndPoint(pfad));
-        File.SetUnixFileMode(pfad, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        Dateirechte.Hier.SchuetzeSocket(pfad);
         lauscher.Listen(8);
         return Ergebnis<Steuersocket>.Gut(new Steuersocket(lauscher, pfad));
     }

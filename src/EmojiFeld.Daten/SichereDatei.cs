@@ -10,8 +10,8 @@ internal static class SichereDatei
     /// </summary>
     /// <param name="pfad">Die Datei.</param>
     /// <param name="inhalt">Schreibt den neuen Inhalt.</param>
-    /// <param name="rechte">Genau diese Rechte, was immer vorher galt.</param>
-    public static void Schreibe(string pfad, Action<Stream> inhalt, UnixFileMode? rechte = null)
+    /// <param name="nurFuerMich">Nur für den Benutzer, was immer vorher galt.</param>
+    public static void Schreibe(string pfad, Action<Stream> inhalt, bool nurFuerMich = false)
     {
         var ziel = new FileInfo(pfad) is { LinkTarget: not null } link
             ? link.ResolveLinkTarget(returnFinalTarget: true)!.FullName
@@ -20,15 +20,17 @@ internal static class SichereDatei
         var neben = ziel + ".neu";
         File.Delete(neben); // ein nur lesbarer Rest ließe sich nicht überschreiben
 
+        var rechte = Dateirechte.Hier;
+
         using (var datei = new FileStream(neben, FileMode.Create, FileAccess.Write))
         {
-            if (rechte is { } feste)
+            if (nurFuerMich)
             {
-                File.SetUnixFileMode(datei.SafeFileHandle, feste);
+                rechte.NurFuerMich(datei);
             }
             else if (File.Exists(ziel))
             {
-                File.SetUnixFileMode(datei.SafeFileHandle, File.GetUnixFileMode(ziel));
+                rechte.Uebernimm(ziel, datei);
             }
 
             inhalt(datei);
@@ -39,11 +41,11 @@ internal static class SichereDatei
         {
             // Die Vorfassung trägt die Rechte der Datei, womöglich nur lesend: erst weg, dann neu.
             File.Delete(pfad + ".vorher");
-            File.Copy(ziel, pfad + ".vorher");
+            rechte.Kopiere(ziel, pfad + ".vorher");
 
-            if (rechte is { } feste)
+            if (nurFuerMich)
             {
-                File.SetUnixFileMode(pfad + ".vorher", feste);
+                rechte.NurFuerMich(pfad + ".vorher");
             }
         }
 

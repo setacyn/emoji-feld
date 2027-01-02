@@ -22,14 +22,12 @@ internal sealed record Freigabe(string Ablauf, string Inhalt, string Programm);
 internal sealed partial class FreigabenJson : JsonSerializerContext;
 
 /// <summary>
-/// Was auf diesem Rechner freigegeben ist. Liegt im Zustandsordner, nur für den Benutzer lesbar (0600), nie im
+/// Was auf diesem Rechner freigegeben ist. Liegt im Zustandsordner, nur für den Benutzer lesbar, nie im
 /// Datenordner: eine weitergegebene Datei kann sich so nicht selbst freigeben. Gelesen wird bei jeder Frage, damit
 /// auch ein Löschen von Hand gilt. Was sich nicht lesen lässt, gibt nichts frei.
 /// </summary>
 public sealed class FreigabenDatei(string pfad, Action<string> warne) : IFreigaben
 {
-    private const UnixFileMode NurIch = UnixFileMode.UserRead | UnixFileMode.UserWrite;
-
     public bool Gilt(string ablauf, string abdruck, string programm) =>
         Lies().Liste.Contains(new Freigabe(ablauf, abdruck, programm));
 
@@ -110,7 +108,8 @@ public sealed class FreigabenDatei(string pfad, Action<string> warne) : IFreigab
             PrivaterOrdner.LegeAn(Path.GetDirectoryName(Path.GetFullPath(pfad))!);
             var inhalt = new Freigabeninhalt { Freigaben = [.. liste] };
             SichereDatei.Schreibe(
-                pfad, datei => JsonSerializer.Serialize(datei, inhalt, FreigabenJson.Default.Freigabeninhalt), NurIch);
+                pfad, datei => JsonSerializer.Serialize(datei, inhalt, FreigabenJson.Default.Freigabeninhalt),
+                nurFuerMich: true);
             return true;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)

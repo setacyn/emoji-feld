@@ -12,10 +12,4 @@
     <InvariantGlobalization>true</InvariantGlobalization>
     <Version>0.4.5</Version>
   </PropertyGroup>
-  <ItemGroup>
-    <!-- Nur Linux (Wayland, memfd, Unix-Socket); der Plattform-Analyzer soll das wissen. -->
-    <AssemblyAttribute Include="System.Runtime.Versioning.SupportedOSPlatformAttribute">
-      <_Parameter1>linux</_Parameter1>
-    </AssemblyAttribute>
-  </ItemGroup>
 </Project>

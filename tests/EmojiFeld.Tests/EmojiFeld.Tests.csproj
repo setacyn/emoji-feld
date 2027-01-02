@@ -19,4 +19,11 @@
   <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Die Tests greifen in die Linux-Teile (Wayland, Dienst). Was davon unter Windows läuft, sagt jeder Fall
+         selbst: LinuxFact überspringt. -->
+    <AssemblyAttribute Include="System.Runtime.Versioning.SupportedOSPlatformAttribute">
+      <_Parameter1>linux</_Parameter1>
+    </AssemblyAttribute>
+  </ItemGroup>
 </Project>

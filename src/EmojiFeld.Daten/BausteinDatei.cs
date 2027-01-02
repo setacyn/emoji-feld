@@ -212,7 +212,7 @@ internal sealed class BausteinDatei
 
                 if (File.Exists(pfad))
                 {
-                    File.SetUnixFileMode(kopie, File.GetUnixFileMode(pfad));
+                    Dateirechte.Hier.Uebernimm(pfad, kopie);
                 }
             }
         }

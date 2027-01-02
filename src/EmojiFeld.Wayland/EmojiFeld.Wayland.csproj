@@ -7,4 +7,10 @@
     <ProjectReference Include="../EmojiFeld.Anwendung/EmojiFeld.Anwendung.csproj" />
     <ProjectReference Include="../EmojiFeld.Kern/EmojiFeld.Kern.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Nur Linux (Wayland, memfd); der Plattform-Analyzer soll das wissen. -->
+    <AssemblyAttribute Include="System.Runtime.Versioning.SupportedOSPlatformAttribute">
+      <_Parameter1>linux</_Parameter1>
+    </AssemblyAttribute>
+  </ItemGroup>
 </Project>
