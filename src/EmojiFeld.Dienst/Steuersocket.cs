@@ -42,13 +42,14 @@ internal sealed class Steuersocket : IDisposable
     /// <summary>Befehlszeilenseite.</summary>
     /// <param name="pfad">Der Socket.</param>
     /// <param name="befehl">Die Befehlszeile.</param>
-    /// <param name="wiederholen">Einen abgewiesenen Verbindungsversuch bis zur Frist wiederholen; ohne Angabe nur
-    /// unter Windows.</param>
-    public static Ergebnis<string> Sende(string pfad, string befehl, bool? wiederholen = null)
+    /// <param name="wiederholenBei">Bei diesem Fehler wird der Verbindungsversuch bis zur Frist wiederholt; ohne Angabe
+    /// unter Windows bei <see cref="SocketError.NoBufferSpaceAvailable"/>, sonst nie.</param>
+    public static Ergebnis<string> Sende(string pfad, string befehl, SocketError? wiederholenBei = null)
     {
         try
         {
-            using var socket = Verbinde(pfad, wiederholen ?? OperatingSystem.IsWindows());
+            using var socket = Verbinde(pfad, wiederholenBei
+                ?? (OperatingSystem.IsWindows() ? SocketError.NoBufferSpaceAvailable : null));
             socket.Send(Encoding.UTF8.GetBytes(befehl + "\n"));
             return Ergebnis<string>.Gut(LiesZeile(socket));
         }
@@ -82,9 +83,9 @@ internal sealed class Steuersocket : IDisposable
     }
 
     // Unter Linux wartet „Connect“ bei voller Warteschlange selbst, begrenzt von der Sendefrist (sonst ohne Ende).
-    // Ob Windows dort abweist oder wartet, ist nicht gemessen. Vorsorglich wird eine Abweisung bis zur selben Frist
+    // Unter Windows weist es dann sofort mit „NoBufferSpaceAvailable“ ab (gemessen): das wird bis zur selben Frist
     // wiederholt, solange die Datei da ist.
-    private static Socket Verbinde(string pfad, bool wiederholen)
+    private static Socket Verbinde(string pfad, SocketError? wiederholenBei)
     {
         var uhr = Stopwatch.StartNew();
 
@@ -99,7 +100,7 @@ internal sealed class Steuersocket : IDisposable
                 socket.Connect(new UnixDomainSocketEndPoint(pfad));
                 return socket;
             }
-            catch (SocketException e) when (wiederholen && e.SocketErrorCode == SocketError.ConnectionRefused
+            catch (SocketException e) when (e.SocketErrorCode == wiederholenBei
                 && uhr.ElapsedMilliseconds < Befehlsfrist && File.Exists(pfad))
             {
                 socket.Dispose();

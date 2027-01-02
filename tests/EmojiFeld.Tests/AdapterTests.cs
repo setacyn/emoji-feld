@@ -341,16 +341,22 @@ public sealed class AdapterTests : IDisposable
             vorzeitig, vorzeitig ? $"{uhr.Elapsed}: {(await gesendet).Antwort.Fehler}; {gesehen}" : string.Empty);
 
         // Erst fragen, dann annehmen: wartet weniger als gedacht, bliebe „Accept“ sonst für immer stehen.
-        wartende.ForEach(_ =>
+        for (var nummer = 1; nummer <= wartende.Count; nummer++)
         {
-            Assert.True(lauscher.Poll(TimeSpan.FromSeconds(5), SelectMode.SelectRead), gesehen);
+            Assert.True(
+                lauscher.Poll(TimeSpan.FromSeconds(5), SelectMode.SelectRead), $"Annahme {nummer}: {gesehen}");
             lauscher.Accept().Dispose();
-        });
+        }
+
         var da = lauscher.Poll(TimeSpan.FromSeconds(5), SelectMode.SelectRead);
         var gescheitert = gesendet.IsCompleted ? (await gesendet).Antwort.Fehler : "der Anrufer wartet noch";
         Assert.True(da, $"{uhr.Elapsed}: {gescheitert}; {gesehen}");
         using var kunde = lauscher.Accept();
         kunde.ReceiveTimeout = Empfangsfrist;
+        // Nimmt das System nicht in Anrufreihenfolge an, ist hier ein stummer Wartender: dann sagt die Meldung das.
+        Assert.True(
+            kunde.Poll(TimeSpan.FromSeconds(5), SelectMode.SelectRead),
+            $"{uhr.Elapsed}: der Angenommene schweigt, der eigene Anrufer ist fertig: {gesendet.IsCompleted}; {gesehen}");
         var puffer = new byte[64];
         var gelesen = kunde.Receive(puffer);
         kunde.Send(Encoding.UTF8.GetBytes("geoeffnet\n"));
@@ -363,15 +369,15 @@ public sealed class AdapterTests : IDisposable
         wartende.ForEach(s => s.Dispose());
     }
 
-    // Abgewiesen wird hier von einem Socket, auf dem noch niemand hört. Ob Windows bei voller Warteschlange abweist oder
-    // wartet, ist nicht gemessen.
+    // Stellvertreter: abgewiesen wird hier von einem Socket, auf dem noch niemand hört. Die volle Warteschlange, bei der
+    // Windows „NoBufferSpaceAvailable“ meldet (gemessen), stellen die beiden Fälle davor her.
     [Fact]
     public async Task Eine_abgewiesene_Verbindung_wird_wiederholt_bis_jemand_annimmt()
     {
         var pfad = Path.Combine(_ordner, "noch");
         using var lauscher = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
         lauscher.Bind(new UnixDomainSocketEndPoint(pfad));
-        var gesendet = Anrufen(pfad, "umschalten", wiederholen: true);
+        var gesendet = Anrufen(pfad, "umschalten", wiederholenBei: SocketError.ConnectionRefused);
         Thread.Sleep(300);
         var vorzeitig = gesendet.IsCompleted;
         Assert.False(vorzeitig, vorzeitig ? (await gesendet).Antwort.Fehler : string.Empty);
@@ -395,25 +401,42 @@ public sealed class AdapterTests : IDisposable
         using var niemand = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
         niemand.Bind(new UnixDomainSocketEndPoint(pfad));
 
-        var gesendet = Anrufen(pfad, "stand", wiederholen: true);
+        var gesendet = Anrufen(pfad, "stand", wiederholenBei: SocketError.ConnectionRefused);
         Assert.True(Beendet(gesendet), "nach 10 s noch unterwegs");
         var (antwort, dauer) = await gesendet;
         Assert.False(antwort.Ok);
         Assert.True(dauer >= TimeSpan.FromSeconds(2.5) && dauer <= TimeSpan.FromSeconds(8), $"{dauer}: {antwort.Fehler}");
 
         var uhr = Stopwatch.StartNew();
-        Assert.False(Steuersocket.Sende(Path.Combine(_ordner, "fehlt"), "stand", wiederholen: true).Ok);
+        Assert.False(Steuersocket.Sende(
+            Path.Combine(_ordner, "fehlt"), "stand", wiederholenBei: SocketError.ConnectionRefused).Ok);
         Assert.InRange(uhr.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(2));
+    }
+
+    // Nur der angegebene Fehler: eine liegengebliebene Datei, auf der niemand hört, hält so niemanden auf.
+    [Fact]
+    public async Task Ein_anderer_Fehler_als_der_angegebene_wird_nicht_wiederholt()
+    {
+        var pfad = Path.Combine(_ordner, "liegt");
+        using var niemand = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+        niemand.Bind(new UnixDomainSocketEndPoint(pfad));
+
+        var gesendet = Anrufen(pfad, "stand", wiederholenBei: SocketError.NoBufferSpaceAvailable);
+        Assert.True(Beendet(gesendet), "nach 10 s noch unterwegs");
+        var (antwort, dauer) = await gesendet;
+
+        Assert.False(antwort.Ok);
+        Assert.True(dauer < TimeSpan.FromSeconds(2), $"{dauer}: {antwort.Fehler}");
     }
 
     // Der Anruf auf eigenem Faden, und bis zur Antwort kein „await“: beides hinge sonst an freien Pool-Threads, während
     // die Frist von 3 s läuft. Die Dauer misst der Faden selbst.
     private static Task<(Ergebnis<string> Antwort, TimeSpan Dauer)> Anrufen(
-        string pfad, string befehl, bool? wiederholen = null) => Task.Factory.StartNew(
+        string pfad, string befehl, SocketError? wiederholenBei = null) => Task.Factory.StartNew(
             () =>
             {
                 var uhr = Stopwatch.StartNew();
-                var antwort = Steuersocket.Sende(pfad, befehl, wiederholen);
+                var antwort = Steuersocket.Sende(pfad, befehl, wiederholenBei);
                 return (antwort, uhr.Elapsed);
             },
             CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
@@ -432,7 +455,7 @@ public sealed class AdapterTests : IDisposable
     private static (List<Socket> Wartende, string Gesehen) FuelleWarteschlange(string pfad)
     {
         var wartende = new List<Socket>();
-        // Wie Windows die verlangte Länge 0 rundet, ist offen.
+        // Unter Windows warten bei der verlangten Länge 0 fünf Anrufer (gemessen).
         var hoechstens = OperatingSystem.IsWindows() ? 256 : 16;
 
         while (wartende.Count < hoechstens)
