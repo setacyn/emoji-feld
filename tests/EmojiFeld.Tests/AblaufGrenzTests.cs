@@ -6,6 +6,7 @@ using EmojiFeld.Kern.Ablaeufe;
 using EmojiFeld.Kern.Bausteine;
 using EmojiFeld.Zeichnen;
 using SkiaSharp;
+using SkiaSharp.HarfBuzz;
 
 namespace EmojiFeld.Tests;
 
@@ -545,7 +546,8 @@ public sealed class AblaufGrenzTests : IDisposable
             dauer < Zusammenbau.Haengefrist ? string.Empty : Zeitbericht(zeichner, text.ToString(), dauer));
     }
 
-    // Nur wenn die Frist reißt: wo die Zeit bleibt. Der zweite Durchlauf hat alle Ersatzschriften schon.
+    // Nur wenn die Frist reißt: wo die Zeit bleibt. Der zweite Durchlauf hat alle Ersatzschriften schon. Danach je eine
+    // Zeile für die Teile der Arbeit, jeder für sich über dieselben Zeichen.
     private static string Zeitbericht(Feldzeichner zeichner, string text, TimeSpan dauer)
     {
         var uhr = System.Diagnostics.Stopwatch.StartNew();
@@ -556,8 +558,143 @@ public sealed class AblaufGrenzTests : IDisposable
             .OfType<SKTypeface>().ToList();
         var suchen = uhr.ElapsedMilliseconds;
 
-        return $"{dauer.TotalMilliseconds:F0} ms, zweiter Durchlauf {nochmal} ms; 200 Suchen {suchen} ms, "
+        var kopf = $"{dauer.TotalMilliseconds:F0} ms, zweiter Durchlauf {nochmal} ms; 200 Suchen {suchen} ms, "
             + $"{gefunden.Distinct().Count()} Objekte, Familien: {string.Join(", ", gefunden.Select(s => s.FamilyName).Distinct())}";
+
+        var zeilen = Teilzeiten(text);
+
+        // Zum Schluss zweimal der ganze Umbruch am vorhandenen Zeichner: der zweite Wert ist warm und entsteht unter
+        // denselben Bedingungen wie die Zeilen davor.
+        foreach (var mal in (int[])[1, 2])
+        {
+            zeilen.Add(Messe($"Umbruch am Ende, {mal}. Mal", 1, _ => i => zeichner.UmbrecheGenau(text)));
+        }
+
+        return string.Join('\n', zeilen.Prepend(kopf));
+    }
+
+    // So lange läuft eine Messung höchstens: auch alle zusammen bleiben unter der Hänge-Grenze des Testlaufs.
+    private static readonly TimeSpan Messgrenze = TimeSpan.FromSeconds(10);
+
+    // Was nach Glyphen zwischengespeichert wird, misst „kalt“ mit einer sonst unbenutzten Schriftgröße; wo die Größe fest
+    // ist (MaltNichts), wird der Speicher vorher geleert. Was das System selbst behält, bleibt in beiden Fällen.
+    private static List<string> Teilzeiten(string text)
+    {
+        var zeichen = text.Select(c => c.ToString()).ToArray();
+        var arten = new Lazy<SKTypeface[]>(() => Ersatzschriften(text));
+        var zeilen = new List<string>
+        {
+            Messe("Umbruch neu, Glyphen-Speicher geleert", 1, offen =>
+            {
+                var neu = Feldzeichner.Aus(Vorgaben.Mass(), Vorgaben.EmojiSchriftPfad).Wert!;
+                offen.Add(neu);
+                SKGraphics.PurgeFontCache();
+                return _ => neu.UmbrecheGenau(text);
+            }),
+        };
+
+        // MaltNichts für jedes Zeichen, dann noch einmal am selben Objekt.
+        using var leer = new Textsatz(Schriftbild.Festschrift(), eingehegt: true);
+        SKGraphics.PurgeFontCache();
+
+        foreach (var lauf in (string[])["kalt", "erneut"])
+        {
+            zeilen.Add(Messe($"MaltNichts {lauf}", text.Length, _ => i => leer.MaltNichts(new Rune(text[i]))));
+        }
+
+        using var breite = new Textsatz(Schriftbild.Festschrift(), eingehegt: true);
+
+        foreach (var lauf in (string[])["kalt", "warm"])
+        {
+            zeilen.Add(Messe($"Breite je Zeichen {lauf}", text.Length, _ => i => breite.Breite(zeichen[i], 12.31f)));
+        }
+
+        zeilen.Add(Messe("GetGlyphWidths ohne Tintenkästen", text.Length, offen => Glyphenbreiten(12.47f, false, offen)));
+        zeilen.Add(Messe("GetGlyphWidths mit Tintenkästen", text.Length, offen => Glyphenbreiten(12.53f, true, offen)));
+        zeilen.Add(Messe("SKShaper.Shape je Zeichen", text.Length, offen =>
+        {
+            var schriften = JeArt(arten.Value, 12.61f, offen);
+            var former = schriften.Keys.ToDictionary(art => art, art => new SKShaper(art));
+            offen.AddRange(former.Values);
+            return i => former[arten.Value[i]].Shape(zeichen[i], schriften[arten.Value[i]]);
+        }));
+        zeilen.Add(Messe("new SKFont je Zeichen", text.Length, _ =>
+        {
+            var art = arten.Value;
+            return i => Messschrift(art[i], 12.7f).Dispose();
+        }));
+
+        return zeilen;
+
+        Action<int> Glyphenbreiten(float grad, bool mitKaesten, List<IDisposable> offen)
+        {
+            var schriften = JeArt(arten.Value, grad, offen);
+            var glyphen = text.Select((c, i) => schriften[arten.Value[i]].GetGlyph(c)).ToArray();
+            var weiten = new float[1];
+            var kaesten = new SKRect[mitKaesten ? 1 : 0];
+            return i => schriften[arten.Value[i]].GetGlyphWidths(glyphen.AsSpan(i, 1), weiten, kaesten);
+        }
+    }
+
+    // Wie beim Setzen: die zuletzt gefundene Schrift, solange sie das Zeichen kennt, sonst eine neue Suche.
+    private static SKTypeface[] Ersatzschriften(string text)
+    {
+        var arten = new SKTypeface[text.Length];
+        var art = SKTypeface.Default;
+
+        for (var i = 0; i < text.Length; i++)
+        {
+            using var probe = Messschrift(art, 12);
+
+            if (!probe.ContainsGlyph(text[i]))
+            {
+                art = SKFontManager.Default.MatchCharacter(text[i]) ?? art;
+            }
+
+            arten[i] = art;
+        }
+
+        return arten;
+    }
+
+    private static Dictionary<SKTypeface, SKFont> JeArt(SKTypeface[] arten, float grad, List<IDisposable> offen)
+    {
+        var schriften = arten.Distinct().ToDictionary(art => art, art => Messschrift(art, grad));
+        offen.AddRange(schriften.Values);
+        return schriften;
+    }
+
+    // Mit den Einstellungen, mit denen gesetzt wird.
+    private static SKFont Messschrift(SKTypeface art, float grad) =>
+        new(art, grad) { Edging = SKFontEdging.Antialias, Subpixel = true };
+
+    // Eine Messung: der Aufbau zählt nicht mit. Wirft sie, nennt die Zeile den Ausnahmetyp, und die übrigen laufen.
+    private static string Messe(string name, int anzahl, Func<List<IDisposable>, Action<int>> aufbau)
+    {
+        var offen = new List<IDisposable>();
+
+        try
+        {
+            var schritt = aufbau(offen);
+            var uhr = System.Diagnostics.Stopwatch.StartNew();
+            var fertig = 0;
+
+            while (fertig < anzahl && uhr.Elapsed < Messgrenze)
+            {
+                schritt(fertig++);
+            }
+
+            var abbruch = fertig < anzahl ? $", abgebrochen nach {fertig} von {anzahl}" : string.Empty;
+            return $"{name}: {uhr.Elapsed.TotalMilliseconds:F0} ms{abbruch}";
+        }
+        catch (Exception fehler)
+        {
+            return $"{name}: {fehler.GetType().Name}";
+        }
+        finally
+        {
+            offen.ForEach(o => o.Dispose());
+        }
     }
 
     // ---- Nichts Langes hält die Ereignisschleife auf (der Wachhund erlaubt 2 s) ----
